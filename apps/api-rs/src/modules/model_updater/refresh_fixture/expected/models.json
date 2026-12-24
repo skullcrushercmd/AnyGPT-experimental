@@ -1,0 +1,419 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "gpt-4o",
+      "object": "model",
+      "created": 1700000000,
+      "owned_by": "openai",
+      "providers": 1,
+      "active_providers": 2,
+      "known_providers": 2,
+      "cooling_down_providers": 1,
+      "temporarily_unavailable_providers": 0,
+      "capabilities": [
+        "text"
+      ],
+      "pricing": {
+        "input": 0.04194,
+        "output": 0.16776,
+        "image_input": 0.0003826,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "gpt-4o-mini",
+      "object": "model",
+      "created": 1700000001,
+      "owned_by": "openai",
+      "providers": 1,
+      "active_providers": 2,
+      "known_providers": 2,
+      "cooling_down_providers": 1,
+      "temporarily_unavailable_providers": 0,
+      "throughput": 77,
+      "capabilities": [
+        "text",
+        "tool_calling"
+      ],
+      "pricing": {
+        "input": 0.008388,
+        "output": 0.033552,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "dall-e-3",
+      "object": "model",
+      "created": 1700000002,
+      "owned_by": "openai",
+      "providers": 1,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0,
+      "capabilities": [
+        "image_output"
+      ],
+      "pricing": {
+        "per_image": 0.008,
+        "input": 0,
+        "output": 0,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "tts-1",
+      "object": "model",
+      "created": 1700000003,
+      "owned_by": "openai",
+      "providers": 0,
+      "active_providers": 0,
+      "known_providers": 0,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0
+    },
+    {
+      "id": "whisper-1",
+      "object": "model",
+      "created": 1700000004,
+      "owned_by": "openai",
+      "providers": 1,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0,
+      "pricing": {
+        "per_minute": 0.0012,
+        "input": 0,
+        "output": 0,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "gemini-2.5-flash",
+      "object": "model",
+      "created": 1700000005,
+      "owned_by": "google",
+      "providers": 0,
+      "active_providers": 1,
+      "known_providers": 2,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 1,
+      "pricing": {
+        "input": 0.008388,
+        "output": 0.033552,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "imagen-4.0",
+      "object": "model",
+      "created": 1700000007,
+      "owned_by": "google",
+      "providers": 0,
+      "active_providers": 0,
+      "known_providers": 0,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0
+    },
+    {
+      "id": "claude-3-5-sonnet",
+      "object": "model",
+      "created": 1700000008,
+      "owned_by": "anthropic",
+      "providers": 1,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0,
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "unit": "per_million_tokens"
+      },
+      "context_length": 200000
+    },
+    {
+      "id": "some-local",
+      "object": "model",
+      "created": 1700000011,
+      "owned_by": "unknown",
+      "providers": 0,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 1,
+      "temporarily_unavailable_providers": 0,
+      "pricing": {
+        "input": 9,
+        "output": 9,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "anthropic/claude-sonnet-4",
+      "object": "model",
+      "created": 1700000012,
+      "owned_by": "anthropic",
+      "providers": 0,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 1,
+      "pricing": {
+        "input": 0.07456,
+        "output": 0.3728,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "new-model-x",
+      "object": "model",
+      "created": 1798116640542,
+      "owned_by": "unknown",
+      "providers": 1,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0,
+      "throughput": 50,
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "meta-llama/llama-3.3-70b-instruct",
+      "object": "model",
+      "created": 1798116640542,
+      "owned_by": "meta",
+      "providers": 1,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0,
+      "throughput": 50,
+      "pricing": {
+        "input": 0.010651,
+        "output": 0.034085,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "deepseek/deepseek-r1:free",
+      "object": "model",
+      "created": 1798116640542,
+      "owned_by": "deepseek",
+      "providers": 1,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0,
+      "throughput": 50,
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "brand-new-thing",
+      "object": "model",
+      "created": 1798116640542,
+      "owned_by": "unknown",
+      "providers": 1,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0,
+      "throughput": 50,
+      "capabilities": [
+        "text"
+      ],
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "veo-3.0-generate-001",
+      "object": "model",
+      "created": 1798116640542,
+      "owned_by": "google",
+      "providers": 0,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 1,
+      "throughput": 50,
+      "pricing": {
+        "per_second": 0.08,
+        "input": 0,
+        "output": 0,
+        "unit": "per_million_tokens",
+        "billing_unit": "second",
+        "per_image": 0.08,
+        "default_duration_seconds": 8,
+        "default_variant": "with_audio",
+        "video_variants": {
+          "with_audio": {
+            "per_image": 0.08,
+            "per_second": 0.08,
+            "billing_unit": "second",
+            "resolutions": {
+              "720p": {
+                "per_image": 0.08,
+                "per_second": 0.08,
+                "billing_unit": "second"
+              },
+              "1080p": {
+                "per_image": 0.08,
+                "per_second": 0.08,
+                "billing_unit": "second"
+              }
+            }
+          },
+          "without_audio": {
+            "per_image": 0.04,
+            "per_second": 0.04,
+            "billing_unit": "second",
+            "resolutions": {
+              "720p": {
+                "per_image": 0.04,
+                "per_second": 0.04,
+                "billing_unit": "second"
+              },
+              "1080p": {
+                "per_image": 0.04,
+                "per_second": 0.04,
+                "billing_unit": "second"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "grok-2-image",
+      "object": "model",
+      "created": 1798116640543,
+      "owned_by": "xai",
+      "providers": 1,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0,
+      "throughput": 50,
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "grok-3-mini",
+      "object": "model",
+      "created": 1798116640543,
+      "owned_by": "xai",
+      "providers": 1,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0,
+      "throughput": 50,
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "claude-new",
+      "object": "model",
+      "created": 1798116640543,
+      "owned_by": "anthropic",
+      "providers": 1,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0,
+      "throughput": 50,
+      "capabilities": [
+        "text"
+      ],
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "qwen/qwen3-coder:free",
+      "object": "model",
+      "created": 1798116640543,
+      "owned_by": "alibaba",
+      "providers": 0,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 1,
+      "temporarily_unavailable_providers": 0,
+      "throughput": 50,
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "openrouter/auto",
+      "object": "model",
+      "created": 1798116640543,
+      "owned_by": "openrouter",
+      "providers": 0,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 1,
+      "throughput": 50,
+      "pricing": {
+        "input": 0.011184,
+        "output": 0.044736,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "gemini-2.5-flash-preview-tts",
+      "object": "model",
+      "created": 1798116640543,
+      "owned_by": "google",
+      "providers": 0,
+      "active_providers": 0,
+      "known_providers": 0,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0,
+      "throughput": 50,
+      "pricing": {
+        "input": 0,
+        "output": 0,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "imagen-3.0",
+      "object": "model",
+      "created": 1798116640543,
+      "owned_by": "google",
+      "providers": 0,
+      "active_providers": 0,
+      "known_providers": 0,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0,
+      "throughput": 50,
+      "pricing": {
+        "per_image": 0.01
+      }
+    }
+  ]
+}

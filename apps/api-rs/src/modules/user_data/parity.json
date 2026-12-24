@@ -1,0 +1,5144 @@
+{
+ "now": "2026-03-15T12:34:56.789Z",
+ "cases": [
+  {
+   "fn": "normalizeRateLimitValue",
+   "args": [
+    5
+   ],
+   "result": 5
+  },
+  {
+   "fn": "normalizeRateLimitValue",
+   "args": [
+    5.9
+   ],
+   "result": 5
+  },
+  {
+   "fn": "normalizeRateLimitValue",
+   "args": [
+    0
+   ],
+   "result": 0
+  },
+  {
+   "fn": "normalizeRateLimitValue",
+   "args": [
+    -1
+   ],
+   "result": 0
+  },
+  {
+   "fn": "normalizeRateLimitValue",
+   "args": [
+    "7"
+   ],
+   "result": 7
+  },
+  {
+   "fn": "normalizeRateLimitValue",
+   "args": [
+    "abc"
+   ],
+   "result": 0
+  },
+  {
+   "fn": "normalizeRateLimitValue",
+   "args": [
+    null
+   ],
+   "result": 0
+  },
+  {
+   "fn": "normalizeRateLimitValue",
+   "args": [
+    true
+   ],
+   "result": 1
+  },
+  {
+   "fn": "normalizeRateLimitValue",
+   "args": [
+    1e+21
+   ],
+   "result": 1e+21
+  },
+  {
+   "fn": "normalizeRateLimitValue",
+   "args": [
+    "0x10"
+   ],
+   "result": 16
+  },
+  {
+   "fn": "normalizeRateLimitValue",
+   "args": [
+    [
+     3
+    ]
+   ],
+   "result": 3
+  },
+  {
+   "fn": "normalizeTierRateLimits",
+   "args": [
+    {
+     "rps": 10.5,
+     "rpm": null,
+     "rpd": "100",
+     "max_tokens": 5,
+     "x": 1
+    }
+   ],
+   "result": {
+    "rps": 10,
+    "rpm": 0,
+    "rpd": 100,
+    "max_tokens": 5,
+    "x": 1
+   }
+  },
+  {
+   "fn": "normalizeTierRateLimits",
+   "args": [
+    {
+     "rpm": -3,
+     "display_name": "A"
+    }
+   ],
+   "result": {
+    "rpm": 0,
+    "display_name": "A",
+    "rps": 0,
+    "rpd": 0
+   }
+  },
+  {
+   "fn": "settleUserBillingPeriod",
+   "args": [
+    {
+     "userId": "u1",
+     "role": "user",
+     "tier": "free",
+     "tokenUsage": 1500.7,
+     "requestCount": 12,
+     "estimatedCost": 0.1234567,
+     "paidTokenUsage": 100,
+     "extra": "x"
+    },
+    "2026-01-02T03:04:05.000Z"
+   ],
+   "result": {
+    "userId": "u1",
+    "role": "user",
+    "tier": "free",
+    "tokenUsage": 1500,
+    "requestCount": 12,
+    "estimatedCost": 0.123457,
+    "paidTokenUsage": 1500,
+    "extra": "x",
+    "paidRequestCount": 12,
+    "paidEstimatedCost": 0.123457,
+    "billingPeriodStartedAt": "2026-01-02T03:04:05.000Z",
+    "lastBillingSettlementAt": "2026-01-02T03:04:05.000Z"
+   }
+  },
+  {
+   "fn": "resetUserUsageAccounting",
+   "args": [
+    {
+     "userId": "u1",
+     "role": "user",
+     "tier": "free",
+     "tokenUsage": 1500.7,
+     "requestCount": 12,
+     "estimatedCost": 0.1234567,
+     "paidTokenUsage": 100,
+     "extra": "x"
+    },
+    "2026-01-02T23:59:59.000Z"
+   ],
+   "result": {
+    "userId": "u1",
+    "role": "user",
+    "tier": "free",
+    "tokenUsage": 0,
+    "requestCount": 0,
+    "estimatedCost": 0,
+    "paidTokenUsage": 0,
+    "extra": "x",
+    "dailyRequestCount": 0,
+    "dailyRequestDate": "2026-01-02",
+    "paidRequestCount": 0,
+    "paidEstimatedCost": 0,
+    "billingPeriodStartedAt": "2026-01-02T23:59:59.000Z",
+    "lastBillingSettlementAt": "2026-01-02T23:59:59.000Z"
+   }
+  },
+  {
+   "fn": "settleUserBillingPeriod",
+   "args": [
+    {
+     "userId": "u2",
+     "role": "admin",
+     "tier": "pro",
+     "tokenUsage": "abc",
+     "requestCount": -4,
+     "estimatedCost": "0.5"
+    },
+    "2026-01-02T03:04:05.000Z"
+   ],
+   "result": {
+    "userId": "u2",
+    "role": "admin",
+    "tier": "pro",
+    "tokenUsage": 0,
+    "requestCount": 0,
+    "estimatedCost": 0.5,
+    "paidTokenUsage": 0,
+    "paidRequestCount": 0,
+    "paidEstimatedCost": 0.5,
+    "billingPeriodStartedAt": "2026-01-02T03:04:05.000Z",
+    "lastBillingSettlementAt": "2026-01-02T03:04:05.000Z"
+   }
+  },
+  {
+   "fn": "resetUserUsageAccounting",
+   "args": [
+    {
+     "userId": "u2",
+     "role": "admin",
+     "tier": "pro",
+     "tokenUsage": "abc",
+     "requestCount": -4,
+     "estimatedCost": "0.5"
+    },
+    "2026-01-02T23:59:59.000Z"
+   ],
+   "result": {
+    "userId": "u2",
+    "role": "admin",
+    "tier": "pro",
+    "tokenUsage": 0,
+    "requestCount": 0,
+    "estimatedCost": 0,
+    "dailyRequestCount": 0,
+    "dailyRequestDate": "2026-01-02",
+    "paidTokenUsage": 0,
+    "paidRequestCount": 0,
+    "paidEstimatedCost": 0,
+    "billingPeriodStartedAt": "2026-01-02T23:59:59.000Z",
+    "lastBillingSettlementAt": "2026-01-02T23:59:59.000Z"
+   }
+  },
+  {
+   "fn": "buildFreshUsageAccounting",
+   "args": [
+    "2026-02-01T00:00:00.000Z"
+   ],
+   "result": {
+    "tokenUsage": 0,
+    "requestCount": 0,
+    "dailyRequestCount": 0,
+    "dailyRequestDate": "2026-03-15",
+    "estimatedCost": 0,
+    "paidTokenUsage": 0,
+    "paidRequestCount": 0,
+    "paidEstimatedCost": 0,
+    "billingPeriodStartedAt": "2026-02-01T00:00:00.000Z"
+   }
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    null
+   ],
+   "error": "Request parse failed: Invalid body."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    "str"
+   ],
+   "error": "Request parse failed: Invalid body."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    []
+   ],
+   "error": "Request parse failed: Invalid messages format."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": "x",
+     "model": "m"
+    }
+   ],
+   "error": "Request parse failed: Invalid messages format."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [],
+     "model": ""
+    }
+   ],
+   "error": "Request parse failed: model parameter is required."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "model": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   ],
+   "error": "Request parse failed: model exceeds maximum length (200)."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "content": "hi"
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "error": "Request parse failed: Each message must include a role."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+       "content": "hi"
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "error": "Request parse failed: role exceeds maximum length (32)."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": 5
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "error": "Request parse failed: Message content must be a string or an array of content parts."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "model": "gpt-4o",
+     "max_tokens": "12.7px"
+    }
+   ],
+   "result": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "hi"
+     }
+    ],
+    "model": "gpt-4o",
+    "max_tokens": 12
+   }
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "model": "gpt-4o",
+     "max_tokens": 0
+    }
+   ],
+   "error": "Request parse failed: Invalid max_tokens."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "model": "gpt-4o",
+     "max_tokens": true
+    }
+   ],
+   "error": "Request parse failed: Invalid max_tokens."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": "hi"
+      }
+     ],
+     "model": "gpt-4o",
+     "max_tokens": null
+    }
+   ],
+   "result": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "hi"
+     }
+    ],
+    "model": "gpt-4o"
+   }
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "assistant",
+       "content": "only"
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "error": "Request parse failed: At least one user message is required."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "system",
+       "content": "s"
+      },
+      {
+       "role": "user",
+       "content": "a"
+      },
+      {
+       "role": "assistant",
+       "content": "b"
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "result": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "s"
+     },
+     {
+      "role": "user",
+      "content": "a"
+     }
+    ],
+    "model": "m"
+   }
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": "a"
+      },
+      {
+       "role": "assistant",
+       "content": null,
+       "tool_calls": [
+        {
+         "id": "t1"
+        }
+       ]
+      },
+      {
+       "role": "tool",
+       "content": "r",
+       "tool_call_id": "  t1 ",
+       "name": " fn "
+      },
+      {
+       "role": "user",
+       "content": "c"
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "result": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "a"
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "t1"
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "r",
+      "tool_call_id": "t1",
+      "name": "fn"
+     },
+     {
+      "role": "user",
+      "content": "c"
+     }
+    ],
+    "model": "m"
+   }
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": "look data:image/png;base64,QUJDQUJDQUJDQUJD and data:audio/wav;base64,UklGRg== end"
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "result": {
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "look "
+       },
+       {
+        "type": "image_url",
+        "image_url": {
+         "url": "data:image/png;base64,QUJDQUJDQUJDQUJD"
+        }
+       },
+       {
+        "type": "text",
+        "text": " and "
+       },
+       {
+        "type": "input_audio",
+        "input_audio": {
+         "data": "UklGRg==",
+         "format": "audio/wav"
+        }
+       },
+       {
+        "type": "text",
+        "text": " end"
+       }
+      ]
+     }
+    ],
+    "model": "m"
+   }
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": "data:image/png;base64,QUJDQUJDQUJDQUJD"
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "result": {
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "image_url",
+        "image_url": {
+         "url": "data:image/png;base64,QUJDQUJDQUJDQUJD"
+        }
+       }
+      ]
+     }
+    ],
+    "model": "m"
+   }
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": "data:text/plain;base64,QUJD only"
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "result": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "data:text/plain;base64,QUJD only"
+     }
+    ],
+    "model": "m"
+   }
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": [
+        {
+         "type": "TEXT",
+         "text": "x data:image/png;base64,QUJDQUJDQUJDQUJD"
+        },
+        {
+         "type": "input_text",
+         "text": "y data:audio/wav;base64,UklGRg=="
+        },
+        "raw",
+        {
+         "type": "image_url",
+         "image_url": {
+          "url": "https://e.x/i.png"
+         }
+        }
+       ]
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "error": "Request parse failed: Invalid content part: missing type."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": [
+        {
+         "text": "no type"
+        }
+       ]
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "error": "Request parse failed: Invalid content part: missing type."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": [
+        {
+         "type": "text"
+        }
+       ]
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "error": "Request parse failed: Text parts require a text field."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": [
+        {
+         "type": "image_url",
+         "image_url": {}
+        }
+       ]
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "error": "Request parse failed: image_url parts require image_url.url."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": [
+        {
+         "type": "image_url",
+         "image_url": {
+          "url": "https://e.x/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         }
+        }
+       ]
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "error": "Request parse failed: image_url.url exceeds maximum length (4096)."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": [
+        {
+         "type": "input_audio",
+         "input_audio": {
+          "data": "AAA"
+         }
+        }
+       ]
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "error": "Request parse failed: input_audio parts require base64 data and format."
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "system",
+       "content": "s1"
+      },
+      {
+       "role": "user",
+       "content": "u1"
+      },
+      {
+       "role": "developer",
+       "content": "d1"
+      },
+      {
+       "role": "user",
+       "content": "u2"
+      }
+     ],
+     "model": "gpt-5-mini"
+    }
+   ],
+   "result": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "s1"
+     },
+     {
+      "role": "developer",
+      "content": "d1"
+     },
+     {
+      "role": "user",
+      "content": "u2"
+     }
+    ],
+    "model": "gpt-5-mini"
+   }
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "system",
+       "content": "s1"
+      },
+      {
+       "role": "user",
+       "content": "u1"
+      },
+      {
+       "role": "user",
+       "content": "u2"
+      }
+     ],
+     "model": "gpt-5-mini",
+     "tools": [
+      {
+       "type": "function"
+      }
+     ]
+    }
+   ],
+   "result": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "s1"
+     },
+     {
+      "role": "user",
+      "content": "u1"
+     },
+     {
+      "role": "user",
+      "content": "u2"
+     }
+    ],
+    "model": "gpt-5-mini"
+   }
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "system",
+       "content": "s1"
+      },
+      {
+       "role": "user",
+       "content": "u1"
+      },
+      {
+       "role": "user",
+       "content": "u2"
+      }
+     ],
+     "model": "gpt-5-mini",
+     "tool_choice": null
+    }
+   ],
+   "result": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "s1"
+     },
+     {
+      "role": "user",
+      "content": "u1"
+     },
+     {
+      "role": "user",
+      "content": "u2"
+     }
+    ],
+    "model": "gpt-5-mini"
+   }
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": "u1"
+      },
+      {
+       "role": "user",
+       "content": "u2"
+      }
+     ],
+     "model": "claude-3"
+    }
+   ],
+   "result": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "u1"
+     },
+     {
+      "role": "user",
+      "content": "u2"
+     }
+    ],
+    "model": "claude-3"
+   }
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": "m0"
+      },
+      {
+       "role": "assistant",
+       "content": "m1"
+      },
+      {
+       "role": "user",
+       "content": "m2"
+      },
+      {
+       "role": "assistant",
+       "content": "m3"
+      },
+      {
+       "role": "user",
+       "content": "m4"
+      },
+      {
+       "role": "assistant",
+       "content": "m5"
+      },
+      {
+       "role": "user",
+       "content": "m6"
+      },
+      {
+       "role": "assistant",
+       "content": "m7"
+      },
+      {
+       "role": "user",
+       "content": "m8"
+      },
+      {
+       "role": "assistant",
+       "content": "m9"
+      },
+      {
+       "role": "user",
+       "content": "m10"
+      },
+      {
+       "role": "assistant",
+       "content": "m11"
+      },
+      {
+       "role": "user",
+       "content": "m12"
+      },
+      {
+       "role": "assistant",
+       "content": "m13"
+      },
+      {
+       "role": "user",
+       "content": "m14"
+      },
+      {
+       "role": "assistant",
+       "content": "m15"
+      },
+      {
+       "role": "user",
+       "content": "m16"
+      },
+      {
+       "role": "assistant",
+       "content": "m17"
+      },
+      {
+       "role": "user",
+       "content": "m18"
+      },
+      {
+       "role": "assistant",
+       "content": "m19"
+      },
+      {
+       "role": "user",
+       "content": "m20"
+      },
+      {
+       "role": "assistant",
+       "content": "m21"
+      },
+      {
+       "role": "user",
+       "content": "m22"
+      },
+      {
+       "role": "assistant",
+       "content": "m23"
+      },
+      {
+       "role": "user",
+       "content": "m24"
+      },
+      {
+       "role": "assistant",
+       "content": "m25"
+      },
+      {
+       "role": "user",
+       "content": "m26"
+      },
+      {
+       "role": "assistant",
+       "content": "m27"
+      },
+      {
+       "role": "user",
+       "content": "m28"
+      },
+      {
+       "role": "assistant",
+       "content": "m29"
+      },
+      {
+       "role": "user",
+       "content": "m30"
+      },
+      {
+       "role": "assistant",
+       "content": "m31"
+      },
+      {
+       "role": "user",
+       "content": "m32"
+      },
+      {
+       "role": "assistant",
+       "content": "m33"
+      },
+      {
+       "role": "user",
+       "content": "m34"
+      },
+      {
+       "role": "assistant",
+       "content": "m35"
+      },
+      {
+       "role": "user",
+       "content": "m36"
+      },
+      {
+       "role": "assistant",
+       "content": "m37"
+      },
+      {
+       "role": "user",
+       "content": "m38"
+      },
+      {
+       "role": "assistant",
+       "content": "m39"
+      },
+      {
+       "role": "user",
+       "content": "m40"
+      },
+      {
+       "role": "assistant",
+       "content": "m41"
+      },
+      {
+       "role": "user",
+       "content": "m42"
+      },
+      {
+       "role": "assistant",
+       "content": "m43"
+      },
+      {
+       "role": "user",
+       "content": "m44"
+      },
+      {
+       "role": "assistant",
+       "content": "m45"
+      },
+      {
+       "role": "user",
+       "content": "m46"
+      },
+      {
+       "role": "assistant",
+       "content": "m47"
+      },
+      {
+       "role": "user",
+       "content": "m48"
+      },
+      {
+       "role": "assistant",
+       "content": "m49"
+      },
+      {
+       "role": "user",
+       "content": "m50"
+      },
+      {
+       "role": "assistant",
+       "content": "m51"
+      },
+      {
+       "role": "user",
+       "content": "m52"
+      },
+      {
+       "role": "assistant",
+       "content": "m53"
+      },
+      {
+       "role": "user",
+       "content": "m54"
+      },
+      {
+       "role": "assistant",
+       "content": "m55"
+      },
+      {
+       "role": "user",
+       "content": "m56"
+      },
+      {
+       "role": "assistant",
+       "content": "m57"
+      },
+      {
+       "role": "user",
+       "content": "m58"
+      },
+      {
+       "role": "assistant",
+       "content": "m59"
+      },
+      {
+       "role": "user",
+       "content": "m60"
+      },
+      {
+       "role": "assistant",
+       "content": "m61"
+      },
+      {
+       "role": "user",
+       "content": "m62"
+      },
+      {
+       "role": "assistant",
+       "content": "m63"
+      },
+      {
+       "role": "user",
+       "content": "m64"
+      },
+      {
+       "role": "assistant",
+       "content": "m65"
+      },
+      {
+       "role": "user",
+       "content": "m66"
+      },
+      {
+       "role": "assistant",
+       "content": "m67"
+      },
+      {
+       "role": "user",
+       "content": "m68"
+      },
+      {
+       "role": "assistant",
+       "content": "m69"
+      },
+      {
+       "role": "user",
+       "content": "m70"
+      },
+      {
+       "role": "assistant",
+       "content": "m71"
+      },
+      {
+       "role": "user",
+       "content": "m72"
+      },
+      {
+       "role": "assistant",
+       "content": "m73"
+      },
+      {
+       "role": "user",
+       "content": "m74"
+      },
+      {
+       "role": "assistant",
+       "content": "m75"
+      },
+      {
+       "role": "user",
+       "content": "m76"
+      },
+      {
+       "role": "assistant",
+       "content": "m77"
+      },
+      {
+       "role": "user",
+       "content": "m78"
+      },
+      {
+       "role": "assistant",
+       "content": "m79"
+      },
+      {
+       "role": "user",
+       "content": "m80"
+      },
+      {
+       "role": "assistant",
+       "content": "m81"
+      },
+      {
+       "role": "user",
+       "content": "m82"
+      },
+      {
+       "role": "assistant",
+       "content": "m83"
+      },
+      {
+       "role": "user",
+       "content": "m84"
+      },
+      {
+       "role": "assistant",
+       "content": "m85"
+      },
+      {
+       "role": "user",
+       "content": "m86"
+      },
+      {
+       "role": "assistant",
+       "content": "m87"
+      },
+      {
+       "role": "user",
+       "content": "m88"
+      },
+      {
+       "role": "assistant",
+       "content": "m89"
+      },
+      {
+       "role": "user",
+       "content": "m90"
+      },
+      {
+       "role": "assistant",
+       "content": "m91"
+      },
+      {
+       "role": "user",
+       "content": "m92"
+      },
+      {
+       "role": "assistant",
+       "content": "m93"
+      },
+      {
+       "role": "user",
+       "content": "m94"
+      },
+      {
+       "role": "assistant",
+       "content": "m95"
+      },
+      {
+       "role": "user",
+       "content": "m96"
+      },
+      {
+       "role": "assistant",
+       "content": "m97"
+      },
+      {
+       "role": "user",
+       "content": "m98"
+      },
+      {
+       "role": "assistant",
+       "content": "m99"
+      },
+      {
+       "role": "user",
+       "content": "m100"
+      },
+      {
+       "role": "assistant",
+       "content": "m101"
+      },
+      {
+       "role": "user",
+       "content": "m102"
+      },
+      {
+       "role": "assistant",
+       "content": "m103"
+      },
+      {
+       "role": "user",
+       "content": "m104"
+      },
+      {
+       "role": "assistant",
+       "content": "m105"
+      },
+      {
+       "role": "user",
+       "content": "m106"
+      },
+      {
+       "role": "assistant",
+       "content": "m107"
+      },
+      {
+       "role": "user",
+       "content": "m108"
+      },
+      {
+       "role": "assistant",
+       "content": "m109"
+      },
+      {
+       "role": "user",
+       "content": "m110"
+      },
+      {
+       "role": "assistant",
+       "content": "m111"
+      },
+      {
+       "role": "user",
+       "content": "m112"
+      },
+      {
+       "role": "assistant",
+       "content": "m113"
+      },
+      {
+       "role": "user",
+       "content": "m114"
+      },
+      {
+       "role": "assistant",
+       "content": "m115"
+      },
+      {
+       "role": "user",
+       "content": "m116"
+      },
+      {
+       "role": "assistant",
+       "content": "m117"
+      },
+      {
+       "role": "user",
+       "content": "m118"
+      },
+      {
+       "role": "assistant",
+       "content": "m119"
+      },
+      {
+       "role": "user",
+       "content": "m120"
+      },
+      {
+       "role": "assistant",
+       "content": "m121"
+      },
+      {
+       "role": "user",
+       "content": "m122"
+      },
+      {
+       "role": "assistant",
+       "content": "m123"
+      },
+      {
+       "role": "user",
+       "content": "m124"
+      },
+      {
+       "role": "assistant",
+       "content": "m125"
+      },
+      {
+       "role": "user",
+       "content": "m126"
+      },
+      {
+       "role": "assistant",
+       "content": "m127"
+      },
+      {
+       "role": "user",
+       "content": "m128"
+      },
+      {
+       "role": "assistant",
+       "content": "m129"
+      },
+      {
+       "role": "user",
+       "content": "m130"
+      },
+      {
+       "role": "assistant",
+       "content": "m131"
+      },
+      {
+       "role": "user",
+       "content": "m132"
+      },
+      {
+       "role": "assistant",
+       "content": "m133"
+      },
+      {
+       "role": "user",
+       "content": "m134"
+      },
+      {
+       "role": "assistant",
+       "content": "m135"
+      },
+      {
+       "role": "user",
+       "content": "m136"
+      },
+      {
+       "role": "assistant",
+       "content": "m137"
+      },
+      {
+       "role": "user",
+       "content": "m138"
+      },
+      {
+       "role": "assistant",
+       "content": "m139"
+      },
+      {
+       "role": "user",
+       "content": "m140"
+      },
+      {
+       "role": "assistant",
+       "content": "m141"
+      },
+      {
+       "role": "user",
+       "content": "m142"
+      },
+      {
+       "role": "assistant",
+       "content": "m143"
+      },
+      {
+       "role": "user",
+       "content": "m144"
+      },
+      {
+       "role": "assistant",
+       "content": "m145"
+      },
+      {
+       "role": "user",
+       "content": "m146"
+      },
+      {
+       "role": "assistant",
+       "content": "m147"
+      },
+      {
+       "role": "user",
+       "content": "m148"
+      },
+      {
+       "role": "assistant",
+       "content": "m149"
+      },
+      {
+       "role": "user",
+       "content": "m150"
+      },
+      {
+       "role": "assistant",
+       "content": "m151"
+      },
+      {
+       "role": "user",
+       "content": "m152"
+      },
+      {
+       "role": "assistant",
+       "content": "m153"
+      },
+      {
+       "role": "user",
+       "content": "m154"
+      },
+      {
+       "role": "assistant",
+       "content": "m155"
+      },
+      {
+       "role": "user",
+       "content": "m156"
+      },
+      {
+       "role": "assistant",
+       "content": "m157"
+      },
+      {
+       "role": "user",
+       "content": "m158"
+      },
+      {
+       "role": "assistant",
+       "content": "m159"
+      },
+      {
+       "role": "user",
+       "content": "m160"
+      },
+      {
+       "role": "assistant",
+       "content": "m161"
+      },
+      {
+       "role": "user",
+       "content": "m162"
+      },
+      {
+       "role": "assistant",
+       "content": "m163"
+      },
+      {
+       "role": "user",
+       "content": "m164"
+      },
+      {
+       "role": "assistant",
+       "content": "m165"
+      },
+      {
+       "role": "user",
+       "content": "m166"
+      },
+      {
+       "role": "assistant",
+       "content": "m167"
+      },
+      {
+       "role": "user",
+       "content": "m168"
+      },
+      {
+       "role": "assistant",
+       "content": "m169"
+      },
+      {
+       "role": "user",
+       "content": "m170"
+      },
+      {
+       "role": "assistant",
+       "content": "m171"
+      },
+      {
+       "role": "user",
+       "content": "m172"
+      },
+      {
+       "role": "assistant",
+       "content": "m173"
+      },
+      {
+       "role": "user",
+       "content": "m174"
+      },
+      {
+       "role": "assistant",
+       "content": "m175"
+      },
+      {
+       "role": "user",
+       "content": "m176"
+      },
+      {
+       "role": "assistant",
+       "content": "m177"
+      },
+      {
+       "role": "user",
+       "content": "m178"
+      },
+      {
+       "role": "assistant",
+       "content": "m179"
+      },
+      {
+       "role": "user",
+       "content": "m180"
+      },
+      {
+       "role": "assistant",
+       "content": "m181"
+      },
+      {
+       "role": "user",
+       "content": "m182"
+      },
+      {
+       "role": "assistant",
+       "content": "m183"
+      },
+      {
+       "role": "user",
+       "content": "m184"
+      },
+      {
+       "role": "assistant",
+       "content": "m185"
+      },
+      {
+       "role": "user",
+       "content": "m186"
+      },
+      {
+       "role": "assistant",
+       "content": "m187"
+      },
+      {
+       "role": "user",
+       "content": "m188"
+      },
+      {
+       "role": "assistant",
+       "content": "m189"
+      },
+      {
+       "role": "user",
+       "content": "m190"
+      },
+      {
+       "role": "assistant",
+       "content": "m191"
+      },
+      {
+       "role": "user",
+       "content": "m192"
+      },
+      {
+       "role": "assistant",
+       "content": "m193"
+      },
+      {
+       "role": "user",
+       "content": "m194"
+      },
+      {
+       "role": "assistant",
+       "content": "m195"
+      },
+      {
+       "role": "user",
+       "content": "m196"
+      },
+      {
+       "role": "assistant",
+       "content": "m197"
+      },
+      {
+       "role": "user",
+       "content": "m198"
+      },
+      {
+       "role": "assistant",
+       "content": "m199"
+      },
+      {
+       "role": "user",
+       "content": "m200"
+      },
+      {
+       "role": "assistant",
+       "content": "m201"
+      },
+      {
+       "role": "user",
+       "content": "m202"
+      },
+      {
+       "role": "assistant",
+       "content": "m203"
+      },
+      {
+       "role": "user",
+       "content": "m204"
+      },
+      {
+       "role": "system",
+       "content": "sys"
+      },
+      {
+       "role": "user",
+       "content": "last"
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "result": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "sys"
+     },
+     {
+      "role": "user",
+      "content": "last"
+     }
+    ],
+    "model": "m"
+   }
+  },
+  {
+   "fn": "extractMessageFromRequestBody",
+   "args": [
+    {
+     "messages": [
+      {
+       "role": "user",
+       "content": [
+        {
+         "type": "text",
+         "text": "a"
+        }
+       ],
+       "extra": 1
+      }
+     ],
+     "model": "m"
+    }
+   ],
+   "result": {
+    "messages": [
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "a"
+       }
+      ]
+     }
+    ],
+    "model": "m"
+   }
+  },
+  {
+   "fn": "getPublicModelAccessMode",
+   "args": [
+    null
+   ],
+   "result": "all"
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "gpt-4o",
+    null
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "GPT-4O-mini",
+    null
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "openai/gpt-4o",
+    null
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "models/claude-3-opus",
+    null
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "llama:free",
+    null
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "x",
+    null
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "a/b/",
+    null
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "",
+    null
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "gpt-4\nx",
+    null
+   ],
+   "result": true
+  },
+  {
+   "fn": "buildModelAccessError",
+   "args": [
+    "gpt-4o",
+    null
+   ],
+   "result": {
+    "statusCode": 403,
+    "code": "model_not_allowed",
+    "type": "invalid_request_error",
+    "message": "The model 'gpt-4o' is not available on your current plan.",
+    "plan_model_access_mode": "all",
+    "allowed_models": null,
+    "blocked_models": null
+   }
+  },
+  {
+   "fn": "filterModelsForTier",
+   "args": [
+    {
+     "object": "list",
+     "data": [
+      {
+       "id": "gpt-4o"
+      },
+      {
+       "id": "llama:free"
+      },
+      {
+       "name": "noid"
+      },
+      {
+       "id": "models/x"
+      }
+     ]
+    },
+    null
+   ],
+   "result": {
+    "object": "list",
+    "data": [
+     {
+      "id": "gpt-4o"
+     },
+     {
+      "id": "llama:free"
+     },
+     {
+      "name": "noid"
+     },
+     {
+      "id": "models/x"
+     }
+    ]
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    null,
+    null
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "all",
+     "allowed_models": null,
+     "blocked_models": null,
+     "visible_model_count": null
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    null,
+    12.9
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "all",
+     "allowed_models": null,
+     "blocked_models": null,
+     "visible_model_count": 12
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    null,
+    -3
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "all",
+     "allowed_models": null,
+     "blocked_models": null,
+     "visible_model_count": 0
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "getPublicModelAccessMode",
+   "args": [
+    {}
+   ],
+   "result": "all"
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "gpt-4o",
+    {}
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "GPT-4O-mini",
+    {}
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "openai/gpt-4o",
+    {}
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "models/claude-3-opus",
+    {}
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "llama:free",
+    {}
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "x",
+    {}
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "a/b/",
+    {}
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "",
+    {}
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "gpt-4\nx",
+    {}
+   ],
+   "result": true
+  },
+  {
+   "fn": "buildModelAccessError",
+   "args": [
+    "gpt-4o",
+    {}
+   ],
+   "result": {
+    "statusCode": 403,
+    "code": "model_not_allowed",
+    "type": "invalid_request_error",
+    "message": "The model 'gpt-4o' is not available on your current plan.",
+    "plan_model_access_mode": "all",
+    "allowed_models": null,
+    "blocked_models": null
+   }
+  },
+  {
+   "fn": "filterModelsForTier",
+   "args": [
+    {
+     "object": "list",
+     "data": [
+      {
+       "id": "gpt-4o"
+      },
+      {
+       "id": "llama:free"
+      },
+      {
+       "name": "noid"
+      },
+      {
+       "id": "models/x"
+      }
+     ]
+    },
+    {}
+   ],
+   "result": {
+    "object": "list",
+    "data": [
+     {
+      "id": "gpt-4o"
+     },
+     {
+      "id": "llama:free"
+     },
+     {
+      "name": "noid"
+     },
+     {
+      "id": "models/x"
+     }
+    ]
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    {},
+    null
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "all",
+     "allowed_models": null,
+     "blocked_models": null,
+     "visible_model_count": null
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    {},
+    12.9
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "all",
+     "allowed_models": null,
+     "blocked_models": null,
+     "visible_model_count": 12
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    {},
+    -3
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "all",
+     "allowed_models": null,
+     "blocked_models": null,
+     "visible_model_count": 0
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "getPublicModelAccessMode",
+   "args": [
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    }
+   ],
+   "result": "allowlist"
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "gpt-4o",
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "GPT-4O-mini",
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "openai/gpt-4o",
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "models/claude-3-opus",
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "llama:free",
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    }
+   ],
+   "result": false
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "x",
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    }
+   ],
+   "result": false
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "a/b/",
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    }
+   ],
+   "result": false
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "",
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    }
+   ],
+   "result": false
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "gpt-4\nx",
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    }
+   ],
+   "result": false
+  },
+  {
+   "fn": "buildModelAccessError",
+   "args": [
+    "gpt-4o",
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    }
+   ],
+   "result": {
+    "statusCode": 403,
+    "code": "model_not_allowed",
+    "type": "invalid_request_error",
+    "message": "The model 'gpt-4o' is not available on your current plan.",
+    "plan_model_access_mode": "allowlist",
+    "allowed_models": [
+     "gpt-4*",
+     "claude-*"
+    ],
+    "blocked_models": null
+   }
+  },
+  {
+   "fn": "filterModelsForTier",
+   "args": [
+    {
+     "object": "list",
+     "data": [
+      {
+       "id": "gpt-4o"
+      },
+      {
+       "id": "llama:free"
+      },
+      {
+       "name": "noid"
+      },
+      {
+       "id": "models/x"
+      }
+     ]
+    },
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    }
+   ],
+   "result": {
+    "object": "list",
+    "data": [
+     {
+      "id": "gpt-4o"
+     }
+    ]
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    },
+    null
+   ],
+   "result": {
+    "id": "pro",
+    "name": "Pro",
+    "description": null,
+    "features": [
+     "a",
+     "b"
+    ],
+    "limits": {
+     "requests_per_second": 10,
+     "requests_per_minute": 60,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": 9000,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "allowlist",
+     "allowed_models": [
+      "gpt-4*",
+      "claude-*"
+     ],
+     "blocked_models": null,
+     "visible_model_count": null
+    },
+    "support": {
+     "channel": "email",
+     "url": "https://x"
+    },
+    "metadata": {
+     "k": 1,
+     "n": null,
+     "s": "v"
+    }
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    },
+    12.9
+   ],
+   "result": {
+    "id": "pro",
+    "name": "Pro",
+    "description": null,
+    "features": [
+     "a",
+     "b"
+    ],
+    "limits": {
+     "requests_per_second": 10,
+     "requests_per_minute": 60,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": 9000,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "allowlist",
+     "allowed_models": [
+      "gpt-4*",
+      "claude-*"
+     ],
+     "blocked_models": null,
+     "visible_model_count": 12
+    },
+    "support": {
+     "channel": "email",
+     "url": "https://x"
+    },
+    "metadata": {
+     "k": 1,
+     "n": null,
+     "s": "v"
+    }
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    {
+     "allowed_models": [
+      "gpt-4*",
+      " claude-*",
+      "",
+      "gpt-4*"
+     ],
+     "display_name": "  Pro ",
+     "description": "",
+     "features": [
+      "a",
+      "a",
+      " b ",
+      3
+     ],
+     "rps": 10,
+     "rpm": "60",
+     "rpd": 0,
+     "soft_rpd": null,
+     "billing_period_request_target": 9000.5,
+     "max_tokens": -1,
+     "support": {
+      "channel": " email ",
+      "contact": "",
+      "url": "https://x"
+     },
+     "public_metadata": {
+      " k ": 1,
+      "": 2,
+      "o": {
+       "a": 1
+      },
+      "n": null,
+      "s": "v"
+     }
+    },
+    -3
+   ],
+   "result": {
+    "id": "pro",
+    "name": "Pro",
+    "description": null,
+    "features": [
+     "a",
+     "b"
+    ],
+    "limits": {
+     "requests_per_second": 10,
+     "requests_per_minute": 60,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": 9000,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "allowlist",
+     "allowed_models": [
+      "gpt-4*",
+      "claude-*"
+     ],
+     "blocked_models": null,
+     "visible_model_count": 0
+    },
+    "support": {
+     "channel": "email",
+     "url": "https://x"
+    },
+    "metadata": {
+     "k": 1,
+     "n": null,
+     "s": "v"
+    }
+   }
+  },
+  {
+   "fn": "getPublicModelAccessMode",
+   "args": [
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    }
+   ],
+   "result": "blocklist"
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "gpt-4o",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "GPT-4O-mini",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "openai/gpt-4o",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "models/claude-3-opus",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "llama:free",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    }
+   ],
+   "result": false
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "x",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "a/b/",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "gpt-4\nx",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "buildModelAccessError",
+   "args": [
+    "gpt-4o",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    }
+   ],
+   "result": {
+    "statusCode": 403,
+    "code": "model_not_allowed",
+    "type": "invalid_request_error",
+    "message": "The model 'gpt-4o' is not available on your current plan.",
+    "plan_model_access_mode": "blocklist",
+    "allowed_models": null,
+    "blocked_models": [
+     "*free*",
+     "models/x"
+    ]
+   }
+  },
+  {
+   "fn": "filterModelsForTier",
+   "args": [
+    {
+     "object": "list",
+     "data": [
+      {
+       "id": "gpt-4o"
+      },
+      {
+       "id": "llama:free"
+      },
+      {
+       "name": "noid"
+      },
+      {
+       "id": "models/x"
+      }
+     ]
+    },
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    }
+   ],
+   "result": {
+    "object": "list",
+    "data": [
+     {
+      "id": "gpt-4o"
+     }
+    ]
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    },
+    null
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "blocklist",
+     "allowed_models": null,
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ],
+     "visible_model_count": null
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    },
+    12.9
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "blocklist",
+     "allowed_models": null,
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ],
+     "visible_model_count": 12
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    },
+    -3
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "blocklist",
+     "allowed_models": null,
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ],
+     "visible_model_count": 0
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "getPublicModelAccessMode",
+   "args": [
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    }
+   ],
+   "result": "mixed"
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "gpt-4o",
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "GPT-4O-mini",
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "openai/gpt-4o",
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    }
+   ],
+   "result": false
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "models/claude-3-opus",
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "llama:free",
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "x",
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "a/b/",
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    }
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "",
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    }
+   ],
+   "result": false
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "gpt-4\nx",
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    }
+   ],
+   "result": false
+  },
+  {
+   "fn": "buildModelAccessError",
+   "args": [
+    "gpt-4o",
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    }
+   ],
+   "result": {
+    "statusCode": 403,
+    "code": "model_not_allowed",
+    "type": "invalid_request_error",
+    "message": "The model 'gpt-4o' is not available on your current plan.",
+    "plan_model_access_mode": "mixed",
+    "allowed_models": [
+     "*"
+    ],
+    "blocked_models": [
+     "openai/gpt-4o"
+    ]
+   }
+  },
+  {
+   "fn": "filterModelsForTier",
+   "args": [
+    {
+     "object": "list",
+     "data": [
+      {
+       "id": "gpt-4o"
+      },
+      {
+       "id": "llama:free"
+      },
+      {
+       "name": "noid"
+      },
+      {
+       "id": "models/x"
+      }
+     ]
+    },
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    }
+   ],
+   "result": {
+    "object": "list",
+    "data": [
+     {
+      "id": "gpt-4o"
+     },
+     {
+      "id": "llama:free"
+     },
+     {
+      "id": "models/x"
+     }
+    ]
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    },
+    null
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "mixed",
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ],
+     "visible_model_count": null
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    },
+    12.9
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "mixed",
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ],
+     "visible_model_count": 12
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    {
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ]
+    },
+    -3
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "mixed",
+     "allowed_models": [
+      "*"
+     ],
+     "blocked_models": [
+      "openai/gpt-4o"
+     ],
+     "visible_model_count": 0
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "getPublicModelAccessMode",
+   "args": [
+    "notatier"
+   ],
+   "result": "all"
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "gpt-4o",
+    "notatier"
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "GPT-4O-mini",
+    "notatier"
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "openai/gpt-4o",
+    "notatier"
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "models/claude-3-opus",
+    "notatier"
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "llama:free",
+    "notatier"
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "x",
+    "notatier"
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "a/b/",
+    "notatier"
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "",
+    "notatier"
+   ],
+   "result": true
+  },
+  {
+   "fn": "isModelAllowedForTier",
+   "args": [
+    "gpt-4\nx",
+    "notatier"
+   ],
+   "result": true
+  },
+  {
+   "fn": "buildModelAccessError",
+   "args": [
+    "gpt-4o",
+    "notatier"
+   ],
+   "result": {
+    "statusCode": 403,
+    "code": "model_not_allowed",
+    "type": "invalid_request_error",
+    "message": "The model 'gpt-4o' is not available on your current plan.",
+    "plan_model_access_mode": "all",
+    "allowed_models": null,
+    "blocked_models": null
+   }
+  },
+  {
+   "fn": "filterModelsForTier",
+   "args": [
+    {
+     "object": "list",
+     "data": [
+      {
+       "id": "gpt-4o"
+      },
+      {
+       "id": "llama:free"
+      },
+      {
+       "name": "noid"
+      },
+      {
+       "id": "models/x"
+      }
+     ]
+    },
+    "notatier"
+   ],
+   "result": {
+    "object": "list",
+    "data": [
+     {
+      "id": "gpt-4o"
+     },
+     {
+      "id": "llama:free"
+     },
+     {
+      "name": "noid"
+     },
+     {
+      "id": "models/x"
+     }
+    ]
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    "notatier",
+    null
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "all",
+     "allowed_models": null,
+     "blocked_models": null,
+     "visible_model_count": null
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    "notatier",
+    12.9
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "all",
+     "allowed_models": null,
+     "blocked_models": null,
+     "visible_model_count": 12
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "buildPublicPlanPayload",
+   "args": [
+    "pro",
+    "notatier",
+    -3
+   ],
+   "result": {
+    "id": "pro",
+    "name": "pro",
+    "description": null,
+    "features": null,
+    "limits": {
+     "requests_per_second": null,
+     "requests_per_minute": null,
+     "requests_per_day": null,
+     "daily_target_requests": null,
+     "billing_period_target_requests": null,
+     "max_tokens_per_billing_period": null
+    },
+    "model_access": {
+     "mode": "all",
+     "allowed_models": null,
+     "blocked_models": null,
+     "visible_model_count": 0
+    },
+    "support": null,
+    "metadata": null
+   }
+  },
+  {
+   "fn": "assertModelAllowedForTier",
+   "args": [
+    "llama:free",
+    {
+     "blocked_models": [
+      "*free*",
+      "models/x"
+     ]
+    }
+   ],
+   "result": {
+    "statusCode": 403,
+    "code": "model_not_allowed",
+    "type": "invalid_request_error",
+    "plan_model_access_mode": "blocklist",
+    "allowed_models": null,
+    "blocked_models": [
+     "*free*",
+     "models/x"
+    ],
+    "modelId": "llama:free",
+    "message": "The model 'llama:free' is not available on your current plan."
+   }
+  },
+  {
+   "fn": "deriveKeyUsageSnapshot",
+   "args": [
+    {
+     "userId": "u1",
+     "role": "user",
+     "tier": "t",
+     "tokenUsage": 1500,
+     "requestCount": 40,
+     "paidTokenUsage": 500,
+     "paidRequestCount": 10,
+     "estimatedCost": 1.2345678,
+     "paidEstimatedCost": 0.2,
+     "dailyRequestDate": "2026-03-15",
+     "dailyRequestCount": 12,
+     "billingPeriodStartedAt": "2026-03-01T00:00:00.000Z",
+     "lastBillingSettlementAt": "2026-02-28T00:00:00.000Z"
+    },
+    {
+     "max_tokens": 1000,
+     "soft_rpd": 10,
+     "rpd": 20,
+     "billing_period_request_target": 100
+    }
+   ],
+   "result": {
+    "maxTokens": 1000,
+    "remainingTokens": 0,
+    "totalTokenUsage": 1500,
+    "paidTokenUsage": 500,
+    "billingPeriodTokenUsage": 1000,
+    "outstandingTokenUsage": 1000,
+    "totalRequestCount": 40,
+    "paidRequestCount": 10,
+    "billingPeriodRequestCount": 30,
+    "outstandingRequestCount": 30,
+    "totalEstimatedCost": 1.234568,
+    "paidEstimatedCost": 0.2,
+    "billingPeriodEstimatedCost": 1.034568,
+    "outstandingEstimatedCost": 1.034568,
+    "currentDayRequestDate": "2026-03-15",
+    "currentDayRequestCount": 12,
+    "dailyRequestTarget": 10,
+    "dailyRequestTargetRemaining": 0,
+    "dailyRequestHardCap": 20,
+    "dailyRequestHardCapRemaining": 8,
+    "dailyRequestWarningActive": true,
+    "dailyRequestWarningExceededBy": 2,
+    "dailyRequestTargetProgress": 1.2,
+    "dailyRequestHardCapProgress": 0.6,
+    "billingPeriodRequestTarget": 100,
+    "billingPeriodRequestTargetRemaining": 70,
+    "billingPeriodRequestTargetProgress": 0.3,
+    "maxTokensProgress": 1,
+    "warnings": [
+     {
+      "code": "daily_request_target_exceeded",
+      "level": "warning",
+      "date": "2026-03-15",
+      "metric": "rpd",
+      "current": 12,
+      "threshold": 10,
+      "hardCap": 20,
+      "message": "Daily billed requests are over target for today (12/10, hard cap 20)."
+     }
+    ],
+    "warningTicker": "Daily billed requests are over target for today (12/10, hard cap 20).",
+    "billingPeriodStartedAt": "2026-03-01T00:00:00.000Z",
+    "lastBillingSettlementAt": "2026-02-28T00:00:00.000Z",
+    "billingPeriodAgeSeconds": 1254896,
+    "billingPeriodAgeDays": 14.524259
+   }
+  },
+  {
+   "fn": "deriveKeyUsageSnapshot",
+   "args": [
+    {
+     "userId": "u1",
+     "role": "user",
+     "tier": "t",
+     "tokenUsage": 1500,
+     "requestCount": 40,
+     "paidTokenUsage": 500,
+     "paidRequestCount": 10,
+     "estimatedCost": 1.2345678,
+     "paidEstimatedCost": 0.2,
+     "dailyRequestDate": "2026-03-15",
+     "dailyRequestCount": 12,
+     "billingPeriodStartedAt": "2026-03-01T00:00:00.000Z",
+     "lastBillingSettlementAt": "2026-02-28T00:00:00.000Z"
+    },
+    {
+     "max_tokens": null,
+     "soft_rpd": 12,
+     "rpd": 100
+    }
+   ],
+   "result": {
+    "maxTokens": null,
+    "remainingTokens": null,
+    "totalTokenUsage": 1500,
+    "paidTokenUsage": 500,
+    "billingPeriodTokenUsage": 1000,
+    "outstandingTokenUsage": 1000,
+    "totalRequestCount": 40,
+    "paidRequestCount": 10,
+    "billingPeriodRequestCount": 30,
+    "outstandingRequestCount": 30,
+    "totalEstimatedCost": 1.234568,
+    "paidEstimatedCost": 0.2,
+    "billingPeriodEstimatedCost": 1.034568,
+    "outstandingEstimatedCost": 1.034568,
+    "currentDayRequestDate": "2026-03-15",
+    "currentDayRequestCount": 12,
+    "dailyRequestTarget": 12,
+    "dailyRequestTargetRemaining": 0,
+    "dailyRequestHardCap": 100,
+    "dailyRequestHardCapRemaining": 88,
+    "dailyRequestWarningActive": false,
+    "dailyRequestWarningExceededBy": 0,
+    "dailyRequestTargetProgress": 1,
+    "dailyRequestHardCapProgress": 0.12,
+    "billingPeriodRequestTarget": null,
+    "billingPeriodRequestTargetRemaining": null,
+    "billingPeriodRequestTargetProgress": null,
+    "maxTokensProgress": null,
+    "warnings": [],
+    "warningTicker": null,
+    "billingPeriodStartedAt": "2026-03-01T00:00:00.000Z",
+    "lastBillingSettlementAt": "2026-02-28T00:00:00.000Z",
+    "billingPeriodAgeSeconds": 1254896,
+    "billingPeriodAgeDays": 14.524259
+   }
+  },
+  {
+   "fn": "deriveKeyUsageSnapshot",
+   "args": [
+    {
+     "userId": "u1",
+     "role": "user",
+     "tier": "t",
+     "tokenUsage": 1500,
+     "requestCount": 40,
+     "paidTokenUsage": 500,
+     "paidRequestCount": 10,
+     "estimatedCost": 1.2345678,
+     "paidEstimatedCost": 0.2,
+     "dailyRequestDate": "2026-03-15",
+     "dailyRequestCount": 12,
+     "billingPeriodStartedAt": "2026-03-01T00:00:00.000Z",
+     "lastBillingSettlementAt": "2026-02-28T00:00:00.000Z"
+    },
+    {
+     "max_tokens": 0,
+     "soft_rpd": 5
+    }
+   ],
+   "result": {
+    "maxTokens": 0,
+    "remainingTokens": 0,
+    "totalTokenUsage": 1500,
+    "paidTokenUsage": 500,
+    "billingPeriodTokenUsage": 1000,
+    "outstandingTokenUsage": 1000,
+    "totalRequestCount": 40,
+    "paidRequestCount": 10,
+    "billingPeriodRequestCount": 30,
+    "outstandingRequestCount": 30,
+    "totalEstimatedCost": 1.234568,
+    "paidEstimatedCost": 0.2,
+    "billingPeriodEstimatedCost": 1.034568,
+    "outstandingEstimatedCost": 1.034568,
+    "currentDayRequestDate": "2026-03-15",
+    "currentDayRequestCount": 12,
+    "dailyRequestTarget": 5,
+    "dailyRequestTargetRemaining": 0,
+    "dailyRequestHardCap": null,
+    "dailyRequestHardCapRemaining": null,
+    "dailyRequestWarningActive": true,
+    "dailyRequestWarningExceededBy": 7,
+    "dailyRequestTargetProgress": 2.4,
+    "dailyRequestHardCapProgress": null,
+    "billingPeriodRequestTarget": null,
+    "billingPeriodRequestTargetRemaining": null,
+    "billingPeriodRequestTargetProgress": null,
+    "maxTokensProgress": null,
+    "warnings": [
+     {
+      "code": "daily_request_target_exceeded",
+      "level": "warning",
+      "date": "2026-03-15",
+      "metric": "rpd",
+      "current": 12,
+      "threshold": 5,
+      "hardCap": null,
+      "message": "Daily billed requests are over target for today (12/5)."
+     }
+    ],
+    "warningTicker": "Daily billed requests are over target for today (12/5).",
+    "billingPeriodStartedAt": "2026-03-01T00:00:00.000Z",
+    "lastBillingSettlementAt": "2026-02-28T00:00:00.000Z",
+    "billingPeriodAgeSeconds": 1254896,
+    "billingPeriodAgeDays": 14.524259
+   }
+  },
+  {
+   "fn": "deriveKeyUsageSnapshot",
+   "args": [
+    {
+     "userId": "u1",
+     "role": "user",
+     "tier": "t",
+     "tokenUsage": 1500,
+     "requestCount": 40,
+     "paidTokenUsage": 500,
+     "paidRequestCount": 10,
+     "estimatedCost": 1.2345678,
+     "paidEstimatedCost": 0.2,
+     "dailyRequestDate": "2026-03-15",
+     "dailyRequestCount": 12,
+     "billingPeriodStartedAt": "2026-03-01T00:00:00.000Z",
+     "lastBillingSettlementAt": "2026-02-28T00:00:00.000Z"
+    },
+    null
+   ],
+   "result": {
+    "maxTokens": null,
+    "remainingTokens": null,
+    "totalTokenUsage": 1500,
+    "paidTokenUsage": 500,
+    "billingPeriodTokenUsage": 1000,
+    "outstandingTokenUsage": 1000,
+    "totalRequestCount": 40,
+    "paidRequestCount": 10,
+    "billingPeriodRequestCount": 30,
+    "outstandingRequestCount": 30,
+    "totalEstimatedCost": 1.234568,
+    "paidEstimatedCost": 0.2,
+    "billingPeriodEstimatedCost": 1.034568,
+    "outstandingEstimatedCost": 1.034568,
+    "currentDayRequestDate": "2026-03-15",
+    "currentDayRequestCount": 12,
+    "dailyRequestTarget": null,
+    "dailyRequestTargetRemaining": null,
+    "dailyRequestHardCap": null,
+    "dailyRequestHardCapRemaining": null,
+    "dailyRequestWarningActive": false,
+    "dailyRequestWarningExceededBy": 0,
+    "dailyRequestTargetProgress": null,
+    "dailyRequestHardCapProgress": null,
+    "billingPeriodRequestTarget": null,
+    "billingPeriodRequestTargetRemaining": null,
+    "billingPeriodRequestTargetProgress": null,
+    "maxTokensProgress": null,
+    "warnings": [],
+    "warningTicker": null,
+    "billingPeriodStartedAt": "2026-03-01T00:00:00.000Z",
+    "lastBillingSettlementAt": "2026-02-28T00:00:00.000Z",
+    "billingPeriodAgeSeconds": 1254896,
+    "billingPeriodAgeDays": 14.524259
+   }
+  },
+  {
+   "fn": "deriveKeyUsageSnapshot",
+   "args": [
+    {
+     "userId": "u2",
+     "role": "admin",
+     "tier": "t",
+     "tokenUsage": "x",
+     "requestCount": 3,
+     "paidTokenUsage": 9999,
+     "dailyRequestDate": "2026-03-14",
+     "dailyRequestCount": 50,
+     "billingPeriodStartedAt": "garbage"
+    },
+    {
+     "max_tokens": 1000,
+     "soft_rpd": 10,
+     "rpd": 20,
+     "billing_period_request_target": 100
+    }
+   ],
+   "result": {
+    "maxTokens": 1000,
+    "remainingTokens": 1000,
+    "totalTokenUsage": 0,
+    "paidTokenUsage": 0,
+    "billingPeriodTokenUsage": 0,
+    "outstandingTokenUsage": 0,
+    "totalRequestCount": 3,
+    "paidRequestCount": 0,
+    "billingPeriodRequestCount": 3,
+    "outstandingRequestCount": 3,
+    "totalEstimatedCost": 0,
+    "paidEstimatedCost": 0,
+    "billingPeriodEstimatedCost": 0,
+    "outstandingEstimatedCost": 0,
+    "currentDayRequestDate": "2026-03-15",
+    "currentDayRequestCount": 0,
+    "dailyRequestTarget": 10,
+    "dailyRequestTargetRemaining": 10,
+    "dailyRequestHardCap": 20,
+    "dailyRequestHardCapRemaining": 20,
+    "dailyRequestWarningActive": false,
+    "dailyRequestWarningExceededBy": 0,
+    "dailyRequestTargetProgress": 0,
+    "dailyRequestHardCapProgress": 0,
+    "billingPeriodRequestTarget": 100,
+    "billingPeriodRequestTargetRemaining": 97,
+    "billingPeriodRequestTargetProgress": 0.03,
+    "maxTokensProgress": 0,
+    "warnings": [],
+    "warningTicker": null,
+    "billingPeriodStartedAt": "garbage",
+    "lastBillingSettlementAt": null,
+    "billingPeriodAgeSeconds": null,
+    "billingPeriodAgeDays": null
+   }
+  },
+  {
+   "fn": "deriveKeyUsageSnapshot",
+   "args": [
+    {
+     "userId": "u2",
+     "role": "admin",
+     "tier": "t",
+     "tokenUsage": "x",
+     "requestCount": 3,
+     "paidTokenUsage": 9999,
+     "dailyRequestDate": "2026-03-14",
+     "dailyRequestCount": 50,
+     "billingPeriodStartedAt": "garbage"
+    },
+    {
+     "max_tokens": null,
+     "soft_rpd": 12,
+     "rpd": 100
+    }
+   ],
+   "result": {
+    "maxTokens": null,
+    "remainingTokens": null,
+    "totalTokenUsage": 0,
+    "paidTokenUsage": 0,
+    "billingPeriodTokenUsage": 0,
+    "outstandingTokenUsage": 0,
+    "totalRequestCount": 3,
+    "paidRequestCount": 0,
+    "billingPeriodRequestCount": 3,
+    "outstandingRequestCount": 3,
+    "totalEstimatedCost": 0,
+    "paidEstimatedCost": 0,
+    "billingPeriodEstimatedCost": 0,
+    "outstandingEstimatedCost": 0,
+    "currentDayRequestDate": "2026-03-15",
+    "currentDayRequestCount": 0,
+    "dailyRequestTarget": 12,
+    "dailyRequestTargetRemaining": 12,
+    "dailyRequestHardCap": 100,
+    "dailyRequestHardCapRemaining": 100,
+    "dailyRequestWarningActive": false,
+    "dailyRequestWarningExceededBy": 0,
+    "dailyRequestTargetProgress": 0,
+    "dailyRequestHardCapProgress": 0,
+    "billingPeriodRequestTarget": null,
+    "billingPeriodRequestTargetRemaining": null,
+    "billingPeriodRequestTargetProgress": null,
+    "maxTokensProgress": null,
+    "warnings": [],
+    "warningTicker": null,
+    "billingPeriodStartedAt": "garbage",
+    "lastBillingSettlementAt": null,
+    "billingPeriodAgeSeconds": null,
+    "billingPeriodAgeDays": null
+   }
+  },
+  {
+   "fn": "deriveKeyUsageSnapshot",
+   "args": [
+    {
+     "userId": "u2",
+     "role": "admin",
+     "tier": "t",
+     "tokenUsage": "x",
+     "requestCount": 3,
+     "paidTokenUsage": 9999,
+     "dailyRequestDate": "2026-03-14",
+     "dailyRequestCount": 50,
+     "billingPeriodStartedAt": "garbage"
+    },
+    {
+     "max_tokens": 0,
+     "soft_rpd": 5
+    }
+   ],
+   "result": {
+    "maxTokens": 0,
+    "remainingTokens": 0,
+    "totalTokenUsage": 0,
+    "paidTokenUsage": 0,
+    "billingPeriodTokenUsage": 0,
+    "outstandingTokenUsage": 0,
+    "totalRequestCount": 3,
+    "paidRequestCount": 0,
+    "billingPeriodRequestCount": 3,
+    "outstandingRequestCount": 3,
+    "totalEstimatedCost": 0,
+    "paidEstimatedCost": 0,
+    "billingPeriodEstimatedCost": 0,
+    "outstandingEstimatedCost": 0,
+    "currentDayRequestDate": "2026-03-15",
+    "currentDayRequestCount": 0,
+    "dailyRequestTarget": 5,
+    "dailyRequestTargetRemaining": 5,
+    "dailyRequestHardCap": null,
+    "dailyRequestHardCapRemaining": null,
+    "dailyRequestWarningActive": false,
+    "dailyRequestWarningExceededBy": 0,
+    "dailyRequestTargetProgress": 0,
+    "dailyRequestHardCapProgress": null,
+    "billingPeriodRequestTarget": null,
+    "billingPeriodRequestTargetRemaining": null,
+    "billingPeriodRequestTargetProgress": null,
+    "maxTokensProgress": null,
+    "warnings": [],
+    "warningTicker": null,
+    "billingPeriodStartedAt": "garbage",
+    "lastBillingSettlementAt": null,
+    "billingPeriodAgeSeconds": null,
+    "billingPeriodAgeDays": null
+   }
+  },
+  {
+   "fn": "deriveKeyUsageSnapshot",
+   "args": [
+    {
+     "userId": "u2",
+     "role": "admin",
+     "tier": "t",
+     "tokenUsage": "x",
+     "requestCount": 3,
+     "paidTokenUsage": 9999,
+     "dailyRequestDate": "2026-03-14",
+     "dailyRequestCount": 50,
+     "billingPeriodStartedAt": "garbage"
+    },
+    null
+   ],
+   "result": {
+    "maxTokens": null,
+    "remainingTokens": null,
+    "totalTokenUsage": 0,
+    "paidTokenUsage": 0,
+    "billingPeriodTokenUsage": 0,
+    "outstandingTokenUsage": 0,
+    "totalRequestCount": 3,
+    "paidRequestCount": 0,
+    "billingPeriodRequestCount": 3,
+    "outstandingRequestCount": 3,
+    "totalEstimatedCost": 0,
+    "paidEstimatedCost": 0,
+    "billingPeriodEstimatedCost": 0,
+    "outstandingEstimatedCost": 0,
+    "currentDayRequestDate": "2026-03-15",
+    "currentDayRequestCount": 0,
+    "dailyRequestTarget": null,
+    "dailyRequestTargetRemaining": null,
+    "dailyRequestHardCap": null,
+    "dailyRequestHardCapRemaining": null,
+    "dailyRequestWarningActive": false,
+    "dailyRequestWarningExceededBy": 0,
+    "dailyRequestTargetProgress": null,
+    "dailyRequestHardCapProgress": null,
+    "billingPeriodRequestTarget": null,
+    "billingPeriodRequestTargetRemaining": null,
+    "billingPeriodRequestTargetProgress": null,
+    "maxTokensProgress": null,
+    "warnings": [],
+    "warningTicker": null,
+    "billingPeriodStartedAt": "garbage",
+    "lastBillingSettlementAt": null,
+    "billingPeriodAgeSeconds": null,
+    "billingPeriodAgeDays": null
+   }
+  },
+  {
+   "fn": "deriveKeyUsageSnapshot",
+   "args": [
+    {
+     "tier": "t"
+    },
+    {
+     "max_tokens": 1000,
+     "soft_rpd": 10,
+     "rpd": 20,
+     "billing_period_request_target": 100
+    }
+   ],
+   "result": {
+    "maxTokens": 1000,
+    "remainingTokens": 1000,
+    "totalTokenUsage": 0,
+    "paidTokenUsage": 0,
+    "billingPeriodTokenUsage": 0,
+    "outstandingTokenUsage": 0,
+    "totalRequestCount": 0,
+    "paidRequestCount": 0,
+    "billingPeriodRequestCount": 0,
+    "outstandingRequestCount": 0,
+    "totalEstimatedCost": 0,
+    "paidEstimatedCost": 0,
+    "billingPeriodEstimatedCost": 0,
+    "outstandingEstimatedCost": 0,
+    "currentDayRequestDate": "2026-03-15",
+    "currentDayRequestCount": 0,
+    "dailyRequestTarget": 10,
+    "dailyRequestTargetRemaining": 10,
+    "dailyRequestHardCap": 20,
+    "dailyRequestHardCapRemaining": 20,
+    "dailyRequestWarningActive": false,
+    "dailyRequestWarningExceededBy": 0,
+    "dailyRequestTargetProgress": 0,
+    "dailyRequestHardCapProgress": 0,
+    "billingPeriodRequestTarget": 100,
+    "billingPeriodRequestTargetRemaining": 100,
+    "billingPeriodRequestTargetProgress": 0,
+    "maxTokensProgress": 0,
+    "warnings": [],
+    "warningTicker": null,
+    "billingPeriodStartedAt": null,
+    "lastBillingSettlementAt": null,
+    "billingPeriodAgeSeconds": null,
+    "billingPeriodAgeDays": null
+   }
+  },
+  {
+   "fn": "deriveKeyUsageSnapshot",
+   "args": [
+    {
+     "tier": "t"
+    },
+    {
+     "max_tokens": null,
+     "soft_rpd": 12,
+     "rpd": 100
+    }
+   ],
+   "result": {
+    "maxTokens": null,
+    "remainingTokens": null,
+    "totalTokenUsage": 0,
+    "paidTokenUsage": 0,
+    "billingPeriodTokenUsage": 0,
+    "outstandingTokenUsage": 0,
+    "totalRequestCount": 0,
+    "paidRequestCount": 0,
+    "billingPeriodRequestCount": 0,
+    "outstandingRequestCount": 0,
+    "totalEstimatedCost": 0,
+    "paidEstimatedCost": 0,
+    "billingPeriodEstimatedCost": 0,
+    "outstandingEstimatedCost": 0,
+    "currentDayRequestDate": "2026-03-15",
+    "currentDayRequestCount": 0,
+    "dailyRequestTarget": 12,
+    "dailyRequestTargetRemaining": 12,
+    "dailyRequestHardCap": 100,
+    "dailyRequestHardCapRemaining": 100,
+    "dailyRequestWarningActive": false,
+    "dailyRequestWarningExceededBy": 0,
+    "dailyRequestTargetProgress": 0,
+    "dailyRequestHardCapProgress": 0,
+    "billingPeriodRequestTarget": null,
+    "billingPeriodRequestTargetRemaining": null,
+    "billingPeriodRequestTargetProgress": null,
+    "maxTokensProgress": null,
+    "warnings": [],
+    "warningTicker": null,
+    "billingPeriodStartedAt": null,
+    "lastBillingSettlementAt": null,
+    "billingPeriodAgeSeconds": null,
+    "billingPeriodAgeDays": null
+   }
+  },
+  {
+   "fn": "deriveKeyUsageSnapshot",
+   "args": [
+    {
+     "tier": "t"
+    },
+    {
+     "max_tokens": 0,
+     "soft_rpd": 5
+    }
+   ],
+   "result": {
+    "maxTokens": 0,
+    "remainingTokens": 0,
+    "totalTokenUsage": 0,
+    "paidTokenUsage": 0,
+    "billingPeriodTokenUsage": 0,
+    "outstandingTokenUsage": 0,
+    "totalRequestCount": 0,
+    "paidRequestCount": 0,
+    "billingPeriodRequestCount": 0,
+    "outstandingRequestCount": 0,
+    "totalEstimatedCost": 0,
+    "paidEstimatedCost": 0,
+    "billingPeriodEstimatedCost": 0,
+    "outstandingEstimatedCost": 0,
+    "currentDayRequestDate": "2026-03-15",
+    "currentDayRequestCount": 0,
+    "dailyRequestTarget": 5,
+    "dailyRequestTargetRemaining": 5,
+    "dailyRequestHardCap": null,
+    "dailyRequestHardCapRemaining": null,
+    "dailyRequestWarningActive": false,
+    "dailyRequestWarningExceededBy": 0,
+    "dailyRequestTargetProgress": 0,
+    "dailyRequestHardCapProgress": null,
+    "billingPeriodRequestTarget": null,
+    "billingPeriodRequestTargetRemaining": null,
+    "billingPeriodRequestTargetProgress": null,
+    "maxTokensProgress": null,
+    "warnings": [],
+    "warningTicker": null,
+    "billingPeriodStartedAt": null,
+    "lastBillingSettlementAt": null,
+    "billingPeriodAgeSeconds": null,
+    "billingPeriodAgeDays": null
+   }
+  },
+  {
+   "fn": "deriveKeyUsageSnapshot",
+   "args": [
+    {
+     "tier": "t"
+    },
+    null
+   ],
+   "result": {
+    "maxTokens": null,
+    "remainingTokens": null,
+    "totalTokenUsage": 0,
+    "paidTokenUsage": 0,
+    "billingPeriodTokenUsage": 0,
+    "outstandingTokenUsage": 0,
+    "totalRequestCount": 0,
+    "paidRequestCount": 0,
+    "billingPeriodRequestCount": 0,
+    "outstandingRequestCount": 0,
+    "totalEstimatedCost": 0,
+    "paidEstimatedCost": 0,
+    "billingPeriodEstimatedCost": 0,
+    "outstandingEstimatedCost": 0,
+    "currentDayRequestDate": "2026-03-15",
+    "currentDayRequestCount": 0,
+    "dailyRequestTarget": null,
+    "dailyRequestTargetRemaining": null,
+    "dailyRequestHardCap": null,
+    "dailyRequestHardCapRemaining": null,
+    "dailyRequestWarningActive": false,
+    "dailyRequestWarningExceededBy": 0,
+    "dailyRequestTargetProgress": null,
+    "dailyRequestHardCapProgress": null,
+    "billingPeriodRequestTarget": null,
+    "billingPeriodRequestTargetRemaining": null,
+    "billingPeriodRequestTargetProgress": null,
+    "maxTokensProgress": null,
+    "warnings": [],
+    "warningTicker": null,
+    "billingPeriodStartedAt": null,
+    "lastBillingSettlementAt": null,
+    "billingPeriodAgeSeconds": null,
+    "billingPeriodAgeDays": null
+   }
+  },
+  {
+   "fn": "buildKeyDetailsPayload",
+   "args": [
+    "sk-test-1234567890",
+    {
+     "userId": "u1",
+     "role": "user",
+     "tier": "t",
+     "tokenUsage": 1500,
+     "requestCount": 40,
+     "paidTokenUsage": 500,
+     "paidRequestCount": 10,
+     "estimatedCost": 1.2345678,
+     "paidEstimatedCost": 0.2,
+     "dailyRequestDate": "2026-03-15",
+     "dailyRequestCount": 12,
+     "billingPeriodStartedAt": "2026-03-01T00:00:00.000Z",
+     "lastBillingSettlementAt": "2026-02-28T00:00:00.000Z"
+    },
+    {
+     "max_tokens": 1000,
+     "soft_rpd": 10,
+     "rpd": 20,
+     "billing_period_request_target": 100
+    },
+    "redis"
+   ],
+   "result": {
+    "api_key_preview": "sk-t...7890",
+    "api_key_hash": "62a5af204a619f59c99a51853ee00dfb693e1ae06b38c10947f19fcd846cf1e2",
+    "user": {
+     "id": "u1",
+     "role": "user"
+    },
+    "tier": {
+     "id": "t",
+     "name": "t",
+     "limits": {
+      "requests_per_second": null,
+      "requests_per_minute": null,
+      "requests_per_day": 20,
+      "daily_target_requests": 10,
+      "billing_period_target_requests": 100,
+      "max_tokens_per_billing_period": 1000
+     }
+    },
+    "plan": {
+     "id": "t",
+     "name": "t",
+     "description": null,
+     "features": null,
+     "limits": {
+      "requests_per_second": null,
+      "requests_per_minute": null,
+      "requests_per_day": 20,
+      "daily_target_requests": 10,
+      "billing_period_target_requests": 100,
+      "max_tokens_per_billing_period": 1000
+     },
+     "model_access": {
+      "mode": "all",
+      "allowed_models": null,
+      "blocked_models": null,
+      "visible_model_count": null
+     },
+     "support": null,
+     "metadata": null
+    },
+    "usage": {
+     "token_usage": 1500,
+     "total_token_usage": 1500,
+     "paid_token_usage": 500,
+     "billing_period_token_usage": 1000,
+     "outstanding_token_usage": 1000,
+     "request_count": 40,
+     "total_request_count": 40,
+     "paid_request_count": 10,
+     "billing_period_request_count": 30,
+     "outstanding_request_count": 30,
+     "current_day_request_date": "2026-03-15",
+     "current_day_request_count": 12,
+     "daily_request_target": 10,
+     "daily_request_target_remaining": 0,
+     "daily_request_hard_cap": 20,
+     "daily_request_hard_cap_remaining": 8,
+     "daily_request_warning_active": true,
+     "daily_request_warning_exceeded_by": 2,
+     "daily_request_target_progress": 1.2,
+     "daily_request_hard_cap_progress": 0.6,
+     "billing_period_request_target": 100,
+     "billing_period_request_target_remaining": 70,
+     "billing_period_request_target_progress": 0.3,
+     "estimated_cost": 1.234568,
+     "total_estimated_cost": 1.234568,
+     "paid_estimated_cost": 0.2,
+     "billing_period_estimated_cost": 1.034568,
+     "outstanding_estimated_cost": 1.034568,
+     "remaining_tokens": 0,
+     "max_tokens": 1000,
+     "max_tokens_progress": 1
+    },
+    "billing": {
+     "model": "payg",
+     "billing_period_started_at": "2026-03-01T00:00:00.000Z",
+     "last_billing_settlement_at": "2026-02-28T00:00:00.000Z",
+     "billing_period_age_seconds": 1254896,
+     "billing_period_age_days": 14.524259
+    },
+    "warnings": [
+     {
+      "code": "daily_request_target_exceeded",
+      "level": "warning",
+      "date": "2026-03-15",
+      "metric": "rpd",
+      "current": 12,
+      "threshold": 10,
+      "hardCap": 20,
+      "message": "Daily billed requests are over target for today (12/10, hard cap 20)."
+     }
+    ],
+    "warning_ticker": "Daily billed requests are over target for today (12/10, hard cap 20).",
+    "source": "redis",
+    "timestamp": "2026-03-15T12:34:56.789Z"
+   }
+  },
+  {
+   "fn": "buildKeyDetailsPayload",
+   "args": [
+    "abc",
+    {
+     "tier": "t"
+    },
+    {
+     "max_tokens": null,
+     "soft_rpd": 12,
+     "rpd": 100
+    },
+    "cache"
+   ],
+   "result": {
+    "api_key_preview": "****",
+    "api_key_hash": "e5a445a913781321df303c9172c6bd4c1656f3ca70081777a01894ddf9cd5cb5",
+    "user": {},
+    "tier": {
+     "id": "t",
+     "name": "t",
+     "limits": {
+      "requests_per_second": null,
+      "requests_per_minute": null,
+      "requests_per_day": 100,
+      "daily_target_requests": 12,
+      "billing_period_target_requests": null,
+      "max_tokens_per_billing_period": null
+     }
+    },
+    "plan": {
+     "id": "t",
+     "name": "t",
+     "description": null,
+     "features": null,
+     "limits": {
+      "requests_per_second": null,
+      "requests_per_minute": null,
+      "requests_per_day": 100,
+      "daily_target_requests": 12,
+      "billing_period_target_requests": null,
+      "max_tokens_per_billing_period": null
+     },
+     "model_access": {
+      "mode": "all",
+      "allowed_models": null,
+      "blocked_models": null,
+      "visible_model_count": null
+     },
+     "support": null,
+     "metadata": null
+    },
+    "usage": {
+     "token_usage": 0,
+     "total_token_usage": 0,
+     "paid_token_usage": 0,
+     "billing_period_token_usage": 0,
+     "outstanding_token_usage": 0,
+     "request_count": 0,
+     "total_request_count": 0,
+     "paid_request_count": 0,
+     "billing_period_request_count": 0,
+     "outstanding_request_count": 0,
+     "current_day_request_date": "2026-03-15",
+     "current_day_request_count": 0,
+     "daily_request_target": 12,
+     "daily_request_target_remaining": 12,
+     "daily_request_hard_cap": 100,
+     "daily_request_hard_cap_remaining": 100,
+     "daily_request_warning_active": false,
+     "daily_request_warning_exceeded_by": 0,
+     "daily_request_target_progress": 0,
+     "daily_request_hard_cap_progress": 0,
+     "billing_period_request_target": null,
+     "billing_period_request_target_remaining": null,
+     "billing_period_request_target_progress": null,
+     "estimated_cost": 0,
+     "total_estimated_cost": 0,
+     "paid_estimated_cost": 0,
+     "billing_period_estimated_cost": 0,
+     "outstanding_estimated_cost": 0,
+     "remaining_tokens": null,
+     "max_tokens": null,
+     "max_tokens_progress": null
+    },
+    "billing": {
+     "model": "payg",
+     "billing_period_started_at": null,
+     "last_billing_settlement_at": null,
+     "billing_period_age_seconds": null,
+     "billing_period_age_days": null
+    },
+    "warnings": [],
+    "warning_ticker": null,
+    "source": "cache",
+    "timestamp": "2026-03-15T12:34:56.789Z"
+   }
+  },
+  {
+   "fn": "extractBearerToken",
+   "args": [
+    null
+   ],
+   "result": null
+  },
+  {
+   "fn": "extractBearerToken",
+   "args": [
+    ""
+   ],
+   "result": null
+  },
+  {
+   "fn": "extractBearerToken",
+   "args": [
+    "  "
+   ],
+   "result": null
+  },
+  {
+   "fn": "extractBearerToken",
+   "args": [
+    "Bearer abc"
+   ],
+   "result": "abc"
+  },
+  {
+   "fn": "extractBearerToken",
+   "args": [
+    "bearer   xyz  "
+   ],
+   "result": "xyz"
+  },
+  {
+   "fn": "extractBearerToken",
+   "args": [
+    "Bearer"
+   ],
+   "result": "Bearer"
+  },
+  {
+   "fn": "extractBearerToken",
+   "args": [
+    "Bearer "
+   ],
+   "result": "Bearer"
+  },
+  {
+   "fn": "extractBearerToken",
+   "args": [
+    "Token abc"
+   ],
+   "result": "Token abc"
+  },
+  {
+   "fn": "extractBearerToken",
+   "args": [
+    " BEARER\tq "
+   ],
+   "result": "q"
+  },
+  {
+   "fn": "extractBearerToken",
+   "args": [
+    "Bearerabc"
+   ],
+   "result": "Bearerabc"
+  },
+  {
+   "fn": "extractBearerToken",
+   "args": [
+    "Bearer  k"
+   ],
+   "result": "k"
+  },
+  {
+   "fn": "normalizeApiKey",
+   "args": [
+    null
+   ],
+   "result": null
+  },
+  {
+   "fn": "normalizeApiKey",
+   "args": [
+    ""
+   ],
+   "result": null
+  },
+  {
+   "fn": "normalizeApiKey",
+   "args": [
+    "  k  "
+   ],
+   "result": "k"
+  },
+  {
+   "fn": "normalizeApiKey",
+   "args": [
+    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+   ],
+   "result": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+  },
+  {
+   "fn": "normalizeApiKey",
+   "args": [
+    "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+   ],
+   "result": null
+  },
+  {
+   "fn": "normalizeApiKey",
+   "args": [
+    "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   ],
+   "result": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+  },
+  {
+   "fn": "normalizeApiKey",
+   "args": [
+    "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   ],
+   "result": null
+  },
+  {
+   "fn": "extractClientIp",
+   "args": [
+    {
+     "x-forwarded-for": " 1.1.1.1 , 2.2.2.2"
+    }
+   ],
+   "result": "1.1.1.1"
+  },
+  {
+   "fn": "extractClientIp",
+   "args": [
+    {
+     "x-forwarded-for": ",9.9.9.9"
+    }
+   ],
+   "result": ""
+  },
+  {
+   "fn": "extractClientIp",
+   "args": [
+    {
+     "x-forwarded-for": "  ",
+     "x-real-ip": " 3.3.3.3 "
+    }
+   ],
+   "result": "3.3.3.3"
+  },
+  {
+   "fn": "extractClientIp",
+   "args": [
+    {
+     "cf-connecting-ip": "4.4.4.4"
+    }
+   ],
+   "result": "4.4.4.4"
+  },
+  {
+   "fn": "extractClientIp",
+   "args": [
+    {}
+   ],
+   "result": "127.0.0.1"
+  },
+  {
+   "fn": "readTierRateLimitsFromEnv",
+   "args": [
+    "PARITY_X",
+    {
+     "rps": 1,
+     "rpm": 2,
+     "rpd": 3
+    }
+   ],
+   "result": {
+    "rps": 7,
+    "rpm": 2,
+    "rpd": 0
+   }
+  },
+  {
+   "fn": "isGeminiFreeTierZeroQuota",
+   "args": [
+    ""
+   ],
+   "result": false
+  },
+  {
+   "fn": "isGeminiFreeTierZeroQuota",
+   "args": [
+    "free_tier quota exceeded, limit: 0"
+   ],
+   "result": true
+  },
+  {
+   "fn": "isGeminiFreeTierZeroQuota",
+   "args": [
+    "FREE_TIER LIMIT:   0 x"
+   ],
+   "result": true
+  },
+  {
+   "fn": "isGeminiFreeTierZeroQuota",
+   "args": [
+    "free_tier limit: 10"
+   ],
+   "result": false
+  },
+  {
+   "fn": "isGeminiFreeTierZeroQuota",
+   "args": [
+    "limit: 0"
+   ],
+   "result": false
+  },
+  {
+   "fn": "formatRateLimitMessage",
+   "args": [
+    null
+   ],
+   "result": "Rate limit or quota exceeded. Please retry later."
+  },
+  {
+   "fn": "formatRateLimitMessage",
+   "args": [
+    0
+   ],
+   "result": "Rate limit or quota exceeded. Please retry later."
+  },
+  {
+   "fn": "formatRateLimitMessage",
+   "args": [
+    -1
+   ],
+   "result": "Rate limit or quota exceeded. Please retry later."
+  },
+  {
+   "fn": "formatRateLimitMessage",
+   "args": [
+    3
+   ],
+   "result": "Rate limit or quota exceeded. Please retry after 3s."
+  },
+  {
+   "fn": "formatRateLimitMessage",
+   "args": [
+    2.5
+   ],
+   "result": "Rate limit or quota exceeded. Please retry after 2.5s."
+  },
+  {
+   "fn": "getServiceTierForUserTier",
+   "args": [
+    null
+   ],
+   "result": "priority"
+  },
+  {
+   "fn": "getServiceTierForUserTier",
+   "args": [
+    "free"
+   ],
+   "result": "standard"
+  },
+  {
+   "fn": "getServiceTierForUserTier",
+   "args": [
+    "FREE"
+   ],
+   "result": "standard"
+  },
+  {
+   "fn": "getServiceTierForUserTier",
+   "args": [
+    "pro"
+   ],
+   "result": "priority"
+  },
+  {
+   "fn": "getServiceTierForUserTier",
+   "args": [
+    ""
+   ],
+   "result": "priority"
+  }
+ ]
+}

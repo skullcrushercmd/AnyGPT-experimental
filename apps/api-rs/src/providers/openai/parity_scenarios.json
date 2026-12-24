@@ -1,0 +1,1847 @@
+{
+ "scenarios": [
+  {
+   "name": "chat_text",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o-mini"
+    },
+    "content": "",
+    "messages": [
+     {
+      "role": "system",
+      "content": "Be brief."
+     },
+     {
+      "role": " user ",
+      "content": [
+       {
+        "type": "input_text",
+        "text": "Hi"
+       },
+       {
+        "type": "input_image",
+        "image_url": {
+         "url": "https://example.com/a.png"
+        }
+       }
+      ]
+     }
+    ],
+    "temperature": 0.2,
+    "top_p": 0.9,
+    "max_tokens": 100,
+    "metadata": {
+     "a": "b"
+    },
+    "service_tier": " flex ",
+    "stream_options": {
+     "include_usage": true
+    },
+    "response_format": {
+     "type": "json_object"
+    },
+    "system": "sys-field"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "json": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "choices": [
+       {
+        "index": 0,
+        "message": {
+         "role": "assistant",
+         "content": "Hello there!"
+        },
+        "finish_reason": "stop"
+       }
+      ],
+      "usage": {
+       "prompt_tokens": 12,
+       "completion_tokens": 3,
+       "total_tokens": 15
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_tools",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "weather?",
+    "role": "user",
+    "name": " bob ",
+    "tools": [
+     {
+      "type": "function",
+      "name": "get_weather",
+      "description": "Get weather",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "city": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ]
+      },
+      "strict": true
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "noop",
+       "parameters": {
+        "type": "object"
+       }
+      }
+     }
+    ],
+    "tool_choice": {
+     "type": "function",
+     "name": "get_weather"
+    },
+    "reasoning": {
+     "effort": "low"
+    }
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "json": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "choices": [
+       {
+        "index": 0,
+        "message": {
+         "role": "assistant",
+         "content": null,
+         "tool_calls": [
+          {
+           "id": "call_abc",
+           "type": "function",
+           "function": {
+            "name": "get_weather",
+            "arguments": "{\"city\":\"Paris\"}"
+           }
+          }
+         ]
+        },
+        "finish_reason": "tool_calls"
+       }
+      ],
+      "usage": {
+       "prompt_tokens": 12,
+       "completion_tokens": 3,
+       "total_tokens": 15
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_reasoning_history",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "o1-mini"
+    },
+    "content": "",
+    "messages": [
+     {
+      "role": "user",
+      "content": "q"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_abc",
+        "type": "function",
+        "function": {
+         "name": "f",
+         "arguments": "{}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": " call_abc ",
+      "content": "{\"t\":20}"
+     },
+     {
+      "role": "user",
+      "content": "and?"
+     }
+    ],
+    "reasoning": {
+     "effort": "high"
+    },
+    "temperature": 1
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "json": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "choices": [
+       {
+        "index": 0,
+        "message": {
+         "role": "assistant",
+         "content": "42",
+         "reasoning_content": "  Let me think.  "
+        },
+        "finish_reason": "stop"
+       }
+      ],
+      "usage": {
+       "prompt_tokens": 5
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_audio",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o-audio-preview"
+    },
+    "content": "Say hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "json": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "choices": [
+       {
+        "index": 0,
+        "message": {
+         "role": "assistant",
+         "content": null,
+         "audio": {
+          "id": "audio_1",
+          "data": "UklGRg==",
+          "transcript": "Hi",
+          "expires_at": 1
+         }
+        },
+        "finish_reason": "stop"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_audio_output_part",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o-mini"
+    },
+    "content": "Say hi",
+    "modalities": [
+     "text",
+     "audio"
+    ],
+    "audio": {
+     "voice": "verse",
+     "format": "mp3"
+    }
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "json": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "choices": [
+       {
+        "index": 0,
+        "message": {
+         "role": "assistant",
+         "content": [
+          {
+           "type": "output_audio",
+           "output_audio": {
+            "data": "SUQz",
+            "format": "mp3"
+           }
+          }
+         ]
+        },
+        "finish_reason": "stop"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_image_parts",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o-mini"
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "draw"
+     }
+    ]
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "json": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "choices": [
+       {
+        "index": 0,
+        "message": {
+         "role": "assistant",
+         "content": [
+          {
+           "type": "text",
+           "text": "see image"
+          },
+          {
+           "type": "image_url",
+           "image_url": {
+            "url": "data:image/png;base64,AAA"
+           }
+          }
+         ]
+        },
+        "finish_reason": "stop"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "responses_text",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-5-mini"
+    },
+    "content": "",
+    "messages": [
+     {
+      "role": "system",
+      "content": "sys"
+     },
+     {
+      "role": "user",
+      "content": "first"
+     },
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "second"
+       }
+      ]
+     }
+    ],
+    "reasoning": "high",
+    "max_tokens": 50,
+    "temperature": 0.5,
+    "instructions": "Be nice",
+    "response_format": {
+     "type": "json_schema",
+     "json_schema": {
+      "name": "My Schema!",
+      "schema": {
+       "type": "object",
+       "properties": {
+        "a": {
+         "type": "string"
+        }
+       }
+      },
+      "strict": true,
+      "description": " d "
+     }
+    }
+   },
+   "responses": [
+    {
+     "path": "/v1/responses",
+     "status": 200,
+     "json": {
+      "id": "resp_1",
+      "object": "response",
+      "status": "completed",
+      "output": [
+       {
+        "type": "reasoning",
+        "id": "rs_1",
+        "summary": [
+         {
+          "type": "summary_text",
+          "text": "Considered options."
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "id": "msg_1",
+        "role": "assistant",
+        "content": [
+         {
+          "type": "output_text",
+          "text": "{\"a\":\"x\"}"
+         }
+        ]
+       }
+      ],
+      "usage": {
+       "input_tokens": 20,
+       "output_tokens": 10,
+       "total_tokens": 30
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "responses_tools",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-5"
+    },
+    "content": "",
+    "messages": [
+     {
+      "role": "user",
+      "content": "weather in Paris?"
+     },
+     {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+       {
+        "id": "call_1",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\":\"Paris\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_1",
+      "content": "{\"temp\":20}"
+     },
+     {
+      "role": "user",
+      "content": "and London?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Get weather",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       },
+       "strict": false
+      }
+     }
+    ],
+    "tool_choice": {
+     "type": "function",
+     "function": {
+      "name": "get_weather"
+     }
+    },
+    "max_output_tokens": 300
+   },
+   "responses": [
+    {
+     "path": "/v1/responses",
+     "status": 200,
+     "json": {
+      "id": "resp_2",
+      "status": "completed",
+      "output": [
+       {
+        "type": "function_call",
+        "id": "fc_2",
+        "call_id": "call_2",
+        "name": "get_weather",
+        "arguments": "{\"city\":\"London\"}",
+        "status": "completed"
+       }
+      ],
+      "usage": {
+       "input_tokens": 40,
+       "output_tokens": 9,
+       "total_tokens": 49
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "responses_image",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/responses",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-5"
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "draw"
+     },
+     {
+      "type": "image_url",
+      "image_url": {
+       "url": "https://example.com/x.png"
+      }
+     },
+     7,
+     null,
+     {
+      "type": "input_audio",
+      "input_audio": {
+       "data": "AAA",
+       "format": "wav"
+      }
+     }
+    ]
+   },
+   "responses": [
+    {
+     "path": "/v1/responses",
+     "status": 200,
+     "json": {
+      "status": "completed",
+      "output": [
+       {
+        "type": "image_generation_call",
+        "id": "ig_1",
+        "b64_json": "iVBOR",
+        "format": "png"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "responses_reasoning_items",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/responses",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-5"
+    },
+    "content": [
+     {
+      "role": "user",
+      "content": "hi"
+     },
+     {
+      "type": "reasoning",
+      "id": " rs_9 ",
+      "summary": [
+       {
+        "type": "summary_text",
+        "text": "s"
+       },
+       "bad"
+      ],
+      "encrypted_content": "enc"
+     },
+     {
+      "type": "function_call",
+      "id": "call_7",
+      "name": "f",
+      "arguments": {
+       "x": 1
+      }
+     },
+     {
+      "type": "function_call_output",
+      "call_id": "call_7",
+      "output": {
+       "ok": true
+      }
+     },
+     "loose text",
+     {
+      "type": "output_text",
+      "text": "prev"
+     }
+    ],
+    "previous_response_id": " resp_prev "
+   },
+   "responses": [
+    {
+     "path": "/v1/responses",
+     "status": 200,
+     "json": {
+      "status": "completed",
+      "output_text": "done",
+      "reasoning": {
+       "summary": [
+        {
+         "type": "summary_text",
+         "text": "Short plan."
+        }
+       ]
+      },
+      "usage": {
+       "prompt_tokens": 3,
+       "completion_tokens": 4
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "responses_400_chat_fallback",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4.1"
+    },
+    "content": "hello",
+    "temperature": 0.3
+   },
+   "responses": [
+    {
+     "path": "/v1/responses",
+     "status": 400,
+     "json": {
+      "error": {
+       "message": "Invalid value for 'input'.",
+       "type": "invalid_request_error",
+       "param": "input",
+       "code": "invalid_value"
+      }
+     }
+    },
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "json": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "choices": [
+       {
+        "index": 0,
+        "message": {
+         "role": "assistant",
+         "content": "chat fallback ok",
+         "reasoning": "r"
+        },
+        "finish_reason": "stop"
+       }
+      ],
+      "usage": {
+       "prompt_tokens": 12,
+       "completion_tokens": 3,
+       "total_tokens": 15
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_unsupported_retry",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi",
+    "temperature": 0.7,
+    "max_tokens": 10
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 400,
+     "json": {
+      "error": {
+       "message": "Unsupported parameter: 'temperature' is not supported with this model.",
+       "type": "invalid_request_error",
+       "param": "temperature",
+       "code": "unsupported_parameter"
+      }
+     }
+    },
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "json": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "choices": [
+       {
+        "index": 0,
+        "message": {
+         "role": "assistant",
+         "content": "retried ok"
+        },
+        "finish_reason": "stop"
+       }
+      ],
+      "usage": {
+       "prompt_tokens": 12,
+       "completion_tokens": 3,
+       "total_tokens": 15
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_unsupported_list_retry",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi",
+    "temperature": 0.7,
+    "top_p": 0.5,
+    "max_tokens": 10
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 400,
+     "json": {
+      "error": {
+       "message": "Unsupported parameters: top_p, temperature. Use defaults."
+      }
+     }
+    },
+    {
+     "path": "/v1/chat/completions",
+     "status": 400,
+     "json": {
+      "error": {
+       "message": "still bad",
+       "code": 123
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_401",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 401,
+     "json": {
+      "error": {
+       "message": "Incorrect API key provided: sk-test***3456. You can find your API key at https://platform.openai.com/account/api-keys.",
+       "type": "invalid_request_error",
+       "param": null,
+       "code": "invalid_api_key"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_429",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 429,
+     "json": {
+      "error": {
+       "message": "Rate limit reached for gpt-4o in organization org-x on requests per min (RPM): Limit 3, Used 3.",
+       "type": "requests",
+       "param": null,
+       "code": "rate_limit_exceeded"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_500_html",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 500,
+     "text": "<html><body>Internal Server Error</body></html>",
+     "contentType": "text/html"
+    }
+   ]
+  },
+  {
+   "name": "chat_400_string_error",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 400,
+     "json": {
+      "error": "bad things",
+      "code": "E1"
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_401_key_echo",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 401,
+     "json": {
+      "error": {
+       "message": "Invalid API key: sk-test-key-123456"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_missing_messages",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 400,
+     "json": {
+      "error": {
+       "message": "Missing required parameter: 'messages'.",
+       "type": "invalid_request_error",
+       "param": "messages",
+       "code": "missing_required_parameter"
+      }
+     }
+    },
+    {
+     "path": "/v1/responses",
+     "status": 200,
+     "json": {
+      "output_text": "from responses",
+      "status": "completed",
+      "usage": {
+       "input_tokens": 1,
+       "output_tokens": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_unexpected_structure",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "json": {
+      "foo": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "responses_forced_endpoint",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/responses",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi",
+    "useResponsesApi": false
+   },
+   "responses": [
+    {
+     "path": "/v1/responses",
+     "status": 200,
+     "json": {
+      "output": [
+       {
+        "type": "message",
+        "content": [
+         {
+          "type": "output_text",
+          "text": "forced ok"
+         }
+        ]
+       }
+      ],
+      "status": "completed"
+     }
+    }
+   ]
+  },
+  {
+   "name": "responses_forced_400",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/responses",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/responses",
+     "status": 400,
+     "json": {
+      "error": {
+       "message": "Bad input",
+       "type": "invalid_request_error"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "non_sk_key_custom",
+   "provider": "openai",
+   "apiKey": "custom-provider-key",
+   "endpointPath": "/api/v1/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "llama-3"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/api/v1/chat/completions",
+     "status": 200,
+     "json": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "choices": [
+       {
+        "index": 0,
+        "message": {
+         "role": "assistant",
+         "content": "ok"
+        },
+        "finish_reason": "stop"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat_stream_text",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o-mini"
+    },
+    "content": "hi",
+    "stream_options": {
+     "include_usage": true,
+     "x": 1
+    }
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "sse": [
+      "data: {\"id\": \"c1\", \"choices\": [{\"index\": 0, \"delta",
+      "\": {\"role\": \"assistant\", \"content\": \"\"}}]}\n\ndata: {\"id\": \"c1\", \"choices\": [{\"index\": 0, \"d",
+      "elta\": {\"reasoning_content\": \"thinking\"}}]}\n\ndata: {\"id\": \"c1\", \"choices\": [{\"index\": 0, \"",
+      "delta\": {\"content\": \"Hel\"}}]}\n\n: keep-alive\n\ndata: not-json\n\ndata: {\"i",
+      "d\": \"c1\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"lo\"}, \"finish_reason\": \"stop\"}]}\r\n\r\ndata: {\"id\": \"c1\", \"choices\": [], \"usage\": {\"prompt_tokens\": 3, \"completion_tokens\": 2, \"total_tokens\": 5}}\n\ndata: [DONE]\n\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "chat_stream_tools",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "weather?",
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "sse": [
+      "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"typ",
+      "e\":\"function\",\"function\":{\"name\":\"get_weather\",\"arguments\":\"\"}}]}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\",
+      "\"city\\\":\"}}]}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"Paris\\\"}\"}}]}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "responses_stream_text",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-5-mini"
+    },
+    "content": "hi",
+    "stream_options": {
+     "include_usage": true
+    },
+    "reasoning": {
+     "effort": "low",
+     "summary": "auto"
+    }
+   },
+   "responses": [
+    {
+     "path": "/v1/responses",
+     "status": 200,
+     "sse": [
+      "event: response.created\ndata: {\"type\": \"response.created\", \"response\": {\"id\": \"resp_1\", \"status\": \"in_progress\", \"output",
+      "\": []}}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"type\": \"response.reasoning_summary_text.delta\", \"delta\": \"Thinking about it\"}\n\ndata: {\"type\": \"response.output_item.added\", \"item\": {\"type\": \"message\",",
+      " \"content\": []}}\n\ndata: {\"type\": \"response.output_text.delta\", \"delta\": \"Hel\"}\n\ndata: {\"type\": \"response.output_text.delta\", \"delta\": \"lo \\u00e9t\\u00e9\"}\n\ndata: {\"type",
+      "\": \"response.output_text.done\", \"text\": \"Hello\"}\n\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"output\": [{\"type\": \"message\", \"content\": [{\"type\": \"output_text\", \"text\": \"Hello\"}]}], \"usage\": {\"input_tokens\": 5, \"output_tokens\": 2, \"total_tokens\": 7}}}\n\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "responses_stream_tools",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-5"
+    },
+    "content": "weather?",
+    "tools": [
+     {
+      "type": "function",
+      "name": "get_weather",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "city": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "city"
+       ]
+      }
+     }
+    ]
+   },
+   "responses": [
+    {
+     "path": "/v1/responses",
+     "status": 200,
+     "sse": [
+      "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_2\",\"status\":\"in_progress\",\"output\":[]}}\n\ndata: {\"type\":\"response.output_item.added\",\"item\":{\"type\":\"function_call\",\"id\":\"fc_1\",\"call_id\":\"call_9\",\"name\":\"get_weather\",\"arguments\":\"\"}}\n\ndata: {\"type\":\"response.function_call_arguments.delta\",\"delta\":\"{\\\"city\\\":\\\"Rome\\\"}\"}\n\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"function_call\",\"id\":\"fc_1\",\"call_id\":\"call_9\",\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\\\"Rome\\\"}\"}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_2\",\"status\":\"completed\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc_1\",\"call_id\":\"call_9\",\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\\\"Rome\\\"}\"}]}}\n\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "stream_401",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 401,
+     "json": {
+      "error": {
+       "message": "Incorrect API key provided: sk-test***3456. You can find your API key at https://platform.openai.com/account/api-keys.",
+       "type": "invalid_request_error",
+       "param": null,
+       "code": "invalid_api_key"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "stream_429",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 429,
+     "json": {
+      "error": {
+       "message": "Rate limit reached for gpt-4o in organization org-x on requests per min (RPM): Limit 3, Used 3.",
+       "type": "requests",
+       "param": null,
+       "code": "rate_limit_exceeded"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "stream_502_html",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 502,
+     "text": "<html><body>502 Bad Gateway</body></html>",
+     "contentType": "text/html"
+    }
+   ]
+  },
+  {
+   "name": "stream_500_empty",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 500,
+     "text": "",
+     "contentType": "text/plain"
+    }
+   ]
+  },
+  {
+   "name": "stream_empty_streaming",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 400,
+     "json": {
+      "error": {
+       "message": "Upstream returned empty streaming response"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "stream_unsupported_retry",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi",
+    "temperature": 0.4
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 400,
+     "json": {
+      "error": {
+       "message": "Unsupported parameter: 'temperature' is not supported with this model.",
+       "type": "invalid_request_error",
+       "param": "temperature",
+       "code": "unsupported_parameter"
+      }
+     }
+    },
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "sse": [
+      "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "stream_missing_input_chat_fallback",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-4.1"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/responses",
+     "status": 400,
+     "json": {
+      "error": {
+       "message": "Missing required parameter: 'input'.",
+       "type": "invalid_request_error",
+       "param": null,
+       "code": "missing_required_parameter"
+      }
+     }
+    },
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "sse": [
+      "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"from chat\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "stream_missing_messages_responses_fallback",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 400,
+     "json": {
+      "error": {
+       "message": "Missing required parameter: 'messages'.",
+       "type": "invalid_request_error",
+       "param": "messages",
+       "code": "missing_required_parameter"
+      }
+     }
+    },
+    {
+     "path": "/v1/responses",
+     "status": 200,
+     "sse": [
+      "data: {\"type\":\"response.output_text.delta\",\"delta\":\"from responses\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"output\":[]}}\n\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "stream_no_done",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "sse": [
+      "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"}}]}\n\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "stream_audio_chat",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o-audio-preview"
+    },
+    "content": "hi",
+    "audio": {
+     "voice": "alloy"
+    }
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "sse": [
+      "data: {\"choices\":[{\"index\":0,\"delta\":{\"audio\":{\"id\":\"a1\",\"data\":\"AAAA\",\"transcript\":\"Hi\"}}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"audio\":{\"transcript\":\" there\"}}}]}\n\ndata: [DONE]\n\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "passthrough_chat",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "createPassthroughStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi",
+    "stream_options": {
+     "include_usage": true
+    }
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 200,
+     "sse": [
+      "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"pt\"}}]}\n\ndata: [DONE]\n\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "passthrough_responses",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "createPassthroughStream",
+   "message": {
+    "model": {
+     "id": "gpt-5"
+    },
+    "content": "hi",
+    "stream_options": {
+     "include_usage": true,
+     "keep": "y"
+    }
+   },
+   "responses": [
+    {
+     "path": "/v1/responses",
+     "status": 200,
+     "sse": [
+      "data: {\"type\":\"response.output_text.delta\",\"delta\":\"pt\"}\n\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "passthrough_401",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "createPassthroughStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/v1/chat/completions",
+     "status": 401,
+     "json": {
+      "error": {
+       "message": "Incorrect API key provided: sk-test***3456. You can find your API key at https://platform.openai.com/account/api-keys.",
+       "type": "invalid_request_error",
+       "param": null,
+       "code": "invalid_api_key"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "passthrough_audio_model",
+   "provider": "openai",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/v1/chat/completions",
+   "method": "createPassthroughStream",
+   "message": {
+    "model": {
+     "id": "gpt-4o-audio-preview"
+    },
+    "content": "hi"
+   },
+   "responses": []
+  },
+  {
+   "name": "ds_text",
+   "provider": "deepseek",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "deepseek-reasoner"
+    },
+    "content": "",
+    "messages": [
+     {
+      "role": "system",
+      "content": "s"
+     },
+     {
+      "role": " ",
+      "content": "u"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "c",
+        "type": "function",
+        "function": {
+         "name": "f",
+         "arguments": "{}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": " c ",
+      "content": "r"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "name": "f",
+      "parameters": {
+       "type": "object"
+      }
+     }
+    ],
+    "tool_choice": {
+     "name": "f"
+    },
+    "reasoning": {
+     "effort": "high"
+    },
+    "temperature": 0.1
+   },
+   "responses": [
+    {
+     "path": "/chat/completions",
+     "status": 200,
+     "json": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "choices": [
+       {
+        "index": 0,
+        "message": {
+         "role": "assistant",
+         "content": "Answer",
+         "reasoning_content": " Thought. "
+        },
+        "finish_reason": "stop"
+       }
+      ],
+      "usage": {
+       "prompt_tokens": 12,
+       "completion_tokens": 3,
+       "total_tokens": 15
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "ds_tool_calls",
+   "provider": "deepseek",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "deepseek-chat"
+    },
+    "content": "weather?"
+   },
+   "responses": [
+    {
+     "path": "/chat/completions",
+     "status": 200,
+     "json": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "choices": [
+       {
+        "index": 0,
+        "message": {
+         "role": "assistant",
+         "content": null,
+         "tool_calls": [
+          {
+           "id": "call_1",
+           "type": "function",
+           "function": {
+            "name": "get_weather",
+            "arguments": "{}"
+           }
+          }
+         ]
+        },
+        "finish_reason": "tool_calls"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "ds_stream",
+   "provider": "deepseek",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "deepseek-chat"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/chat/completions",
+     "status": 200,
+     "sse": [
+      "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"hmm\"}}]}\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"}}]}\n\n",
+      ": keep-alive\n\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\" there\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":1}}\n\ndata: [DONE]\n\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "ds_401",
+   "provider": "deepseek",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/chat/completions",
+   "method": "sendMessage",
+   "message": {
+    "model": {
+     "id": "deepseek-chat"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/chat/completions",
+     "status": 401,
+     "json": {
+      "error": {
+       "message": "Authentication Fails, Your api key: ****3456 is invalid",
+       "type": "authentication_error",
+       "code": "invalid_request_error"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "ds_stream_402",
+   "provider": "deepseek",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/chat/completions",
+   "method": "sendMessageStream",
+   "message": {
+    "model": {
+     "id": "deepseek-chat"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/chat/completions",
+     "status": 402,
+     "json": {
+      "error": {
+       "message": "Insufficient Balance",
+       "type": "unknown_error"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "ds_passthrough",
+   "provider": "deepseek",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/chat/completions",
+   "method": "createPassthroughStream",
+   "message": {
+    "model": {
+     "id": "deepseek-chat"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/chat/completions",
+     "status": 200,
+     "sse": [
+      "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"pt\"}}]}\n\ndata: [DONE]\n\n"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "ds_passthrough_500",
+   "provider": "deepseek",
+   "apiKey": "sk-test-key-123456",
+   "endpointPath": "/chat/completions",
+   "method": "createPassthroughStream",
+   "message": {
+    "model": {
+     "id": "deepseek-chat"
+    },
+    "content": "hi"
+   },
+   "responses": [
+    {
+     "path": "/chat/completions",
+     "status": 500,
+     "json": {
+      "error": {
+       "message": "Server busy"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

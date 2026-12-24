@@ -1,0 +1,148 @@
+{
+  "ghost-model": {
+    "input": 5,
+    "output": 6
+  },
+  "some-local": {
+    "input": 9,
+    "output": 9,
+    "unit": "per_million_tokens"
+  },
+  "imagen-3.0": {
+    "per_image": 0.01
+  },
+  "gpt-4o": {
+    "input": 0.04194,
+    "output": 0.16776,
+    "image_input": 0.0003826,
+    "unit": "per_million_tokens"
+  },
+  "gpt-4o-mini": {
+    "input": 0.008388,
+    "output": 0.033552,
+    "unit": "per_million_tokens"
+  },
+  "dall-e-3": {
+    "per_image": 0.008,
+    "input": 0,
+    "output": 0,
+    "unit": "per_million_tokens"
+  },
+  "whisper-1": {
+    "per_minute": 0.0012,
+    "input": 0,
+    "output": 0,
+    "unit": "per_million_tokens"
+  },
+  "gemini-2.5-flash": {
+    "input": 0.008388,
+    "output": 0.033552,
+    "unit": "per_million_tokens"
+  },
+  "claude-3-5-sonnet": {
+    "input": 0,
+    "output": 0,
+    "unit": "per_million_tokens"
+  },
+  "anthropic/claude-sonnet-4": {
+    "input": 0.07456,
+    "output": 0.3728,
+    "unit": "per_million_tokens"
+  },
+  "new-model-x": {
+    "input": 0,
+    "output": 0,
+    "unit": "per_million_tokens"
+  },
+  "meta-llama/llama-3.3-70b-instruct": {
+    "input": 0.010651,
+    "output": 0.034085,
+    "unit": "per_million_tokens"
+  },
+  "deepseek/deepseek-r1:free": {
+    "input": 0,
+    "output": 0,
+    "unit": "per_million_tokens"
+  },
+  "brand-new-thing": {
+    "input": 0,
+    "output": 0,
+    "unit": "per_million_tokens"
+  },
+  "veo-3.0-generate-001": {
+    "per_second": 0.08,
+    "input": 0,
+    "output": 0,
+    "unit": "per_million_tokens",
+    "billing_unit": "second",
+    "per_image": 0.08,
+    "default_duration_seconds": 8,
+    "default_variant": "with_audio",
+    "video_variants": {
+      "with_audio": {
+        "per_image": 0.08,
+        "per_second": 0.08,
+        "billing_unit": "second",
+        "resolutions": {
+          "720p": {
+            "per_image": 0.08,
+            "per_second": 0.08,
+            "billing_unit": "second"
+          },
+          "1080p": {
+            "per_image": 0.08,
+            "per_second": 0.08,
+            "billing_unit": "second"
+          }
+        }
+      },
+      "without_audio": {
+        "per_image": 0.04,
+        "per_second": 0.04,
+        "billing_unit": "second",
+        "resolutions": {
+          "720p": {
+            "per_image": 0.04,
+            "per_second": 0.04,
+            "billing_unit": "second"
+          },
+          "1080p": {
+            "per_image": 0.04,
+            "per_second": 0.04,
+            "billing_unit": "second"
+          }
+        }
+      }
+    }
+  },
+  "grok-2-image": {
+    "input": 0,
+    "output": 0,
+    "unit": "per_million_tokens"
+  },
+  "grok-3-mini": {
+    "input": 0,
+    "output": 0,
+    "unit": "per_million_tokens"
+  },
+  "claude-new": {
+    "input": 0,
+    "output": 0,
+    "unit": "per_million_tokens"
+  },
+  "qwen/qwen3-coder:free": {
+    "input": 0,
+    "output": 0,
+    "unit": "per_million_tokens"
+  },
+  "openrouter/auto": {
+    "input": 0.011184,
+    "output": 0.044736,
+    "unit": "per_million_tokens"
+  },
+  "gemini-2.5-flash-preview-tts": {
+    "input": 0,
+    "output": 0,
+    "unit": "per_million_tokens"
+  }
+}

@@ -5,5 +5,6 @@
 pub mod support;
 pub mod modules;
 pub mod providers;
+pub mod server;
 pub mod routes;
 pub mod ws;

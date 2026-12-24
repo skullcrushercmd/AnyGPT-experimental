@@ -1,0 +1,1 @@
+{"object": "list", "data": [{"id": "gpt-4o", "capabilities": ["text", "image_input", "tool_calling"]}, {"id": "gpt-image-1", "capabilities": ["text"]}, {"id": "sora-2", "capabilities": []}, {"id": "tts-1"}, {"id": "openai/gpt-4.1", "capabilities": ["text"]}, {"id": "gpt-4.1", "capabilities": ["text", "audio_input"]}]}

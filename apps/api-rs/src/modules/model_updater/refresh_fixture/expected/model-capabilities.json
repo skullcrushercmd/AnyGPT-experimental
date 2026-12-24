@@ -1,0 +1,18 @@
+{
+  "gpt-4o-mini": [
+    "text",
+    "tool_calling"
+  ],
+  "claude-new": [
+    "text"
+  ],
+  "gpt-4o": [
+    "text"
+  ],
+  "dall-e-3": [
+    "image_output"
+  ],
+  "brand-new-thing": [
+    "text"
+  ]
+}

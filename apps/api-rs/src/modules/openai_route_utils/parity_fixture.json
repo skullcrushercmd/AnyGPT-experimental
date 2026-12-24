@@ -1,0 +1,1452 @@
+{
+ "ids": [
+  {
+   "id": "sora",
+   "sora": {
+    "providerModelId": "sora-2",
+    "defaultSize": "1280x720",
+    "defaultSeconds": 4
+   },
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": true,
+   "nonChat": "video-gen"
+  },
+  {
+   "id": "sora-2",
+   "sora": {
+    "providerModelId": "sora-2",
+    "defaultSize": "1280x720",
+    "defaultSeconds": 4
+   },
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": true,
+   "nonChat": "video-gen"
+  },
+  {
+   "id": "Sora-2P",
+   "sora": {
+    "providerModelId": "sora-2",
+    "defaultSize": "720x1280",
+    "defaultSeconds": 4
+   },
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": true,
+   "nonChat": "video-gen"
+  },
+  {
+   "id": "openai/sora-2-pro",
+   "sora": {
+    "providerModelId": "sora-2-pro",
+    "defaultSize": "1792x1024",
+    "defaultSeconds": 4
+   },
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": true,
+   "nonChat": "video-gen"
+  },
+  {
+   "id": "x.sora-2l-pro",
+   "sora": {
+    "providerModelId": "sora-2-pro",
+    "defaultSize": "1792x1024",
+    "defaultSeconds": 4
+   },
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": true,
+   "nonChat": "video-gen"
+  },
+  {
+   "id": "sora-3",
+   "sora": {
+    "providerModelId": "sora-3"
+   },
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": true,
+   "nonChat": "video-gen"
+  },
+  {
+   "id": "models/sora-turbo",
+   "sora": {
+    "providerModelId": "sora-turbo"
+   },
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": true,
+   "nonChat": "video-gen"
+  },
+  {
+   "id": "veo-3.0",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": true,
+   "nonChat": "video-gen"
+  },
+  {
+   "id": "grok-imagine-video",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": true,
+   "nonChat": "video-gen"
+  },
+  {
+   "id": "imagine-video-x",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": true,
+   "nonChat": "video-gen"
+  },
+  {
+   "id": "gpt-image-1",
+   "sora": null,
+   "image": true,
+   "nano": false,
+   "gptImage": true,
+   "soraVideo": false,
+   "nonChat": "image-gen"
+  },
+  {
+   "id": "chatgpt-image-latest",
+   "sora": null,
+   "image": true,
+   "nano": false,
+   "gptImage": true,
+   "soraVideo": false,
+   "nonChat": "image-gen"
+  },
+  {
+   "id": "dall-e-3",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": "image-gen"
+  },
+  {
+   "id": "imagen-4.0",
+   "sora": null,
+   "image": true,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": "image-gen"
+  },
+  {
+   "id": "nano-banana-pro",
+   "sora": null,
+   "image": true,
+   "nano": true,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": "image-gen"
+  },
+  {
+   "id": "gemini-2.5-flash-image",
+   "sora": null,
+   "image": true,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": false
+  },
+  {
+   "id": "text-embedding-3-small",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": "embedding"
+  },
+  {
+   "id": "gpt-4o-transcribe",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": "stt"
+  },
+  {
+   "id": "whisper-1",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": "stt"
+  },
+  {
+   "id": "tts-1",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": "tts"
+  },
+  {
+   "id": "gpt-4o-mini-tts",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": "tts"
+  },
+  {
+   "id": "grok-2-image",
+   "sora": null,
+   "image": true,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": "image-gen"
+  },
+  {
+   "id": "grok-imagine",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": "image-gen"
+  },
+  {
+   "id": "image-gen-x",
+   "sora": null,
+   "image": true,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": "image-gen"
+  },
+  {
+   "id": "imagegen",
+   "sora": null,
+   "image": true,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": "image-gen"
+  },
+  {
+   "id": "gpt-4o",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": false
+  },
+  {
+   "id": "",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": false
+  },
+  {
+   "id": "  ",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": false
+  },
+  {
+   "id": "gpt-4o-audio-preview",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": false
+  },
+  {
+   "id": "a/b/sora",
+   "sora": {
+    "providerModelId": "sora-2",
+    "defaultSize": "1280x720",
+    "defaultSeconds": 4
+   },
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": true,
+   "nonChat": "video-gen"
+  },
+  {
+   "id": "openrouter/google/gemini-2.5-flash-image-preview",
+   "sora": null,
+   "image": true,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": false
+  },
+  {
+   "id": "Embedding-001",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": "embedding"
+  },
+  {
+   "id": "claude-3",
+   "sora": null,
+   "image": false,
+   "nano": false,
+   "gptImage": false,
+   "soraVideo": false,
+   "nonChat": false
+  }
+ ],
+ "reasoning": [
+  {
+   "r": null,
+   "v": ""
+  },
+  {
+   "r": "",
+   "v": ""
+  },
+  {
+   "r": "  ",
+   "v": ""
+  },
+  {
+   "r": "thinking",
+   "v": "<think>thinking</think>"
+  },
+  {
+   "r": "<think>x</think>",
+   "v": "<think>x</think>"
+  },
+  {
+   "r": "< THINK>y",
+   "v": "< THINK>y"
+  },
+  {
+   "r": "<thinker>z",
+   "v": "<think><thinker>z</think>"
+  },
+  {
+   "r": "﻿ a ﻿",
+   "v": "<think>a</think>"
+  }
+ ],
+ "compose": [
+  {
+   "h": null,
+   "resp": "hello",
+   "reas": "think",
+   "v": "<think>think</think>\n\nhello"
+  },
+  {
+   "h": null,
+   "resp": "",
+   "reas": "r",
+   "v": "<think>r</think>"
+  },
+  {
+   "h": null,
+   "resp": "resp",
+   "reas": null,
+   "v": "resp"
+  },
+  {
+   "h": null,
+   "resp": "",
+   "reas": "",
+   "v": ""
+  },
+  {
+   "h": null,
+   "resp": "{\"result\":\"x\"}",
+   "reas": "<think>a</think>",
+   "v": "<think>a</think>\n\nx"
+  },
+  {
+   "h": {},
+   "resp": "hello",
+   "reas": "think",
+   "v": "<think>think</think>\n\nhello"
+  },
+  {
+   "h": {},
+   "resp": "",
+   "reas": "r",
+   "v": "<think>r</think>"
+  },
+  {
+   "h": {},
+   "resp": "resp",
+   "reas": null,
+   "v": "resp"
+  },
+  {
+   "h": {},
+   "resp": "",
+   "reas": "",
+   "v": ""
+  },
+  {
+   "h": {},
+   "resp": "{\"result\":\"x\"}",
+   "reas": "<think>a</think>",
+   "v": "<think>a</think>\n\nx"
+  },
+  {
+   "h": {
+    "user-agent": "GitHub-Copilot/1.0"
+   },
+   "resp": "hello",
+   "reas": "think",
+   "v": "hello"
+  },
+  {
+   "h": {
+    "user-agent": "GitHub-Copilot/1.0"
+   },
+   "resp": "",
+   "reas": "r",
+   "v": ""
+  },
+  {
+   "h": {
+    "user-agent": "GitHub-Copilot/1.0"
+   },
+   "resp": "resp",
+   "reas": null,
+   "v": "resp"
+  },
+  {
+   "h": {
+    "user-agent": "GitHub-Copilot/1.0"
+   },
+   "resp": "",
+   "reas": "",
+   "v": ""
+  },
+  {
+   "h": {
+    "user-agent": "GitHub-Copilot/1.0"
+   },
+   "resp": "{\"result\":\"x\"}",
+   "reas": "<think>a</think>",
+   "v": "x"
+  },
+  {
+   "h": {
+    "User-Agent": "curl"
+   },
+   "resp": "hello",
+   "reas": "think",
+   "v": "<think>think</think>\n\nhello"
+  },
+  {
+   "h": {
+    "User-Agent": "curl"
+   },
+   "resp": "",
+   "reas": "r",
+   "v": "<think>r</think>"
+  },
+  {
+   "h": {
+    "User-Agent": "curl"
+   },
+   "resp": "resp",
+   "reas": null,
+   "v": "resp"
+  },
+  {
+   "h": {
+    "User-Agent": "curl"
+   },
+   "resp": "",
+   "reas": "",
+   "v": ""
+  },
+  {
+   "h": {
+    "User-Agent": "curl"
+   },
+   "resp": "{\"result\":\"x\"}",
+   "reas": "<think>a</think>",
+   "v": "<think>a</think>\n\nx"
+  },
+  {
+   "h": {
+    "x-client": "forge"
+   },
+   "resp": "hello",
+   "reas": "think",
+   "v": "hello"
+  },
+  {
+   "h": {
+    "x-client": "forge"
+   },
+   "resp": "",
+   "reas": "r",
+   "v": ""
+  },
+  {
+   "h": {
+    "x-client": "forge"
+   },
+   "resp": "resp",
+   "reas": null,
+   "v": "resp"
+  },
+  {
+   "h": {
+    "x-client": "forge"
+   },
+   "resp": "",
+   "reas": "",
+   "v": ""
+  },
+  {
+   "h": {
+    "x-client": "forge"
+   },
+   "resp": "{\"result\":\"x\"}",
+   "reas": "<think>a</think>",
+   "v": "x"
+  },
+  {
+   "h": {
+    "X-AnyGPT-Internal-Client": "  "
+   },
+   "resp": "hello",
+   "reas": "think",
+   "v": "<think>think</think>\n\nhello"
+  },
+  {
+   "h": {
+    "X-AnyGPT-Internal-Client": "  "
+   },
+   "resp": "",
+   "reas": "r",
+   "v": "<think>r</think>"
+  },
+  {
+   "h": {
+    "X-AnyGPT-Internal-Client": "  "
+   },
+   "resp": "resp",
+   "reas": null,
+   "v": "resp"
+  },
+  {
+   "h": {
+    "X-AnyGPT-Internal-Client": "  "
+   },
+   "resp": "",
+   "reas": "",
+   "v": ""
+  },
+  {
+   "h": {
+    "X-AnyGPT-Internal-Client": "  "
+   },
+   "resp": "{\"result\":\"x\"}",
+   "reas": "<think>a</think>",
+   "v": "<think>a</think>\n\nx"
+  }
+ ],
+ "format": [
+  {
+   "f": "plain",
+   "v": "plain"
+  },
+  {
+   "f": "{\"result\":\"r\"}",
+   "v": "r"
+  },
+  {
+   "f": " {\"content\":\"c\"} ",
+   "v": "c"
+  },
+  {
+   "f": "{\"text\":{\"text\":\"t\"}}",
+   "v": "t"
+  },
+  {
+   "f": "{\"message\":{\"content\":\"mc\"}}",
+   "v": "mc"
+  },
+  {
+   "f": "{\"other\":\"x\"}",
+   "v": "{\"other\":\"x\"}"
+  },
+  {
+   "f": "{\"a\":1,\"b\":2}",
+   "v": "{\"a\":1,\"b\":2}"
+  },
+  {
+   "f": "{\"text\":{\"text\":null,\"content\":\"cc\"}}",
+   "v": "cc"
+  },
+  {
+   "f": "{\"text\":{\"text\":5,\"content\":\"cc\"}}",
+   "v": "{\"text\":{\"text\":5,\"content\":\"cc\"}}"
+  },
+  {
+   "f": "{bad",
+   "v": "{bad"
+  },
+  {
+   "f": "{\"result\":5}",
+   "v": "{\"result\":5}"
+  },
+  {
+   "f": "[1]",
+   "v": "[1]"
+  },
+  {
+   "f": "{\"x\":{\"text\":\"t\"}}",
+   "v": "{\"x\":{\"text\":\"t\"}}"
+  }
+ ],
+ "infer": [
+  {
+   "t": "{\"name\":\"get_weather\",\"arguments\":{\"city\":\"Paris\"}}",
+   "c": null,
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "{\"city\":\"Paris\"}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"arguments\":{\"city\":\"Paris\"}}",
+   "c": "auto",
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "{\"city\":\"Paris\"}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"arguments\":{\"city\":\"Paris\"}}",
+   "c": {
+    "type": "function",
+    "function": {
+     "name": "search"
+    }
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"arguments\":{\"city\":\"Paris\"}}",
+   "c": {
+    "name": "get_weather"
+   },
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "{\"city\":\"Paris\"}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"arguments\":{\"city\":\"Paris\"}}",
+   "c": {
+    "function": {
+     "name": ""
+    },
+    "name": "search"
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"arguments\":{\"city\":\"Paris\"}}",
+   "c": {
+    "name": 5
+   },
+   "v": null
+  },
+  {
+   "t": "Sure: ```json\n{\"tool_calls\":[{\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"a\\\":1}\"}},{\"name\":\"nope\"}]}\n```",
+   "c": null,
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "{\"a\":1}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "Sure: ```json\n{\"tool_calls\":[{\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"a\\\":1}\"}},{\"name\":\"nope\"}]}\n```",
+   "c": "auto",
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "{\"a\":1}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "Sure: ```json\n{\"tool_calls\":[{\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"a\\\":1}\"}},{\"name\":\"nope\"}]}\n```",
+   "c": {
+    "type": "function",
+    "function": {
+     "name": "search"
+    }
+   },
+   "v": null
+  },
+  {
+   "t": "Sure: ```json\n{\"tool_calls\":[{\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"a\\\":1}\"}},{\"name\":\"nope\"}]}\n```",
+   "c": {
+    "name": "get_weather"
+   },
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "{\"a\":1}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "Sure: ```json\n{\"tool_calls\":[{\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"a\\\":1}\"}},{\"name\":\"nope\"}]}\n```",
+   "c": {
+    "function": {
+     "name": ""
+    },
+    "name": "search"
+   },
+   "v": null
+  },
+  {
+   "t": "Sure: ```json\n{\"tool_calls\":[{\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"a\\\":1}\"}},{\"name\":\"nope\"}]}\n```",
+   "c": {
+    "name": 5
+   },
+   "v": null
+  },
+  {
+   "t": "prefix {\"tool\":\"search\",\"args\":null} suffix {\"name\":\"get_weather\"}",
+   "c": null,
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "search",
+      "arguments": "null"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "prefix {\"tool\":\"search\",\"args\":null} suffix {\"name\":\"get_weather\"}",
+   "c": "auto",
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "search",
+      "arguments": "null"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "prefix {\"tool\":\"search\",\"args\":null} suffix {\"name\":\"get_weather\"}",
+   "c": {
+    "type": "function",
+    "function": {
+     "name": "search"
+    }
+   },
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "search",
+      "arguments": "null"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "prefix {\"tool\":\"search\",\"args\":null} suffix {\"name\":\"get_weather\"}",
+   "c": {
+    "name": "get_weather"
+   },
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "{}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "prefix {\"tool\":\"search\",\"args\":null} suffix {\"name\":\"get_weather\"}",
+   "c": {
+    "function": {
+     "name": ""
+    },
+    "name": "search"
+   },
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "search",
+      "arguments": "null"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "prefix {\"tool\":\"search\",\"args\":null} suffix {\"name\":\"get_weather\"}",
+   "c": {
+    "name": 5
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"unknown\"}",
+   "c": null,
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"unknown\"}",
+   "c": "auto",
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"unknown\"}",
+   "c": {
+    "type": "function",
+    "function": {
+     "name": "search"
+    }
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"unknown\"}",
+   "c": {
+    "name": "get_weather"
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"unknown\"}",
+   "c": {
+    "function": {
+     "name": ""
+    },
+    "name": "search"
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"unknown\"}",
+   "c": {
+    "name": 5
+   },
+   "v": null
+  },
+  {
+   "t": "no json",
+   "c": null,
+   "v": null
+  },
+  {
+   "t": "no json",
+   "c": "auto",
+   "v": null
+  },
+  {
+   "t": "no json",
+   "c": {
+    "type": "function",
+    "function": {
+     "name": "search"
+    }
+   },
+   "v": null
+  },
+  {
+   "t": "no json",
+   "c": {
+    "name": "get_weather"
+   },
+   "v": null
+  },
+  {
+   "t": "no json",
+   "c": {
+    "function": {
+     "name": ""
+    },
+    "name": "search"
+   },
+   "v": null
+  },
+  {
+   "t": "no json",
+   "c": {
+    "name": 5
+   },
+   "v": null
+  },
+  {
+   "t": "{\"function\":{\"name\":\"websearch\",\"arguments\":[1,2]}}",
+   "c": null,
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "websearch",
+      "arguments": "[1,2]"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"function\":{\"name\":\"websearch\",\"arguments\":[1,2]}}",
+   "c": "auto",
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "websearch",
+      "arguments": "[1,2]"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"function\":{\"name\":\"websearch\",\"arguments\":[1,2]}}",
+   "c": {
+    "type": "function",
+    "function": {
+     "name": "search"
+    }
+   },
+   "v": null
+  },
+  {
+   "t": "{\"function\":{\"name\":\"websearch\",\"arguments\":[1,2]}}",
+   "c": {
+    "name": "get_weather"
+   },
+   "v": null
+  },
+  {
+   "t": "{\"function\":{\"name\":\"websearch\",\"arguments\":[1,2]}}",
+   "c": {
+    "function": {
+     "name": ""
+    },
+    "name": "search"
+   },
+   "v": null
+  },
+  {
+   "t": "{\"function\":{\"name\":\"websearch\",\"arguments\":[1,2]}}",
+   "c": {
+    "name": 5
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"parameters\":{\"x\":\"}\"}} and {\"name\":\"search\",\"arguments\":\"q\"}",
+   "c": null,
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "{\"x\":\"}\"}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"parameters\":{\"x\":\"}\"}} and {\"name\":\"search\",\"arguments\":\"q\"}",
+   "c": "auto",
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "{\"x\":\"}\"}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"parameters\":{\"x\":\"}\"}} and {\"name\":\"search\",\"arguments\":\"q\"}",
+   "c": {
+    "type": "function",
+    "function": {
+     "name": "search"
+    }
+   },
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "search",
+      "arguments": "q"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"parameters\":{\"x\":\"}\"}} and {\"name\":\"search\",\"arguments\":\"q\"}",
+   "c": {
+    "name": "get_weather"
+   },
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "{\"x\":\"}\"}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"parameters\":{\"x\":\"}\"}} and {\"name\":\"search\",\"arguments\":\"q\"}",
+   "c": {
+    "function": {
+     "name": ""
+    },
+    "name": "search"
+   },
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "search",
+      "arguments": "q"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"parameters\":{\"x\":\"}\"}} and {\"name\":\"search\",\"arguments\":\"q\"}",
+   "c": {
+    "name": 5
+   },
+   "v": null
+  },
+  {
+   "t": "{\"a\":{\"b\":{\"name\":\"get_weather\"}}}",
+   "c": null,
+   "v": null
+  },
+  {
+   "t": "{\"a\":{\"b\":{\"name\":\"get_weather\"}}}",
+   "c": "auto",
+   "v": null
+  },
+  {
+   "t": "{\"a\":{\"b\":{\"name\":\"get_weather\"}}}",
+   "c": {
+    "type": "function",
+    "function": {
+     "name": "search"
+    }
+   },
+   "v": null
+  },
+  {
+   "t": "{\"a\":{\"b\":{\"name\":\"get_weather\"}}}",
+   "c": {
+    "name": "get_weather"
+   },
+   "v": null
+  },
+  {
+   "t": "{\"a\":{\"b\":{\"name\":\"get_weather\"}}}",
+   "c": {
+    "function": {
+     "name": ""
+    },
+    "name": "search"
+   },
+   "v": null
+  },
+  {
+   "t": "{\"a\":{\"b\":{\"name\":\"get_weather\"}}}",
+   "c": {
+    "name": 5
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"arguments\":null,\"parameters\":null,\"args\":null}",
+   "c": null,
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "null"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"arguments\":null,\"parameters\":null,\"args\":null}",
+   "c": "auto",
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "null"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"arguments\":null,\"parameters\":null,\"args\":null}",
+   "c": {
+    "type": "function",
+    "function": {
+     "name": "search"
+    }
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"arguments\":null,\"parameters\":null,\"args\":null}",
+   "c": {
+    "name": "get_weather"
+   },
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "null"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"arguments\":null,\"parameters\":null,\"args\":null}",
+   "c": {
+    "function": {
+     "name": ""
+    },
+    "name": "search"
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"get_weather\",\"arguments\":null,\"parameters\":null,\"args\":null}",
+   "c": {
+    "name": 5
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\": \"get_weather\", \"arguments\": {\"s\": \"a \\\" { b\"}}",
+   "c": null,
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "{\"s\":\"a \\\" { b\"}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\": \"get_weather\", \"arguments\": {\"s\": \"a \\\" { b\"}}",
+   "c": "auto",
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "{\"s\":\"a \\\" { b\"}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\": \"get_weather\", \"arguments\": {\"s\": \"a \\\" { b\"}}",
+   "c": {
+    "type": "function",
+    "function": {
+     "name": "search"
+    }
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\": \"get_weather\", \"arguments\": {\"s\": \"a \\\" { b\"}}",
+   "c": {
+    "name": "get_weather"
+   },
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "arguments": "{\"s\":\"a \\\" { b\"}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\": \"get_weather\", \"arguments\": {\"s\": \"a \\\" { b\"}}",
+   "c": {
+    "function": {
+     "name": ""
+    },
+    "name": "search"
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\": \"get_weather\", \"arguments\": {\"s\": \"a \\\" { b\"}}",
+   "c": {
+    "name": 5
+   },
+   "v": null
+  },
+  {
+   "t": "{\"tool_calls\":[]}",
+   "c": null,
+   "v": null
+  },
+  {
+   "t": "{\"tool_calls\":[]}",
+   "c": "auto",
+   "v": null
+  },
+  {
+   "t": "{\"tool_calls\":[]}",
+   "c": {
+    "type": "function",
+    "function": {
+     "name": "search"
+    }
+   },
+   "v": null
+  },
+  {
+   "t": "{\"tool_calls\":[]}",
+   "c": {
+    "name": "get_weather"
+   },
+   "v": null
+  },
+  {
+   "t": "{\"tool_calls\":[]}",
+   "c": {
+    "function": {
+     "name": ""
+    },
+    "name": "search"
+   },
+   "v": null
+  },
+  {
+   "t": "{\"tool_calls\":[]}",
+   "c": {
+    "name": 5
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"search\"}",
+   "c": null,
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "search",
+      "arguments": "{}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"search\"}",
+   "c": "auto",
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "search",
+      "arguments": "{}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"search\"}",
+   "c": {
+    "type": "function",
+    "function": {
+     "name": "search"
+    }
+   },
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "search",
+      "arguments": "{}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"search\"}",
+   "c": {
+    "name": "get_weather"
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"search\"}",
+   "c": {
+    "function": {
+     "name": ""
+    },
+    "name": "search"
+   },
+   "v": [
+    {
+     "type": "function",
+     "function": {
+      "name": "search",
+      "arguments": "{}"
+     },
+     "idPrefix": true
+    }
+   ]
+  },
+  {
+   "t": "{\"name\":\"search\"}",
+   "c": {
+    "name": 5
+   },
+   "v": null
+  },
+  {
+   "t": "{\"name\":\"get_weather\"}",
+   "c": null,
+   "tools": [],
+   "v": null
+  }
+ ],
+ "filter": [
+  [
+   {
+    "role": "user",
+    "content": "a"
+   },
+   {
+    "role": "assistant"
+   }
+  ],
+  []
+ ],
+ "modalities": [
+  [
+   "image",
+   "text"
+  ],
+  [
+   "text",
+   "image",
+   "audio",
+   "null",
+   "3"
+  ]
+ ]
+}

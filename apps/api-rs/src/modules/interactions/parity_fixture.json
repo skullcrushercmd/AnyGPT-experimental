@@ -1,0 +1,135 @@
+{
+ "token": "eyJ2IjoxLCJleHAiOjIxMTM0NzYwMTEsImFwaUtleUhhc2giOiJjMzY3M2VlMjY5ZmM0MjE1MDk4MWJiNDhjNmJmMWQxNjA4MjQ0ZGM5NDk4MTMxZTVjZGYwZDhkYjFmNzQyMzY1IiwicmVxdWVzdCI6eyJtb2RlbCI6ImdlbWluaS0yLjUtcHJvIiwiaW5wdXQiOiJyZXNlYXJjaCDDvCB0aGluZ3MiLCJ0b29scyI6W3siZ29vZ2xlX3NlYXJjaCI6e319XSwicmVzcG9uc2VfZm9ybWF0Ijp7InR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7ImEiOnsidHlwZSI6InN0cmluZyJ9fX0sImFnZW50IjoiZGVlcC1yZXNlYXJjaCIsInJlYXNvbmluZyI6eyJlZmZvcnQiOiJoaWdoIn19LCJjbGllbnQiOiJvcGVuYWktY2hhdCIsImRpc3BsYXlfbW9kZWwiOiJkZWVwLXJlc2VhcmNoLWdlbWluaS0yLjUtcHJvIn0.uL3F7BdHHwWuWjfbSqM33m8wU_uh8iwerKymGEBwx3k",
+ "minimal": "eyJ2IjoxLCJleHAiOjE3OTgxMTk2MTEsImFwaUtleUhhc2giOiI2NjY4MWI1ZWQ0ZmFlYmVkYzQ2MzlkZmVlYjEyZWM4MWExMjgzZmUyYmY4MjI4NzUyOThjY2JhYmNjZjllNGNkIiwicmVxdWVzdCI6eyJtb2RlbCI6Im0iLCJpbnB1dCI6ImkifSwiY2xpZW50IjoiZ2VtaW5pIn0.wWHgqIcMDpQ06gHHoddsJOfocc0t7sX4YSvJh56u67E",
+ "payload": "{\"v\":1,\"exp\":2113476011,\"apiKeyHash\":\"c3673ee269fc42150981bb48c6bf1d1608244dc9498131e5cdf0d8db1f742365\",\"request\":{\"model\":\"gemini-2.5-pro\",\"input\":\"research ü things\",\"tools\":[{\"google_search\":{}}],\"response_format\":{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}},\"agent\":\"deep-research\",\"reasoning\":{\"effort\":\"high\"}},\"client\":\"openai-chat\",\"display_model\":\"deep-research-gemini-2.5-pro\"}",
+ "errs": {
+  "wrongKey": "interaction_id token does not match API key.",
+  "badFormat": "Invalid interaction_id token format.",
+  "badSig": "Input buffers must have the same byte length",
+  "expired": "interaction_id token expired."
+ },
+ "normalize": [
+  {
+   "model": "deep-research-gemini-2.5-pro",
+   "agent": null,
+   "v": {
+    "model": "gemini-2.5-pro",
+    "agent": "deep-research"
+   }
+  },
+  {
+   "model": "Deep-Research-x",
+   "agent": "custom",
+   "v": {
+    "model": "x",
+    "agent": "custom"
+   }
+  },
+  {
+   "model": "deep-research-y",
+   "agent": "",
+   "v": {
+    "model": "y",
+    "agent": "deep-research"
+   }
+  },
+  {
+   "model": "gemini",
+   "agent": "a",
+   "v": {
+    "model": "gemini",
+    "agent": "a"
+   }
+  },
+  {
+   "model": "gemini",
+   "agent": null,
+   "v": {
+    "model": "gemini"
+   }
+  }
+ ],
+ "formats": [
+  {
+   "f": null,
+   "v": null
+  },
+  {
+   "f": "x",
+   "v": null
+  },
+  {
+   "f": [],
+   "v": null
+  },
+  {
+   "f": {
+    "type": "json_schema",
+    "json_schema": {
+     "schema": {
+      "type": "object"
+     }
+    }
+   },
+   "v": {
+    "type": "object"
+   }
+  },
+  {
+   "f": {
+    "type": "json_schema",
+    "json_schema": {}
+   },
+   "v": null
+  },
+  {
+   "f": {
+    "type": "json_object"
+   },
+   "v": null
+  },
+  {
+   "f": {
+    "type": "object",
+    "properties": {
+     "a": 1
+    }
+   },
+   "v": null
+  },
+  {
+   "f": {
+    "type": 5,
+    "properties": {}
+   },
+   "v": {
+    "type": 5,
+    "properties": {}
+   }
+  },
+  {
+   "f": {
+    "properties": {}
+   },
+   "v": null
+  },
+  {
+   "f": {
+    "type": {
+     "x": 1
+    },
+    "properties": {
+     "b": 1
+    }
+   },
+   "v": {
+    "type": {
+     "x": 1
+    },
+    "properties": {
+     "b": 1
+    }
+   }
+  }
+ ]
+}

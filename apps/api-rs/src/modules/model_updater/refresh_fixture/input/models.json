@@ -1,0 +1,116 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "gpt-4o",
+      "object": "model",
+      "created": 1700000000,
+      "owned_by": "openai",
+      "providers": 1,
+      "capabilities": [
+        "text"
+      ],
+      "pricing": {
+        "input": 1,
+        "output": 2,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "capabilities": [
+        "tool_calling"
+      ],
+      "id": "gpt-4o-mini",
+      "object": "model",
+      "created": 1700000001,
+      "owned_by": "unknown",
+      "throughput": 77
+    },
+    {
+      "id": "dall-e-3",
+      "object": "model",
+      "created": 1700000002,
+      "owned_by": "openai",
+      "providers": 1,
+      "active_providers": 1,
+      "known_providers": 1,
+      "cooling_down_providers": 0,
+      "temporarily_unavailable_providers": 0
+    },
+    {
+      "id": "tts-1",
+      "object": "model",
+      "created": 1700000003,
+      "owned_by": "openai",
+      "providers": 1
+    },
+    {
+      "id": "whisper-1",
+      "object": "model",
+      "created": 1700000004,
+      "providers": 0
+    },
+    {
+      "id": "gemini-2.5-flash",
+      "object": "model",
+      "created": 1700000005,
+      "owned_by": "google",
+      "providers": 2
+    },
+    {
+      "id": "gemini-old",
+      "object": "model",
+      "created": 1700000006,
+      "owned_by": "google",
+      "providers": 1
+    },
+    {
+      "id": "imagen-4.0",
+      "object": "model",
+      "created": 1700000007,
+      "owned_by": "google",
+      "providers": 1
+    },
+    {
+      "id": "claude-3-5-sonnet",
+      "context_length": 200000,
+      "object": "model",
+      "created": 1700000008,
+      "owned_by": "anthropic",
+      "providers": 1
+    },
+    {
+      "id": "ghost-model",
+      "object": "model",
+      "created": 1700000009,
+      "owned_by": "unknown",
+      "providers": 3
+    },
+    {
+      "id": "grok-4",
+      "object": "model",
+      "created": 1700000010,
+      "owned_by": "xai",
+      "providers": 1
+    },
+    {
+      "id": "some-local",
+      "object": "model",
+      "created": 1700000011,
+      "owned_by": "unknown",
+      "providers": 1,
+      "pricing": {
+        "input": 9,
+        "output": 9,
+        "unit": "per_million_tokens"
+      }
+    },
+    {
+      "id": "anthropic/claude-sonnet-4",
+      "object": "model",
+      "created": 1700000012,
+      "owned_by": "anthropic",
+      "providers": 1
+    }
+  ]
+}
