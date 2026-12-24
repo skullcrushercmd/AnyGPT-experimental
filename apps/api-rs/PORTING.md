@@ -45,6 +45,21 @@ a sibling needs them). Start each file with `//! Port of \`apps/api/...\`.`.
 - `crate::providers::interfaces` — typed shapes (Provider, Model, IMessage, ...), all with
   `extra` maps so unknown fields round-trip.
 
+- Batch 1 (done, read their `pub` items before writing your own helpers):
+  `data_manager` (`data_manager().load(DataType::Keys).await` -> `Arc<Value>`,
+  `save`, `update_with_lock`), `tier_manager`, `rate_limit`, `rate_limit_redis`,
+  `completion_rate_limit`, `request_queue`, `request_intake`, `fleet_coordinator`,
+  `compute`, `worker_pool`, `image_fetch`, `error_classification` (classifiers take
+  `&Value`; `DetailedError` + `anyhow_to_value` bridge Rust errors), `error_logger`
+  (`log_error(&Value, Option<&Request>)`, `log_anyhow_error`), `provider_identity`,
+  `token_estimation`, `openai_responses_format`, `responses_compaction`,
+  `responses_history`, `content_extraction`, `validators`, `typeguards`,
+  `error_exclusion`, `key_checker`, `generated_image_store`, `video_pricing`,
+  `gemini_error_classification`, `gemini_media_validation`, `openai_request_support`
+  (SSE parser + heartbeat), `provider_upsert`, `gemini_tool_calling_support`.
+- `providers::interfaces::AiProvider` — the async trait every provider client
+  implements (`send_message`, `send_message_stream`, `create_passthrough_stream`).
+
 ## Conventions
 
 - Loose TS objects (`any`, `Record<string, any>`) -> `serde_json::Value` / `Map`.
