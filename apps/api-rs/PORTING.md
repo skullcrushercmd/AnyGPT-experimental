@@ -68,6 +68,15 @@ a sibling needs them). Start each file with `//! Port of \`apps/api/...\`.`.
   `code`, `retryable`, `providerSwitchWorthless`, `requestRetryWorthless`, ...).
   Note: `ProviderUsage` is f64 — when writing client JSON, emit whole numbers as
   integers (see `providers::gemini::num`) so output matches the TS byte for byte.
+- Batch 3 (done): `providers::handler` (`initialize_handler_data()`,
+  `handle_messages(&[IMessage], model_id, api_key, HandleOptions) -> HandlerResult`,
+  `handle_streaming_messages(Vec<IMessage>, ..) -> HandlerStream` of
+  `StreamEvent::{Chunk, Passthrough, Final}`, `get_provider_stats_queue_snapshots()`,
+  `message_handler()`; errors are `DetailedError` with the TS final-error fields;
+  tier rejection is `plan_access::ModelAccessError`), `gemini_video`,
+  `video_request_cache`, `openai_audio`, `routes::{native_providers::native_provider_router,
+  models::models_router, openapi::openapi_router}` (plus shared helpers in
+  `routes::models` like `apply_route_cors_headers`), `ws::realtime::attach_realtime_web_socket`.
 - `providers::interfaces::AiProvider` — the async trait every provider client
   implements (`send_message`, `send_message_stream`, `create_passthrough_stream`).
 
