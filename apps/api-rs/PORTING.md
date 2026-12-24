@@ -57,6 +57,17 @@ a sibling needs them). Start each file with `//! Port of \`apps/api/...\`.`.
   `error_exclusion`, `key_checker`, `generated_image_store`, `video_pricing`,
   `gemini_error_classification`, `gemini_media_validation`, `openai_request_support`
   (SSE parser + heartbeat), `provider_upsert`, `gemini_tool_calling_support`.
+- Batch 2 (done): `user_data`, `plan_access`, `key_usage`, `middleware_factory`
+  (`run_auth_middleware` etc. return bool = continue), `openai_route_support`
+  (`auth_and_usage_middleware_handler()`, `create_rate_limit_middleware()` ->
+  `compat::Handler`), `model_updater`, `admin_key_sync`, `openai_route_utils`,
+  `openai_provider_selection`, `interactions`, `server::add_provider`, and provider
+  clients `providers::{openai::OpenAI, deepseek::DeepseekAI, gemini::GeminiAI,
+  openrouter::OpenRouterAI, imagen::ImagenAI}`. Provider errors are anyhow errors
+  wrapping `error_classification::DetailedError` with the TS fields (`status`,
+  `code`, `retryable`, `providerSwitchWorthless`, `requestRetryWorthless`, ...).
+  Note: `ProviderUsage` is f64 — when writing client JSON, emit whole numbers as
+  integers (see `providers::gemini::num`) so output matches the TS byte for byte.
 - `providers::interfaces::AiProvider` — the async trait every provider client
   implements (`send_message`, `send_message_stream`, `create_passthrough_stream`).
 
