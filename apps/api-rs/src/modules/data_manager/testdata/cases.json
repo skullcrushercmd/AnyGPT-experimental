@@ -1,0 +1,52 @@
+{
+  "now": "2025-06-15T12:00:00.000Z",
+  "mergeKeyRecords": [
+    [null, null],
+    [{"userId":"u1","tokenUsage":10,"requestCount":3,"role":"admin","tier":"pro"}, {"userId":"u1","tokenUsage":7,"requestCount":5,"role":"user","tier":"  "}],
+    [{"userId":"","tokenUsage":"12","requestCount":null,"extraFs":1,"shared":"fs"}, {"tokenUsage":-4,"requestCount":"abc","shared":"redis","extraRedis":true}],
+    [{"tokenUsage":100,"requestCount":10,"estimatedCost":1.23456789,"paidTokenUsage":150,"paidRequestCount":4.7,"paidEstimatedCost":5}, {"tokenUsage":90,"requestCount":12,"estimatedCost":"2.5","paidTokenUsage":80,"paidRequestCount":-1}],
+    [{"estimatedCost":-5,"paidEstimatedCost":1}, {"paidEstimatedCost":0.5}],
+    [{"billingPeriodStartedAt":"2024-01-01T00:00:00.000Z","lastBillingSettlementAt":"garbage"}, {"billingPeriodStartedAt":"nope","lastBillingSettlementAt":"2024-05-05T00:00:00.000Z"}],
+    [{"disabled":1}, {}],
+    [{"disabled":true}, {"disabled":null}],
+    [{"dailyRequestDate":"2025-06-14","dailyRequestCount":9}, {"dailyRequestDate":"2025-06-15","dailyRequestCount":2}],
+    [{"dailyRequestDate":"2025-06-15","dailyRequestCount":9.9}, {"dailyRequestDate":"2025-06-15","dailyRequestCount":4}],
+    [{"dailyRequestDate":"bad","dailyRequestCount":9}, {"dailyRequestDate":"2025-06-10","dailyRequestCount":"3"}],
+    ["notanobject", {"userId":"x","role":"admin"}],
+    [{"role":"superuser","tier":"enterprise","userId":"fsuser"}, {"role":"bogus"}]
+  ],
+  "mergeKeysData": [
+    [{"a":{"userId":"a","tokenUsage":5}}, {"b":{"userId":"b","tokenUsage":1,"requestCount":2}, "a":{"userId":"a2","tokenUsage":9}}],
+    [{}, {"z":{"userId":"z","paidTokenUsage":3,"tokenUsage":2}}]
+  ],
+  "normalizeKeysSchema": [
+    {},
+    {"k1":{"userId":"u","tokenUsage":5}},
+    {"k2":{"userId":"u","tokenUsage":-1,"requestCount":"7","dailyRequestCount":3.7,"role":"x","tier":"","estimatedCost":"1.0000004","disabled":"yes"}},
+    {"k3":{"userId":"u","tokenUsage":100,"requestCount":10,"dailyRequestDate":"2025-13-01","dailyRequestCount":5,"paidTokenUsage":120,"paidRequestCount":"3","estimatedCost":2,"paidEstimatedCost":3,"billingPeriodStartedAt":"bad","lastBillingSettlementAt":"2025-01-01T00:00:00.000Z"}},
+    {"k4":{"userId":"u","tokenUsage":1,"requestCount":1,"dailyRequestCount":null,"paidTokenUsage":1,"lastBillingSettlementAt":"nope"}},
+    {"k5":{"userId":"u","tokenUsage":1,"requestCount":1,"role":"admin","tier":"pro","disabled":false,"dailyRequestDate":"2025-02-31","dailyRequestCount":2,"paidTokenUsage":1,"paidRequestCount":1,"paidEstimatedCost":0,"billingPeriodStartedAt":"2025-01-01T00:00:00.000Z","lastBillingSettlementAt":"2025-01-01T00:00:00.000Z"}},
+    {"k6":null, "k7":5, "k8":[1]}
+  ],
+  "normalizeProviderData": [
+    [null, "p0"],
+    [{"id":"p1","apiKey":"sk","provider_url":"https://x","provider_urls":{"m":"https://y"},"streamingCompatible":false,"disabled":"1","avg_response_time":12.5,"avg_provider_latency":null,"errors":-3,"provider_score":0.75,"last_error":"   ","lastErrorCode":"E1","last_status":503.9,"last_error_at":1700000000000.5,"disabledReason":"down",
+      "models":{"m1":{"token_generation_speed":0,"response_times":[{"timestamp":1}],"errors":2,"consecutive_errors":-1,"avg_response_time":3,"avg_token_speed":"x","rate_limit_rps":-2,"capability_skips":{"vision":"no","tools":"  ","audio":5},"disabled":0,"disabled_at":0,"disable_count":2.9},
+                "m2":{"id":"","capability_skips":["a",""],"rate_limit_rps":4.5,"disabled_at":17,"disable_count":-1}}}, "fallback"],
+    [{"id":"","apiKey":5,"provider_url":7,"provider_urls":null,"lastError":"Ω","lastStatus":0,"lastErrorAt":-5,"models":["x"]}, "p2"]
+  ],
+  "mergeResponseTimes": [
+    [[{"timestamp":5,"response_time":1},{"timestamp":3},{"timestamp":"7"},null], [{"timestamp":5,"response_time":1},{"timestamp":9,"apiKey":"k","input_tokens":null},{"timestamp":3,"output_tokens":2}]]
+  ],
+  "mergeProvidersData": [
+    [[], []],
+    [[{"id":"b","apiKey":"rk","provider_url":"https://r","errors":2,"provider_score":1,"disabled":true,"disabled_reason":"redis-reason","lastError":"rerr","lastErrorAt":200,"lastStatus":500,
+       "models":{"m":{"token_generation_speed":40,"errors":1,"response_times":[{"timestamp":10}],"avg_response_time":5,"disabled":true,"disabled_at":111,"capability_skips":{"a":"r"},"rate_limit_rps":3}}},
+      {"id":"c","apiKey":"","provider_url":"","streamingCompatible":true}],
+     [{"id":"b","apiKey":"fk","provider_url":"https://f","errors":5,"avg_response_time":9,"disabled":false,"lastError":"ferr","lastErrorCode":"FC","lastErrorAt":100,
+       "models":{"m":{"token_generation_speed":60,"errors":4,"response_times":[{"timestamp":20},{"timestamp":10}],"avg_token_speed":8,"disable_count":3,"disabled_at":99,"capability_skips":{"a":"f","b":"f"}},"n":{}}},
+      {"id":"A"},{"id":"a"},{"noid":1},{"id":""}]],
+    [[{"id":"x","lastError":"r-only","disabled":true,"disabled_reason":"why"}], [{"id":"x","lastErrorCode":"fcode","lastStatus":404,"disabled":false}]],
+    [[{"id":"y","lastErrorAt":50,"lastError":"new","disabled":true,"disabled_reason":"rr"}], [{"id":"y","lastErrorAt":10,"lastError":"old","lastStatus":418,"disabled":true}]]
+  ]
+}

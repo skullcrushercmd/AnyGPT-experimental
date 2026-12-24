@@ -1,0 +1,1815 @@
+[
+ {
+  "input": "Rate limit exceeded",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": "429 Too Many Requests",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": "rate_limit_error: You have hit the rate limit",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": "Error: status 429 from provider",
+  "expected": {
+   "isRateLimitOrQuotaError": true,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": {
+   "message": "Too many requests",
+   "status": 429
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Server overloaded",
+   "status": 503
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": true,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": true,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "The server is overloaded",
+   "status": 503,
+   "code": "overloaded"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": true,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": true,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Payment Required",
+   "status": 402
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": true,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "anything",
+   "status": "402"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "OpenRouter: Insufficient credits. This request requires more credits, or fewer max_tokens. You requested up to 4096 tokens, but can only afford 1024."
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": true,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "You exceeded your current quota, please check your plan and billing details.",
+   "code": "insufficient_quota",
+   "status": 429
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": true,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Resource has been exhausted (e.g. check quota).",
+   "status": 429
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": true,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": "RESOURCE_EXHAUSTED: Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 50, model: gemini-2.0-flash. Please retry in 41.5s.",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": true,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": 41500,
+   "extractRetryAfterSeconds": 42,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": "{\"error\":{\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"21s\"}]}}",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": 21000,
+   "extractRetryAfterSeconds": 21,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": {
+   "message": "Incorrect API key provided: sk-abc***. You can find your API key at https://platform.openai.com/account/api-keys.",
+   "status": 401,
+   "code": "invalid_api_key"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": true,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": "Incorrect API key provided: sk-abc. You can find your API key at https://platform.openai.com/account/api-keys.",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": true,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": {
+   "message": "API key not valid. Please pass a valid API key.",
+   "status": 400,
+   "code": "INVALID_ARGUMENT"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": true,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Forbidden",
+   "status": 403
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Unauthorized",
+   "status": 401,
+   "providerId": "openrouter-1"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": true,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "permission denied for model gpt-5"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": true,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "The model `gpt-9` does not exist or you do not have access to it.",
+   "code": "model_not_found",
+   "status": 404
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": true,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": "You are not allowed to sample from this model",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": true,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": {
+   "message": "models/gemini-1.0-pro is not found for API version v1beta, or is not supported for generateContent."
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": true,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Unsupported input mime type for this model: audio/s16le",
+   "status": 400,
+   "code": "INVALID_ARGUMENT"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": true,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Function calling is not enabled for this model",
+   "status": 400,
+   "code": "invalid_argument"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": true,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "No endpoints found that support tool use. Try disabling \"search\".",
+   "status": 404
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": true,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "No allowed providers are available for the selected model.",
+   "status": 404
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Unsupported parameter: 'tools' is not supported with this model."
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "This model does not support tools"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": "Image generation unavailable in country",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": {
+   "message": "Failed to process request after 3 provider attempt(s) for model gpt-4o. Last provider: openai-2. Cause: API call failed: timeout of 30000ms exceeded.",
+   "errorDetails": {
+    "lastProviderId": "openai-2",
+    "failureOrigin": "upstream_provider"
+   }
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Failed to process request: Last error: Invalid API key",
+   "lastProviderError": "Invalid API key provided",
+   "lastProviderId": "openai-1"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": true,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Failed to process request: all failed",
+   "lastProviderErrorSummary": "quota exceeded"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "request timed out",
+   "code": "ETIMEDOUT"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": "socket hang up",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": "<html><head><title>502 Bad Gateway</title></head><body>cloudflare</body></html>",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": true,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": {
+   "message": "upstream connect error or disconnect/reset before headers",
+   "status": 503
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": true,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Bad gateway",
+   "response": {
+    "status": 502
+   }
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": true,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": "Service temporarily unavailable: request-queue rejected under memory pressure (rss_mb=2048 swap_used_mb=12)",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": true,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": true,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": {
+   "message": "Service temporarily unavailable: chat-completions:intake swap high",
+   "status": 503
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": true,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": true,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "code": "MEMORY_PRESSURE"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": true,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "x",
+   "errorDetails": {
+    "code": "memory_pressure"
+   }
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": true,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": "Unknown parameter: 'input[1].status'.",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": {
+   "message": "bad",
+   "error": {
+    "message": "Invalid schema for function 'get_weather': ..."
+   }
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": true
+  }
+ },
+ {
+  "input": {
+   "message": "",
+   "code": "invalid_function_parameters"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": true
+  }
+ },
+ {
+  "input": {
+   "message": "x",
+   "response": {
+    "data": {
+     "error": {
+      "message": "No tool call found for function call output with call_id call_1."
+     }
+    }
+   }
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": true
+  }
+ },
+ {
+  "input": {
+   "message": "Invalid 'max_output_tokens': integer below minimum value. Expected a value >= 16, but got 1 instead."
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": true
+  }
+ },
+ {
+  "input": "Rate limit: 60 requests per minute",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": 1,
+   "extractRateLimitWindow": {
+    "requests": 60,
+    "windowMs": 60000
+   }
+  }
+ },
+ {
+  "input": "Limit 3 RPS exceeded",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": 3,
+   "extractRateLimitWindow": {
+    "requests": 3,
+    "windowMs": 1000
+   }
+  }
+ },
+ {
+  "input": "You can make 1,000 requests per day",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": 0.011574074074074073,
+   "extractRateLimitWindow": {
+    "requests": 1000,
+    "windowMs": 86400000
+   }
+  }
+ },
+ {
+  "input": "rate limit 10 requests in 30 seconds",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": 0.3333333333333333,
+   "extractRateLimitWindow": {
+    "requests": 10,
+    "windowMs": 30000
+   }
+  }
+ },
+ {
+  "input": "rate limit 5 req/s",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": 5,
+   "extractRateLimitWindow": {
+    "requests": 5,
+    "windowMs": 1000
+   }
+  }
+ },
+ {
+  "input": "quota: 100 requests per 2 hours exceeded",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": 0.013888888888888888,
+   "extractRateLimitWindow": {
+    "requests": 100,
+    "windowMs": 7200000
+   }
+  }
+ },
+ {
+  "input": "500 rpd limit reached",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": 0.005787037037037037,
+   "extractRateLimitWindow": {
+    "requests": 500,
+    "windowMs": 86400000
+   }
+  }
+ },
+ {
+  "input": "Please retry after 2.5s or retry in 7s",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": 7000,
+   "extractRetryAfterSeconds": 7,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": "retry in 0s",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": "something completely unrelated",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": "",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": {
+   "message": ""
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {},
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": null,
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": 42,
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": true,
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": [
+   "rate limit",
+   "x"
+  ],
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": {
+    "nested": true
+   }
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "error",
+   "status": "abc"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Provider returned error",
+   "provider": "OpenAI",
+   "status": 402
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Unauthorized: switching provider"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "openrouter api call failed: 401 unauthorized"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "credits exhausted",
+   "errorDetails": {
+    "providerId": "openai-x",
+    "statusCode": 402
+   }
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": true,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": true,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "spikes in demand are usually temporary. Please try again later.",
+   "status": 503
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": true,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": true,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "The model is currently experiencing high demand",
+   "status": 503
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": true,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": true,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "requires beta access"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": true,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Unable to fetch content from the provided URL"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": true,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "x",
+   "type": "authentication_error"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "x",
+   "error": {
+    "status": "PERMISSION_DENIED"
+   }
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "x",
+   "cause": {
+    "message": "Invalid bearer token"
+   }
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "x",
+   "cause": "authentication failed upstream"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Gemini API call failed: API key expired. Please renew the API key."
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": true,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": true,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": true,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "x",
+   "errorDetails": {
+    "skippedByProviderRateLimit": 2
+   }
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Request failed with status code 500",
+   "status": 500
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "HTTP 404",
+   "status": 404
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "Tool choice must be auto"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": true,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "x",
+   "clientMessage": "param\": \"reasoning_effort\""
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": true
+  }
+ },
+ {
+  "input": {
+   "message": "  ",
+   "errorDetails": {
+    "upstream": "Invalid value: 'input_text'. Supported values are: 'output_text'"
+   }
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": true
+  }
+ },
+ {
+  "input": "Error: ECONNREFUSED 127.0.0.1:443",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": {
+   "message": "deadline exceeded"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": {
+   "message": "status 503 provider overloaded, rate limit hit"
+  },
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": true,
+   "isProviderRequestShapeError": false
+  }
+ },
+ {
+  "input": "10 rpm",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": 0.16666666666666666,
+   "extractRateLimitWindow": {
+    "requests": 10,
+    "windowMs": 60000
+   }
+  }
+ },
+ {
+  "input": "limit is 10 rpmé",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": 0.16666666666666666,
+   "extractRateLimitWindow": {
+    "requests": 10,
+    "windowMs": 60000
+   }
+  }
+ },
+ {
+  "input": "١٠ rpm",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": null,
+   "extractRetryAfterSeconds": null,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ },
+ {
+  "input": "رate retryDelay\": \"3.5s\" and RETRY IN 12.25s",
+  "expected": {
+   "isRateLimitOrQuotaError": false,
+   "isInsufficientCreditsError": false,
+   "isInvalidProviderCredentialError": false,
+   "isModelAccessError": false,
+   "isProviderAuthConfigurationError": false,
+   "isTransientProviderGatewayError": false,
+   "isInvalidApiKeyError": false,
+   "isMemoryPressureError": false,
+   "isProviderAuthOrConfigurationError": false,
+   "isToolUnsupportedError": false,
+   "isProviderRequestShapeError": false,
+   "extractRetryAfterMs": 12250,
+   "extractRetryAfterSeconds": 13,
+   "extractRateLimitRps": null,
+   "extractRateLimitWindow": null
+  }
+ }
+]

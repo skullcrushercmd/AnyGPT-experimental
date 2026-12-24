@@ -1,0 +1,532 @@
+{
+ "mergeKeyRecords": [
+  {
+   "userId": "unknown_user",
+   "tokenUsage": 0,
+   "requestCount": 0,
+   "role": "user",
+   "tier": "free"
+  },
+  {
+   "userId": "u1",
+   "tokenUsage": 10,
+   "requestCount": 5,
+   "role": "user",
+   "tier": "pro"
+  },
+  {
+   "userId": "unknown_user",
+   "tokenUsage": 12,
+   "requestCount": 0,
+   "extraFs": 1,
+   "shared": "redis",
+   "extraRedis": true,
+   "role": "user",
+   "tier": "free"
+  },
+  {
+   "tokenUsage": 100,
+   "requestCount": 12,
+   "estimatedCost": 2.5,
+   "paidTokenUsage": 100,
+   "paidRequestCount": 4,
+   "paidEstimatedCost": 2.5,
+   "userId": "unknown_user",
+   "role": "user",
+   "tier": "free"
+  },
+  {
+   "estimatedCost": -5,
+   "paidEstimatedCost": -5,
+   "userId": "unknown_user",
+   "tokenUsage": 0,
+   "requestCount": 0,
+   "role": "user",
+   "tier": "free"
+  },
+  {
+   "billingPeriodStartedAt": "2024-01-01T00:00:00.000Z",
+   "lastBillingSettlementAt": "2024-05-05T00:00:00.000Z",
+   "userId": "unknown_user",
+   "tokenUsage": 0,
+   "requestCount": 0,
+   "role": "user",
+   "tier": "free"
+  },
+  {
+   "disabled": true,
+   "userId": "unknown_user",
+   "tokenUsage": 0,
+   "requestCount": 0,
+   "role": "user",
+   "tier": "free"
+  },
+  {
+   "disabled": false,
+   "userId": "unknown_user",
+   "tokenUsage": 0,
+   "requestCount": 0,
+   "role": "user",
+   "tier": "free"
+  },
+  {
+   "dailyRequestDate": "2025-06-15",
+   "dailyRequestCount": 2,
+   "userId": "unknown_user",
+   "tokenUsage": 0,
+   "requestCount": 0,
+   "role": "user",
+   "tier": "free"
+  },
+  {
+   "dailyRequestDate": "2025-06-15",
+   "dailyRequestCount": 9,
+   "userId": "unknown_user",
+   "tokenUsage": 0,
+   "requestCount": 0,
+   "role": "user",
+   "tier": "free"
+  },
+  {
+   "dailyRequestDate": "2025-06-10",
+   "dailyRequestCount": 3,
+   "userId": "unknown_user",
+   "tokenUsage": 0,
+   "requestCount": 0,
+   "role": "user",
+   "tier": "free"
+  },
+  {
+   "userId": "x",
+   "role": "admin",
+   "tokenUsage": 0,
+   "requestCount": 0,
+   "tier": "free"
+  },
+  {
+   "role": "user",
+   "tier": "enterprise",
+   "userId": "fsuser",
+   "tokenUsage": 0,
+   "requestCount": 0
+  }
+ ],
+ "mergeKeysData": [
+  {
+   "a": {
+    "userId": "a",
+    "tokenUsage": 9,
+    "requestCount": 0,
+    "role": "user",
+    "tier": "free",
+    "paidTokenUsage": 9,
+    "paidRequestCount": 0,
+    "paidEstimatedCost": 0,
+    "billingPeriodStartedAt": "2025-06-15T12:00:00.000Z",
+    "lastBillingSettlementAt": "2025-06-15T12:00:00.000Z"
+   },
+   "b": {
+    "userId": "b",
+    "tokenUsage": 1,
+    "requestCount": 2,
+    "role": "user",
+    "tier": "free",
+    "paidTokenUsage": 1,
+    "paidRequestCount": 2,
+    "paidEstimatedCost": 0,
+    "billingPeriodStartedAt": "2025-06-15T12:00:00.000Z",
+    "lastBillingSettlementAt": "2025-06-15T12:00:00.000Z"
+   }
+  },
+  {
+   "z": {
+    "userId": "z",
+    "paidTokenUsage": 2,
+    "tokenUsage": 2,
+    "requestCount": 0,
+    "role": "user",
+    "tier": "free",
+    "paidRequestCount": 0,
+    "paidEstimatedCost": 0,
+    "billingPeriodStartedAt": "2025-06-15T12:00:00.000Z"
+   }
+  }
+ ],
+ "normalizeKeysSchema": [
+  {
+   "normalized": {},
+   "changed": false
+  },
+  {
+   "normalized": {
+    "k1": {
+     "userId": "u",
+     "tokenUsage": 5,
+     "requestCount": 0,
+     "role": "user",
+     "tier": "free",
+     "paidTokenUsage": 5,
+     "paidRequestCount": 0,
+     "paidEstimatedCost": 0,
+     "billingPeriodStartedAt": "2025-06-15T12:00:00.000Z",
+     "lastBillingSettlementAt": "2025-06-15T12:00:00.000Z"
+    }
+   },
+   "changed": true
+  },
+  {
+   "normalized": {
+    "k2": {
+     "userId": "u",
+     "tokenUsage": 0,
+     "requestCount": 0,
+     "dailyRequestCount": 3,
+     "role": "user",
+     "tier": "free",
+     "estimatedCost": 1,
+     "disabled": true,
+     "dailyRequestDate": "2025-06-15",
+     "paidTokenUsage": 0,
+     "paidRequestCount": 0,
+     "paidEstimatedCost": 1,
+     "billingPeriodStartedAt": "2025-06-15T12:00:00.000Z",
+     "lastBillingSettlementAt": "2025-06-15T12:00:00.000Z"
+    }
+   },
+   "changed": true
+  },
+  {
+   "normalized": {
+    "k3": {
+     "userId": "u",
+     "tokenUsage": 100,
+     "requestCount": 10,
+     "dailyRequestDate": "2025-06-15",
+     "dailyRequestCount": 0,
+     "paidTokenUsage": 100,
+     "paidRequestCount": 3,
+     "estimatedCost": 2,
+     "paidEstimatedCost": 2,
+     "billingPeriodStartedAt": "2025-01-01T00:00:00.000Z",
+     "lastBillingSettlementAt": "2025-01-01T00:00:00.000Z",
+     "role": "user",
+     "tier": "free"
+    }
+   },
+   "changed": true
+  },
+  {
+   "normalized": {
+    "k4": {
+     "userId": "u",
+     "tokenUsage": 1,
+     "requestCount": 1,
+     "dailyRequestCount": 0,
+     "paidTokenUsage": 1,
+     "lastBillingSettlementAt": "2025-06-15T12:00:00.000Z",
+     "dailyRequestDate": "2025-06-15",
+     "role": "user",
+     "tier": "free",
+     "paidRequestCount": 0,
+     "paidEstimatedCost": 0,
+     "billingPeriodStartedAt": "2025-06-15T12:00:00.000Z"
+    }
+   },
+   "changed": true
+  },
+  {
+   "normalized": {
+    "k5": {
+     "userId": "u",
+     "tokenUsage": 1,
+     "requestCount": 1,
+     "role": "admin",
+     "tier": "pro",
+     "disabled": false,
+     "dailyRequestDate": "2025-02-31",
+     "dailyRequestCount": 2,
+     "paidTokenUsage": 1,
+     "paidRequestCount": 1,
+     "paidEstimatedCost": 0,
+     "billingPeriodStartedAt": "2025-01-01T00:00:00.000Z",
+     "lastBillingSettlementAt": "2025-01-01T00:00:00.000Z"
+    }
+   },
+   "changed": false
+  },
+  {
+   "normalized": {
+    "k6": {
+     "tokenUsage": 0,
+     "requestCount": 0,
+     "role": "user",
+     "tier": "free",
+     "paidTokenUsage": 0,
+     "paidRequestCount": 0,
+     "paidEstimatedCost": 0,
+     "billingPeriodStartedAt": "2025-06-15T12:00:00.000Z",
+     "lastBillingSettlementAt": "2025-06-15T12:00:00.000Z"
+    },
+    "k7": {
+     "tokenUsage": 0,
+     "requestCount": 0,
+     "role": "user",
+     "tier": "free",
+     "paidTokenUsage": 0,
+     "paidRequestCount": 0,
+     "paidEstimatedCost": 0,
+     "billingPeriodStartedAt": "2025-06-15T12:00:00.000Z",
+     "lastBillingSettlementAt": "2025-06-15T12:00:00.000Z"
+    },
+    "k8": {
+     "0": 1,
+     "tokenUsage": 0,
+     "requestCount": 0,
+     "role": "user",
+     "tier": "free",
+     "paidTokenUsage": 0,
+     "paidRequestCount": 0,
+     "paidEstimatedCost": 0,
+     "billingPeriodStartedAt": "2025-06-15T12:00:00.000Z",
+     "lastBillingSettlementAt": "2025-06-15T12:00:00.000Z"
+    }
+   },
+   "changed": true
+  }
+ ],
+ "normalizeProviderData": [
+  {
+   "id": "p0",
+   "apiKey": null,
+   "provider_url": "",
+   "models": {},
+   "disabled": false,
+   "avg_response_time": null,
+   "avg_provider_latency": null,
+   "errors": 0,
+   "provider_score": null
+  },
+  {
+   "id": "p1",
+   "apiKey": "sk",
+   "provider_url": "https://x",
+   "provider_urls": {
+    "m": "https://y"
+   },
+   "streamingCompatible": false,
+   "models": {
+    "m1": {
+     "id": "m1",
+     "token_generation_speed": 0,
+     "response_times": [
+      {
+       "timestamp": 1
+      }
+     ],
+     "errors": 2,
+     "consecutive_errors": 0,
+     "avg_response_time": 3,
+     "avg_provider_latency": null,
+     "avg_token_speed": null,
+     "rate_limit_rps": 0,
+     "capability_skips": {
+      "vision": "no"
+     },
+     "disabled": false,
+     "disable_count": 2
+    },
+    "m2": {
+     "id": "m2",
+     "token_generation_speed": 50,
+     "response_times": [],
+     "errors": 0,
+     "consecutive_errors": 0,
+     "avg_response_time": null,
+     "avg_provider_latency": null,
+     "avg_token_speed": null,
+     "rate_limit_rps": 4.5,
+     "capability_skips": {
+      "0": "a"
+     },
+     "disabled": false,
+     "disabled_at": 17
+    }
+   },
+   "disabled": true,
+   "avg_response_time": 12.5,
+   "avg_provider_latency": null,
+   "errors": 0,
+   "provider_score": 0.75,
+   "lastErrorCode": "E1",
+   "lastStatus": 503,
+   "lastErrorAt": 1700000000000,
+   "disabled_reason": "down"
+  },
+  {
+   "id": "p2",
+   "apiKey": null,
+   "provider_url": "",
+   "models": {
+    "0": {
+     "id": "0",
+     "token_generation_speed": 50,
+     "response_times": [],
+     "errors": 0,
+     "consecutive_errors": 0,
+     "avg_response_time": null,
+     "avg_provider_latency": null,
+     "avg_token_speed": null,
+     "rate_limit_rps": null,
+     "disabled": false
+    }
+   },
+   "disabled": false,
+   "avg_response_time": null,
+   "avg_provider_latency": null,
+   "errors": 0,
+   "provider_score": null,
+   "lastError": "Ω"
+  }
+ ],
+ "mergeResponseTimes": [
+  [
+   {
+    "timestamp": 9,
+    "apiKey": "k",
+    "input_tokens": null
+   },
+   {
+    "timestamp": 5,
+    "response_time": 1
+   },
+   {
+    "timestamp": 3
+   },
+   {
+    "timestamp": 3,
+    "output_tokens": 2
+   }
+  ]
+ ],
+ "mergeProvidersData": [
+  [],
+  [
+   {
+    "id": "a",
+    "apiKey": null,
+    "provider_url": "",
+    "models": {},
+    "disabled": false,
+    "avg_response_time": null,
+    "avg_provider_latency": null,
+    "errors": 0,
+    "provider_score": null
+   },
+   {
+    "id": "A",
+    "apiKey": null,
+    "provider_url": "",
+    "models": {},
+    "disabled": false,
+    "avg_response_time": null,
+    "avg_provider_latency": null,
+    "errors": 0,
+    "provider_score": null
+   },
+   {
+    "id": "b",
+    "apiKey": "fk",
+    "provider_url": "https://r",
+    "models": {
+     "m": {
+      "id": "m",
+      "token_generation_speed": 40,
+      "response_times": [
+       {
+        "timestamp": 20
+       },
+       {
+        "timestamp": 10
+       }
+      ],
+      "errors": 4,
+      "consecutive_errors": 0,
+      "avg_response_time": 5,
+      "avg_provider_latency": null,
+      "avg_token_speed": 8,
+      "rate_limit_rps": 3,
+      "capability_skips": {
+       "a": "r",
+       "b": "f"
+      },
+      "disabled": false
+     },
+     "n": {
+      "id": "n",
+      "token_generation_speed": 50,
+      "response_times": [],
+      "errors": 0,
+      "consecutive_errors": 0,
+      "avg_response_time": null,
+      "avg_provider_latency": null,
+      "avg_token_speed": null,
+      "rate_limit_rps": null,
+      "disabled": false
+     }
+    },
+    "disabled": false,
+    "avg_response_time": 9,
+    "avg_provider_latency": null,
+    "errors": 5,
+    "provider_score": 1,
+    "lastError": "rerr",
+    "lastStatus": 500,
+    "lastErrorAt": 200
+   },
+   {
+    "id": "c",
+    "apiKey": null,
+    "provider_url": "",
+    "streamingCompatible": true,
+    "models": {},
+    "disabled": false,
+    "avg_response_time": null,
+    "avg_provider_latency": null,
+    "errors": 0,
+    "provider_score": null
+   }
+  ],
+  [
+   {
+    "id": "x",
+    "apiKey": null,
+    "provider_url": "",
+    "models": {},
+    "disabled": false,
+    "avg_response_time": null,
+    "avg_provider_latency": null,
+    "errors": 0,
+    "provider_score": null,
+    "lastError": "r-only",
+    "lastErrorCode": "fcode",
+    "lastStatus": 404
+   }
+  ],
+  [
+   {
+    "id": "y",
+    "apiKey": null,
+    "provider_url": "",
+    "models": {},
+    "disabled": true,
+    "avg_response_time": null,
+    "avg_provider_latency": null,
+    "errors": 0,
+    "provider_score": null,
+    "lastError": "new",
+    "lastErrorAt": 50,
+    "disabled_reason": "rr"
+   }
+  ]
+ ]
+}

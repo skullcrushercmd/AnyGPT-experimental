@@ -1,0 +1,522 @@
+{
+ "req": {
+  "method": "POST",
+  "url": "/v1/chat/completions?x=1",
+  "path": "/v1/chat/completions",
+  "ip": "",
+  "headers": {
+   "x-forwarded-for": "10.0.0.1"
+  },
+  "apiKey": "sk-test-abcdefghijklmnop",
+  "requestId": "req-123"
+ },
+ "cases": [
+  {
+   "kind": "instance",
+   "msg": "Simple failure",
+   "fields": {
+    "modelId": "gpt-4o",
+    "status": 500,
+    "code": "E_FAIL"
+   },
+   "req": true
+  },
+  {
+   "kind": "instance",
+   "msg": "Upstream said: Incorrect API key provided: sk-proj-ABCDEFGHIJKLMNOPQRSTUV1234. You can find your API key at platform",
+   "fields": {
+    "responseData": {
+     "error": {
+      "message": "AIzaSyA1234567890abcdefghijklmnop bad key"
+     }
+    },
+    "apiKey": "sk-live-0123456789",
+    "token": "tok",
+    "secret": 12,
+    "empty": [],
+    "nothing": null,
+    "list": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24
+    ]
+   }
+  },
+  {
+   "kind": "instance",
+   "msg": "Failed to process request: Last error: Request failed with status code 429 Too Many Requests",
+   "fields": {
+    "modelId": "gpt-4o",
+    "attemptedProviders": [
+     "openai-1",
+     " openrouter-2 "
+    ],
+    "lastProviderError": "You exceeded your current quota, please check your plan and billing details."
+   }
+  },
+  {
+   "kind": "instance",
+   "msg": "Failed to process streaming request: provider error",
+   "fields": {
+    "modelId": "gemini-2.5",
+    "attemptedProviders": [
+     "gemini-a"
+    ],
+    "lastProviderError": "Gemini timed out after 30000ms on request req-9f8e7d https://generativelanguage.googleapis.com/v1/models?key=AIzaSyA1234567890abcdefghijk"
+   }
+  },
+  {
+   "kind": "instance",
+   "msg": "Failed to process request: all skipped",
+   "fields": {
+    "allSkippedByRateLimit": true,
+    "candidateProviders": 3,
+    "lastProviderError": "rate limited"
+   }
+  },
+  {
+   "kind": "instance",
+   "msg": "Failed to process request: Last error: Invalid request: messages must be non-empty",
+   "fields": {
+    "lastProviderError": "invalid request body"
+   }
+  },
+  {
+   "kind": "instance",
+   "msg": "Failed to process request: Last error: x",
+   "fields": {
+    "modelId": "m1"
+   },
+   "stack": "    at only (a.js:1:1)"
+  },
+  {
+   "kind": "instance",
+   "msg": "",
+   "fields": {}
+  },
+  {
+   "kind": "plain",
+   "value": {
+    "message": "Failed to persist native responses history entry.",
+    "errorMessage": "boom",
+    "errorStack": "Error: boom\n at x",
+    "responseId": "resp_1",
+    "authorization": "Bearer sk-abcdefghijklmnopqrstuvwxyz"
+   },
+   "req": true
+  },
+  {
+   "kind": "plain",
+   "value": {
+    "errorMessage": "only errorMessage",
+    "detail": "api_key=supersecretvalue123 and Authorization: Bearer abc.def-ghi"
+   }
+  },
+  {
+   "kind": "plain",
+   "value": {
+    "error": "string error field",
+    "nested": {
+     "deep": {
+      "apikey": "abcdefghijklmnop",
+      "ok": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    }
+   }
+  },
+  {
+   "kind": "plain",
+   "value": {
+    "foo": 1
+   }
+  },
+  {
+   "kind": "plain",
+   "value": [
+    "a",
+    {
+     "b": 1
+    }
+   ]
+  },
+  {
+   "kind": "plain",
+   "value": "plain string error with sk-abcdefgh12345678 inside"
+  },
+  {
+   "kind": "plain",
+   "value": ""
+  },
+  {
+   "kind": "plain",
+   "value": 42
+  },
+  {
+   "kind": "plain",
+   "value": true
+  },
+  {
+   "kind": "plain",
+   "value": null
+  }
+ ],
+ "errors": [
+  {
+   "timestamp": "2026-12-24T12:20:46.361Z",
+   "errorId": "req-123",
+   "errorMessage": "Simple failure",
+   "requestMethod": "POST",
+   "requestUrl": "/v1/chat/completions?x=1",
+   "originIp": "10.0.0.1",
+   "apiKey": "sk-t...mnop",
+   "apiKeyHash": "f308196644eb",
+   "errorStack": "Error: Simple failure\n    at handler (/app/routes/x.ts:10:5)",
+   "errorDetails": {
+    "modelId": "gpt-4o",
+    "status": 500,
+    "code": "E_FAIL"
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.375Z",
+   "errorMessage": "Upstream said: Incorrect API key provided: [redacted-api-key]. You can find your API key at platform",
+   "errorStack": "Error: Upstream said: Incorrect API key provided: [redacted-api-key]. You can find your API key at platform\n    at handler (/app/routes/x.ts:10:5)",
+   "errorDetails": {
+    "responseData": {
+     "error": {
+      "message": "[redacted-api-key] bad key"
+     }
+    },
+    "apiKey": "sk-l...6789",
+    "token": "****",
+    "secret": "[redacted]",
+    "empty": "(empty)",
+    "nothing": null,
+    "list": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19
+    ]
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.376Z",
+   "errorMessage": "Failed to process request: Last error: Request failed with status code 429 Too Many Requests",
+   "errorStack": "Error: Failed to process request: Last error: Request failed with status code 429 Too Many Requests\n    at handler (/app/routes/x.ts:10:5)",
+   "errorDetails": {
+    "modelId": "gpt-4o",
+    "attemptedProviders": [
+     "openai-1",
+     " openrouter-2 "
+    ],
+    "lastProviderError": "You exceeded your current quota, please check your plan and billing details."
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.376Z",
+   "errorMessage": "Failed to process streaming request after 1 provider attempt(s) for model gemini-2.5. Last provider: gemini-a. Cause: gemini timed out after <duration> on request <id> https://generativelanguage.googleapis.com/v1/models?key=aizasya1234567890abcdefghijk.",
+   "errorStack": "Error: Failed to process streaming request after 1 provider attempt(s) for model gemini-2.5. Last provider: gemini-a. Cause: gemini timed out after <duration> on request <id> https://generativelanguage.googleapis.com/v1/models?key=aizasya1234567890abcdefghijk.\n    at handler (/app/routes/x.ts:10:5)",
+   "errorDetails": {
+    "modelId": "gemini-2.5",
+    "attemptedProviders": [
+     "gemini-a"
+    ],
+    "lastProviderId": "gemini-a",
+    "lastProviderErrorSummary": "gemini timed out after <duration> on request <id> https://generativelanguage.googleapis.com/v1/models?key=aizasya1234567890abcdefghijk",
+    "failureOrigin": "upstream_provider"
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.382Z",
+   "errorMessage": "Failed to process request: all 3 provider(s) are temporarily unavailable.",
+   "errorStack": "Error: Failed to process request: all 3 provider(s) are temporarily unavailable.\n    at handler (/app/routes/x.ts:10:5)",
+   "errorDetails": {
+    "allSkippedByRateLimit": true,
+    "candidateProviders": 3,
+    "lastProviderErrorSummary": "rate limited",
+    "failureOrigin": "upstream_provider"
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.383Z",
+   "errorMessage": "Failed to process request: Last error: Invalid request: messages must be non-empty",
+   "errorStack": "Error: Failed to process request: Last error: Invalid request: messages must be non-empty\n    at handler (/app/routes/x.ts:10:5)",
+   "errorDetails": {
+    "lastProviderError": "invalid request body"
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.383Z",
+   "errorMessage": "Failed to process request for model m1.",
+   "errorStack": "Error: Failed to process request for model m1.\n    at only (a.js:1:1)",
+   "errorDetails": {
+    "modelId": "m1",
+    "failureOrigin": "upstream_provider"
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.384Z",
+   "errorMessage": "(empty error message)",
+   "errorStack": "Error: \n    at handler (/app/routes/x.ts:10:5)"
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.386Z",
+   "errorId": "req-123",
+   "errorMessage": "Failed to persist native responses history entry.",
+   "requestMethod": "POST",
+   "requestUrl": "/v1/chat/completions?x=1",
+   "originIp": "10.0.0.1",
+   "apiKey": "sk-t...mnop",
+   "apiKeyHash": "f308196644eb",
+   "errorDetails": {
+    "errorMessage": "boom",
+    "errorStack": "Error: boom\n at x",
+    "responseId": "resp_1",
+    "authorization": "Bear...wxyz"
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.388Z",
+   "errorMessage": "only errorMessage",
+   "errorDetails": {
+    "errorMessage": "only errorMessage",
+    "detail": "api_key= [redacted] and authorization: [redacted]"
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.388Z",
+   "errorMessage": "string error field",
+   "errorDetails": {
+    "error": "string error field",
+    "nested": {
+     "deep": {
+      "apikey": "abcd...mnop",
+      "ok": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+     }
+    }
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.389Z",
+   "errorMessage": "(no message property)",
+   "errorDetails": {
+    "foo": 1
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.389Z",
+   "errorMessage": "(no message property)",
+   "errorDetails": {
+    "0": "a",
+    "1": {
+     "b": 1
+    }
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.389Z",
+   "errorMessage": "plain string error with [redacted-api-key] inside"
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.389Z",
+   "errorMessage": "(empty string error)"
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.389Z",
+   "errorMessage": "Unexpected error type: number",
+   "errorDetails": 42
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.389Z",
+   "errorMessage": "Unexpected error type: boolean",
+   "errorDetails": true
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.389Z",
+   "errorMessage": "Unexpected error type: object",
+   "errorDetails": {
+    "rawValue": "null"
+   }
+  }
+ ],
+ "uniq": [
+  {
+   "provider": "openrouter-main",
+   "operation": "chat",
+   "modelId": "gpt-4o",
+   "endpoint": "/chat/completions",
+   "latencyMs": 1234.6,
+   "error": {
+    "name": "AxiosError",
+    "message": "Request failed with status code 429",
+    "code": "ERR_BAD_REQUEST",
+    "status": 429,
+    "response": {
+     "status": 429,
+     "statusText": "Too Many Requests",
+     "data": {
+      "error": {
+       "message": "Provider returned error",
+       "code": 429,
+       "metadata": {
+        "provider_name": "Together",
+        "raw": "temporarily rate-limited upstream; retry in 3.5s",
+        "is_byok": false
+       }
+      }
+     },
+     "headers": {
+      "set-cookie": "a=b"
+     }
+    },
+    "config": {
+     "method": "post",
+     "baseURL": "https://openrouter.ai/api/v1",
+     "url": "/chat/completions",
+     "timeout": 60000
+    }
+   }
+  },
+  {
+   "provider": "gemini-key-3",
+   "operation": "generateContent",
+   "error": {
+    "message": "Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 50 user_abc123 chatcmpl-XYZ 8a6e0804-2bd0-4672-b79d-d97027f9071a",
+    "status": 429
+   },
+   "extra": {
+    "attempt": 2
+   }
+  },
+  {
+   "provider": "deepseek",
+   "operation": "chat",
+   "error": "plain string failure https://api.deepseek.com/x",
+   "latencyMs": -5
+  },
+  {
+   "provider": "openai",
+   "operation": "responses",
+   "error": {
+    "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "provider": "",
+   "operation": "chat",
+   "error": {
+    "message": "skipped"
+   }
+  }
+ ],
+ "unique": [
+  {
+   "timestamp": "2026-12-24T12:20:46.477Z",
+   "fingerprint": "b01d623722f1bf57c41db4bf7147565610e0b519bd2016e1404d430f0bfe1ae3",
+   "provider": "openrouter-main",
+   "operation": "chat",
+   "modelId": "gpt-4o",
+   "endpoint": "/chat/completions",
+   "latencyMs": 1235,
+   "errorMessage": "Request failed with status code 429",
+   "errorDetails": {
+    "name": "AxiosError",
+    "message": "Request failed with status code 429",
+    "code": "ERR_BAD_REQUEST",
+    "status": 429,
+    "responseStatus": 429,
+    "responseStatusText": "Too Many Requests",
+    "responseData": {
+     "error": {
+      "message": "Provider returned error",
+      "code": 429,
+      "metadata": {
+       "provider_name": "Together",
+       "raw": "temporarily rate-limited upstream; retry in 3.5s",
+       "is_byok": false
+      }
+     }
+    },
+    "responseHeaders": {
+     "set-cookie": "a=b"
+    },
+    "requestConfig": {
+     "method": "post",
+     "baseURL": "https://openrouter.ai/api/v1",
+     "url": "/chat/completions",
+     "timeout": 60000
+    }
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.530Z",
+   "fingerprint": "23b6cc4f6841750b75af97d17ea97e29a0cd6d48e20cc1d36c9d6640bcd465fc",
+   "provider": "gemini-key-3",
+   "operation": "generateContent",
+   "errorMessage": "Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 50 user_abc123 chatcmpl-XYZ 8a6e0804-2bd0-4672-b79d-...",
+   "errorDetails": {
+    "attempt": 2,
+    "message": "Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 50 user_abc123 chatcmpl-XYZ 8a6e0804-2bd0-4672-b79d-d97027f9071a",
+    "status": 429
+   }
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.579Z",
+   "fingerprint": "6b4c91903675849d90ea5bcb6c38e20c750da5681460e461601e1e33f1e7aa57",
+   "provider": "deepseek",
+   "operation": "chat",
+   "latencyMs": 0,
+   "errorMessage": "plain string failure [url]",
+   "errorDetails": {}
+  },
+  {
+   "timestamp": "2026-12-24T12:20:46.617Z",
+   "fingerprint": "10939b7b2b3779f929526d2614f3e0436a189b7e60a1141ed2cdc20cdc74a908",
+   "provider": "openai",
+   "operation": "responses",
+   "errorMessage": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+   "errorDetails": {
+    "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  }
+ ]
+}

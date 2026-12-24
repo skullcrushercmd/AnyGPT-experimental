@@ -437,6 +437,9 @@ impl DedicatedConnection {
     pub async fn hget(&mut self, key: &str, field: &str) -> anyhow::Result<Option<String>> {
         Ok(self.conn.hget(key, field).await?)
     }
+    pub async fn get(&mut self, key: &str) -> anyhow::Result<Option<String>> {
+        Ok(self.conn.get(key).await?)
+    }
     /// Execute an atomic HSET/DEL batch. Returns false when a watched key changed (EXEC nil).
     pub async fn exec_hset_del(&mut self, hsets: &[(&str, &str, &str)], dels: &[&str]) -> anyhow::Result<bool> {
         let mut pipe = redis::pipe();
