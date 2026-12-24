@@ -240,3 +240,34 @@ mod tests {
         assert_eq!(back["streamingCompatible"], true);
     }
 }
+
+/// Stream of provider chunks.
+pub type ProviderChunkStream = futures::stream::BoxStream<'static, anyhow::Result<ProviderStreamChunk>>;
+
+/// `IAIProvider`: every provider client implements this. The handler picks a client
+/// per provider entry (`OpenAI`, `OpenRouterAI`, `DeepseekAI`, `GeminiAI`, `ImagenAI`).
+#[async_trait::async_trait]
+pub trait AiProvider: Send + Sync {
+    /// `sendMessage(message)`
+    async fn send_message(&self, message: &IMessage) -> anyhow::Result<ProviderResponse>;
+
+    /// Whether `send_message_stream` is implemented (`typeof provider.sendMessageStream === 'function'`).
+    fn supports_streaming(&self) -> bool {
+        false
+    }
+
+    /// `sendMessageStream(message)` — the TS async generator becomes a stream.
+    async fn send_message_stream(&self, _message: &IMessage) -> anyhow::Result<ProviderChunkStream> {
+        anyhow::bail!("Streaming is not supported by this provider")
+    }
+
+    /// Whether `create_passthrough_stream` is implemented.
+    fn supports_passthrough(&self) -> bool {
+        false
+    }
+
+    /// `createPassthroughStream(message)` — raw upstream SSE for passthrough, if eligible.
+    async fn create_passthrough_stream(&self, _message: &IMessage) -> anyhow::Result<Option<ProviderStreamPassthrough>> {
+        Ok(None)
+    }
+}
