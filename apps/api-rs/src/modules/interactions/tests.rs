@@ -16,6 +16,11 @@ fn verify(token: &str, key: &str, secret: &str) -> anyhow::Result<InteractionTok
     verify_interaction_token_inner(token, key, secret, Some(SECRET))
 }
 
+// Fixture tokens were minted on 2026-12-24 with a short TTL; verify them at a fixed time.
+fn verify_fx(token: &str, key: &str, secret: &str) -> anyhow::Result<InteractionTokenPayload> {
+    verify_interaction_token_at(token, key, secret, Some(SECRET), 1_798_110_000_000)
+}
+
 fn create(req: &InteractionRequest, key: &str, client: InteractionTokenClient, ttl: i64, dm: Option<&str>) -> String {
     create_interaction_token_inner(req, key, client, ttl, SECRET, SECRET, dm).unwrap()
 }
@@ -24,7 +29,7 @@ fn create(req: &InteractionRequest, key: &str, client: InteractionTokenClient, t
 fn verifies_ts_tokens_and_rejects_bad_ones() {
     let fx = fixture();
     let token = fx["token"].as_str().unwrap();
-    let payload = verify(token, "sk-user-key", SECRET).unwrap();
+    let payload = verify_fx(token, "sk-user-key", SECRET).unwrap();
     assert_eq!(payload.client, InteractionTokenClient::OpenaiChat);
     assert_eq!(payload.display_model.as_deref(), Some("deep-research-gemini-2.5-pro"));
     assert_eq!(payload.request.input, "research ü things");
@@ -41,15 +46,15 @@ fn verifies_ts_tokens_and_rejects_bad_ones() {
     let minimal = fx["minimal"].as_str().unwrap();
     let errs = &fx["errs"];
     let msg = |r: anyhow::Result<InteractionTokenPayload>| r.unwrap_err().to_string();
-    assert_eq!(msg(verify(minimal, "other", SECRET)), errs["wrongKey"].as_str().unwrap());
-    assert_eq!(msg(verify("abc", "k2", SECRET)), errs["badFormat"].as_str().unwrap());
+    assert_eq!(msg(verify_fx(minimal, "other", SECRET)), errs["wrongKey"].as_str().unwrap());
+    assert_eq!(msg(verify_fx("abc", "k2", SECRET)), errs["badFormat"].as_str().unwrap());
     // TS threw a RangeError here (500); ours is the 400-class message.
     let bad_sig = format!("{}.AAAA", minimal.split('.').next().unwrap());
-    assert_eq!(msg(verify(&bad_sig, "k2", SECRET)), "Invalid interaction_id signature.");
+    assert_eq!(msg(verify_fx(&bad_sig, "k2", SECRET)), "Invalid interaction_id signature.");
     let tampered = format!("{}x.{}", minimal.split('.').next().unwrap(), minimal.split('.').nth(1).unwrap());
-    assert_eq!(msg(verify(&tampered, "k2", SECRET)), "Invalid interaction_id signature.");
-    assert_eq!(msg(verify(minimal, "k2", "wrong-secret")), "Invalid interaction_id signature.");
-    assert!(verify(minimal, "k2", SECRET).is_ok());
+    assert_eq!(msg(verify_fx(&tampered, "k2", SECRET)), "Invalid interaction_id signature.");
+    assert_eq!(msg(verify_fx(minimal, "k2", "wrong-secret")), "Invalid interaction_id signature.");
+    assert!(verify_fx(minimal, "k2", SECRET).is_ok());
 }
 
 #[test]

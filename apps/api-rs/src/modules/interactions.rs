@@ -235,6 +235,18 @@ pub(crate) fn verify_interaction_token_inner(
     secret: &str,
     hash_secret: Option<&str>,
 ) -> anyhow::Result<InteractionTokenPayload> {
+    verify_interaction_token_at(token, api_key, secret, hash_secret, now_ms())
+}
+
+/// Verification against an explicit clock (tests use fixture tokens minted at a
+/// fixed time).
+pub(crate) fn verify_interaction_token_at(
+    token: &str,
+    api_key: &str,
+    secret: &str,
+    hash_secret: Option<&str>,
+    now: i64,
+) -> anyhow::Result<InteractionTokenPayload> {
     let parts: Vec<&str> = token.split('.').collect();
     if parts.len() != 2 {
         bail!("Invalid interaction_id token format.");
@@ -254,7 +266,7 @@ pub(crate) fn verify_interaction_token_inner(
         Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
         _ => bail!("interaction_id token expired."),
     };
-    if exp.is_nan() || exp * 1000.0 < now_ms() as f64 {
+    if exp.is_nan() || exp * 1000.0 < now as f64 {
         bail!("interaction_id token expired.");
     }
     let mut normalized = raw.clone();

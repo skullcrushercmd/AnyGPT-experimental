@@ -1366,6 +1366,7 @@ async fn run_ws(socket: WebSocket, handler: WsHandler, ctx: WsRequestContext, op
     });
 
     let cc = close_code.clone();
+    let close_tx = out_tx.clone();
     let reader = tokio::spawn(async move {
         while let Some(msg) = stream.next().await {
             match msg {
@@ -1384,8 +1385,16 @@ async fn run_ws(socket: WebSocket, handler: WsHandler, ctx: WsRequestContext, op
                     break;
                 }
                 Ok(_) => {}
-                Err(_) => {
-                    *cc.lock() = Some((1006, String::new()));
+                Err(err) => {
+                    // tungstenite reports an over-limit message as a capacity error
+                    // ("Space limit exceeded: ...") without closing; answer 1009 as
+                    // Bun does for messages over `maxPayloadLength`.
+                    if err.to_string().contains("Space limit exceeded") {
+                        *cc.lock() = Some((1009, String::new()));
+                        let _ = close_tx.send(WsOut::Close(1009, "Message too big".to_string())).await;
+                    } else {
+                        *cc.lock() = Some((1006, String::new()));
+                    }
                     break;
                 }
             }

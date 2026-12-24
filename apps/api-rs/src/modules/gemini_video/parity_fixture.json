@@ -1,0 +1,1537 @@
+{
+ "results": [
+  {
+   "name": "generate_full",
+   "result": {
+    "responseJson": {
+     "id": "gvid_X",
+     "request_id": "gvid_X",
+     "object": "video",
+     "created": 1741064767,
+     "created_at": "2025-03-04T05:06:07.890Z",
+     "model": "veo-3.0-generate-001",
+     "status": "queued",
+     "provider": "gemini",
+     "content_url": null,
+     "operation": {
+      "name": "models/veo-3.0-generate-001/operations/op123",
+      "done": false,
+      "metadata": {
+       "@type": "type.googleapis.com/x",
+       "createTime": "2025-03-04T05:06:07.890Z",
+       "state": "PENDING"
+      }
+     },
+     "error": null
+    },
+    "requestId": "gvid_X",
+    "provider": {
+     "apiKey": "AIza-test-key",
+     "baseUrl": "{{BASE}}/v1beta",
+     "kind": "gemini",
+     "operationName": "models/veo-3.0-generate-001/operations/op123",
+     "modelId": "veo-3.0-generate-001",
+     "ttlMs": 172800000
+    }
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1beta/models/veo-3.0-generate-001:predictLongRunning",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "instances": [
+       {
+        "prompt": "a cat",
+        "image": {
+         "bytesBase64Encoded": "iVBORw0KGgo=",
+         "mimeType": "image/png"
+        },
+        "lastFrame": {
+         "bytesBase64Encoded": "iVBORw0KGgo=",
+         "mimeType": "image/png"
+        },
+        "referenceImages": [
+         {
+          "image": {
+           "bytesBase64Encoded": "/9j/4AAQ",
+           "mimeType": "image/jpeg"
+          },
+          "referenceType": "style"
+         },
+         {
+          "image": {
+           "uri": "https://example.com/a.png"
+          },
+          "referenceType": "asset"
+         },
+         {
+          "image": {
+           "uri": "gs://bucket/x.png",
+           "mimeType": "image/webp"
+          },
+          "referenceType": "asset"
+         }
+        ],
+        "video": {
+         "uri": "gs://b/v.mp4",
+         "mimeType": "video/webm"
+        }
+       }
+      ],
+      "parameters": {
+       "aspectRatio": "16:9",
+       "resolution": "720p",
+       "durationSeconds": 8,
+       "numberOfVideos": 1,
+       "personGeneration": "allow_adult",
+       "negativePrompt": "blurry",
+       "enhancePrompt": true,
+       "seed": 42
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "generate_defaults",
+   "result": {
+    "responseJson": {
+     "id": "gvid_X",
+     "request_id": "gvid_X",
+     "object": "video",
+     "created": 1735689600,
+     "created_at": "2025-01-01T00:00:00Z",
+     "model": "models/veo-2.0-generate-001",
+     "status": "processing",
+     "provider": "gemini",
+     "content_url": null,
+     "operation": {
+      "name": "models/veo-2.0-generate-001/operations/abc",
+      "done": false,
+      "metadata": {
+       "createTime": "2025-01-01T00:00:00Z"
+      }
+     },
+     "error": null
+    },
+    "requestId": "gvid_X",
+    "provider": {
+     "apiKey": "AIza-test-key",
+     "baseUrl": "{{BASE}}/v1beta",
+     "kind": "gemini",
+     "operationName": "models/veo-2.0-generate-001/operations/abc",
+     "modelId": "models/veo-2.0-generate-001",
+     "ttlMs": 172800000
+    }
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1beta/models/veo-2.0-generate-001:predictLongRunning",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "instances": [
+       {
+        "prompt": "a cat",
+        "image": {
+         "uri": "https://example.com/first.png"
+        }
+       }
+      ],
+      "parameters": {
+       "aspectRatio": "9:16",
+       "resolution": "1080p",
+       "durationSeconds": 8,
+       "numberOfVideos": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "generate_video_inline",
+   "result": {
+    "responseJson": {
+     "id": "gvid_X",
+     "request_id": "gvid_X",
+     "object": "video",
+     "created": 1748764800,
+     "created_at": "2025-06-01T10:00:00+02:00",
+     "model": "veo-3.1-generate-preview",
+     "status": "queued",
+     "provider": "gemini",
+     "content_url": null,
+     "operation": {
+      "name": "models/veo-3.1-generate-preview/operations/x1",
+      "done": false,
+      "metadata": {
+       "create_time": "2025-06-01T10:00:00+02:00",
+       "status": "queued"
+      }
+     },
+     "error": null
+    },
+    "requestId": "gvid_X",
+    "provider": {
+     "apiKey": "AIza-test-key",
+     "baseUrl": "{{BASE}}/v1beta",
+     "kind": "gemini",
+     "operationName": "models/veo-3.1-generate-preview/operations/x1",
+     "modelId": "veo-3.1-generate-preview",
+     "ttlMs": 172800000
+    }
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1beta/models/veo-3.1-generate-preview:predictLongRunning",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "instances": [
+       {
+        "prompt": "a cat",
+        "lastFrame": {
+         "bytesBase64Encoded": "/9j/",
+         "mimeType": "image/jpeg"
+        },
+        "referenceImages": [
+         {
+          "image": {
+           "bytesBase64Encoded": "R0lGOD",
+           "mimeType": "image/gif"
+          },
+          "referenceType": "asset"
+         }
+        ],
+        "video": {
+         "inlineData": {
+          "mimeType": "video/quicktime",
+          "data": "AAAA"
+         }
+        }
+       }
+      ],
+      "parameters": {
+       "aspectRatio": "16:9",
+       "resolution": "4k",
+       "durationSeconds": 8
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "generate_error_json",
+   "error": {
+    "message": "Video generation upstream error: Invalid argument: prompt",
+    "statusCode": 400,
+    "providerId": "gemini-veo-1"
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1beta/models/veo-3.0-generate-001:predictLongRunning",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "instances": [
+       {
+        "prompt": "a cat"
+       }
+      ],
+      "parameters": {
+       "durationSeconds": 8
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "generate_error_text",
+   "error": {
+    "message": "Video generation upstream error: upstream overloaded",
+    "statusCode": 503,
+    "providerId": "gemini-veo-1"
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1beta/models/veo-3.0-generate-001:predictLongRunning",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "instances": [
+       {
+        "prompt": "a cat"
+       }
+      ],
+      "parameters": {
+       "durationSeconds": 8
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "generate_error_empty",
+   "error": {
+    "message": "Video generation upstream error: Internal Server Error",
+    "statusCode": 500,
+    "providerId": "gemini-veo-1"
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1beta/models/veo-3.0-generate-001:predictLongRunning",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "instances": [
+       {
+        "prompt": "a cat"
+       }
+      ],
+      "parameters": {
+       "durationSeconds": 8
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "generate_empty",
+   "error": {
+    "message": "Video generation upstream error: empty or non-JSON response body",
+    "statusCode": 502,
+    "providerId": "gemini-veo-1"
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1beta/models/veo-3.0-generate-001:predictLongRunning",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "instances": [
+       {
+        "prompt": "a cat"
+       }
+      ],
+      "parameters": {
+       "durationSeconds": 8
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "generate_non_json",
+   "error": {
+    "message": "Video generation upstream error: empty or non-JSON response body",
+    "statusCode": 502,
+    "providerId": "gemini-veo-1"
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1beta/models/veo-3.0-generate-001:predictLongRunning",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "instances": [
+       {
+        "prompt": "a cat"
+       }
+      ],
+      "parameters": {
+       "durationSeconds": 8
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "generate_missing_name",
+   "error": {
+    "message": "Video generation upstream response missing operation name.",
+    "statusCode": 502,
+    "providerId": "gemini-veo-1"
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1beta/models/veo-3.0-generate-001:predictLongRunning",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "instances": [
+       {
+        "prompt": "a cat"
+       }
+      ],
+      "parameters": {
+       "durationSeconds": 8
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "generate_n2",
+   "error": {
+    "message": "Bad Request: Gemini Veo currently supports only one generated video per /v1/videos request.",
+    "statusCode": 400,
+    "providerId": null
+   },
+   "captured": []
+  },
+  {
+   "name": "generate_bad_image",
+   "error": {
+    "message": "Bad Request: Gemini Veo image inputs must be data URLs, inline base64 objects, or URI values.",
+    "statusCode": 400,
+    "providerId": null
+   },
+   "captured": []
+  },
+  {
+   "name": "generate_bad_last_frame",
+   "error": {
+    "message": "Bad Request: Gemini Veo lastFrame inputs must be data URLs, inline base64 objects, or URI values.",
+    "statusCode": 400,
+    "providerId": null
+   },
+   "captured": []
+  },
+  {
+   "name": "generate_bad_refs",
+   "error": {
+    "message": "Bad Request: Gemini Veo referenceImages must contain image objects or URI/data URL strings.",
+    "statusCode": 400,
+    "providerId": null
+   },
+   "captured": []
+  },
+  {
+   "name": "generate_bad_video",
+   "error": {
+    "message": "Bad Request: Gemini Veo video inputs must be data URLs, inline base64 objects, or URI values.",
+    "statusCode": 400,
+    "providerId": null
+   },
+   "captured": []
+  },
+  {
+   "name": "generate_wrong_kind",
+   "error": {
+    "message": "Gemini video generation requires a Gemini provider.",
+    "statusCode": 500,
+    "providerId": null
+   },
+   "captured": []
+  },
+  {
+   "name": "poll_processing",
+   "result": {
+    "operation": {
+     "name": "models/veo/operations/op1",
+     "done": false,
+     "metadata": {
+      "state": "RUNNING",
+      "createTime": "2025-01-02T03:04:05Z"
+     }
+    },
+    "payload": {
+     "id": "gvid_0123abcd",
+     "request_id": "gvid_0123abcd",
+     "object": "video",
+     "created": 1735787045,
+     "created_at": "2025-01-02T03:04:05Z",
+     "model": "veo-3.0-generate-001",
+     "status": "processing",
+     "provider": "gemini",
+     "content_url": null,
+     "operation": {
+      "name": "models/veo/operations/op1",
+      "done": false,
+      "metadata": {
+       "state": "RUNNING",
+       "createTime": "2025-01-02T03:04:05Z"
+      }
+     },
+     "error": null
+    },
+    "cacheUpdate": null,
+    "uri": null
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "poll_queued",
+   "result": {
+    "operation": {
+     "name": "models/veo/operations/op1",
+     "metadata": {
+      "status": "queued",
+      "create_time": "2025-01-02T03:04:05Z"
+     }
+    },
+    "payload": {
+     "id": "gvid_0123abcd",
+     "request_id": "gvid_0123abcd",
+     "object": "video",
+     "created": 1735787045,
+     "created_at": "2025-01-02T03:04:05Z",
+     "model": "veo-3.0-generate-001",
+     "status": "queued",
+     "provider": "gemini",
+     "content_url": null,
+     "operation": {
+      "name": "models/veo/operations/op1",
+      "done": false,
+      "metadata": {
+       "status": "queued",
+       "create_time": "2025-01-02T03:04:05Z"
+      }
+     },
+     "error": null
+    },
+    "cacheUpdate": null,
+    "uri": null
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "poll_done_samples",
+   "result": {
+    "operation": {
+     "name": "models/veo/operations/op1",
+     "done": true,
+     "metadata": {
+      "createTime": "2025-01-02T03:04:05Z"
+     },
+     "response": {
+      "@type": "x",
+      "generateVideoResponse": {
+       "generatedSamples": [
+        {
+         "video": {
+          "uri": "{{BASE}}/v1beta/files/f1:download?alt=media"
+         }
+        }
+       ]
+      }
+     }
+    },
+    "payload": {
+     "id": "gvid_0123abcd",
+     "request_id": "gvid_0123abcd",
+     "object": "video",
+     "created": 1735787045,
+     "created_at": "2025-01-02T03:04:05Z",
+     "model": "veo-3.0-generate-001",
+     "status": "completed",
+     "provider": "gemini",
+     "content_url": "/v1/videos/gvid_0123abcd/content",
+     "operation": {
+      "name": "models/veo/operations/op1",
+      "done": true,
+      "metadata": {
+       "createTime": "2025-01-02T03:04:05Z"
+      }
+     },
+     "error": null
+    },
+    "cacheUpdate": {
+     "apiKey": "AIza-test-key",
+     "baseUrl": "{{BASE}}/v1beta/",
+     "kind": "gemini",
+     "operationName": "models/veo/operations/op1",
+     "modelId": "veo-3.0-generate-001",
+     "ttlMs": 172800000,
+     "contentUri": "{{BASE}}/v1beta/files/f1:download?alt=media"
+    },
+    "uri": "{{BASE}}/v1beta/files/f1:download?alt=media"
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "poll_done_same_uri",
+   "result": {
+    "operation": {
+     "name": "models/veo/operations/op1",
+     "done": true,
+     "metadata": {
+      "createTime": "2025-01-02T03:04:05Z"
+     },
+     "response": {
+      "generatedVideos": [
+       {
+        "video": {
+         "downloadUri": " https://generativelanguage.googleapis.com/v1beta/files/f2:download ",
+         "mimeType": "video/mp4"
+        }
+       }
+      ]
+     }
+    },
+    "payload": {
+     "id": "gvid_0123abcd",
+     "request_id": "gvid_0123abcd",
+     "object": "video",
+     "created": 1735787045,
+     "created_at": "2025-01-02T03:04:05Z",
+     "model": "veo-3.0-generate-001",
+     "status": "completed",
+     "provider": "gemini",
+     "content_url": "/v1/videos/gvid_0123abcd/content",
+     "operation": {
+      "name": "models/veo/operations/op1",
+      "done": true,
+      "metadata": {
+       "createTime": "2025-01-02T03:04:05Z"
+      }
+     },
+     "error": null
+    },
+    "cacheUpdate": null,
+    "uri": "https://generativelanguage.googleapis.com/v1beta/files/f2:download"
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "poll_done_alt_samples",
+   "result": {
+    "operation": {
+     "name": "models/veo/operations/op1",
+     "done": true,
+     "metadata": {
+      "createTime": "2025-01-02T03:04:05Z"
+     },
+     "response": {
+      "generate_video_response": {
+       "generated_samples": [
+        {
+         "file_uri": "files/f3"
+        }
+       ]
+      }
+     }
+    },
+    "payload": {
+     "id": "gvid_0123abcd",
+     "request_id": "gvid_0123abcd",
+     "object": "video",
+     "created": 1735787045,
+     "created_at": "2025-01-02T03:04:05Z",
+     "model": "veo-3.0-generate-001",
+     "status": "completed",
+     "provider": "gemini",
+     "content_url": "/v1/videos/gvid_0123abcd/content",
+     "operation": {
+      "name": "models/veo/operations/op1",
+      "done": true,
+      "metadata": {
+       "createTime": "2025-01-02T03:04:05Z"
+      }
+     },
+     "error": null
+    },
+    "cacheUpdate": {
+     "apiKey": "AIza-test-key",
+     "baseUrl": "{{BASE}}/v1beta/",
+     "kind": "gemini",
+     "operationName": "models/veo/operations/op1",
+     "modelId": "veo-3.0-generate-001",
+     "ttlMs": 172800000,
+     "contentUri": "files/f3"
+    },
+    "uri": "files/f3"
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "poll_failed",
+   "result": {
+    "operation": {
+     "name": "models/veo/operations/op1",
+     "done": true,
+     "metadata": {
+      "createTime": "2025-01-02T03:04:05Z"
+     },
+     "error": {
+      "code": 3,
+      "message": "Prompt blocked",
+      "status": "INVALID_ARGUMENT",
+      "details": []
+     }
+    },
+    "payload": {
+     "id": "gvid_0123abcd",
+     "request_id": "gvid_0123abcd",
+     "object": "video",
+     "created": 1735787045,
+     "created_at": "2025-01-02T03:04:05Z",
+     "model": "veo-3.0-generate-001",
+     "status": "failed",
+     "provider": "gemini",
+     "content_url": null,
+     "operation": {
+      "name": "models/veo/operations/op1",
+      "done": true,
+      "metadata": {
+       "createTime": "2025-01-02T03:04:05Z"
+      }
+     },
+     "error": {
+      "message": "Prompt blocked",
+      "code": 3,
+      "status": "INVALID_ARGUMENT"
+     }
+    },
+    "cacheUpdate": null,
+    "uri": null
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "poll_failed_bare",
+   "result": {
+    "operation": {
+     "name": "models/veo/operations/op1",
+     "done": true,
+     "metadata": {
+      "createTime": "2025-01-02T03:04:05Z"
+     },
+     "error": {
+      "code": "X"
+     }
+    },
+    "payload": {
+     "id": "gvid_0123abcd",
+     "request_id": "gvid_0123abcd",
+     "object": "video",
+     "created": 1735787045,
+     "created_at": "2025-01-02T03:04:05Z",
+     "model": "veo-3.0-generate-001",
+     "status": "failed",
+     "provider": "gemini",
+     "content_url": null,
+     "operation": {
+      "name": "models/veo/operations/op1",
+      "done": true,
+      "metadata": {
+       "createTime": "2025-01-02T03:04:05Z"
+      }
+     },
+     "error": {
+      "message": "Gemini video operation failed.",
+      "code": "X",
+      "status": null
+     }
+    },
+    "cacheUpdate": null,
+    "uri": null
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "poll_upstream_404",
+   "error": {
+    "message": "Video status upstream error: Operation not found",
+    "statusCode": 404,
+    "providerId": null
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "poll_no_operation",
+   "error": {
+    "message": "No Gemini operation is associated with this video request.",
+    "statusCode": 404,
+    "providerId": null
+   },
+   "captured": []
+  },
+  {
+   "name": "download_relative",
+   "result": {
+    "contentUri": "{{BASE}}/v1beta/files/f1:download?alt=media",
+    "mimeType": null,
+    "hasOperation": true,
+    "contentType": "video/mp4",
+    "cacheControl": "private, max-age=60",
+    "bodyBase64": "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQ=="
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    },
+    {
+     "method": "GET",
+     "path": "/v1beta/files/f1:download",
+     "query": "alt=media",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "download_cached_redirect",
+   "result": {
+    "contentUri": "{{BASE}}/v1beta/files/f9:download",
+    "mimeType": null,
+    "hasOperation": false,
+    "contentType": "video/mp4",
+    "cacheControl": null,
+    "bodyBase64": "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQ=="
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/files/f9:download",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    },
+    {
+     "method": "GET",
+     "path": "/blob/f9",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "download_mime_from_operation",
+   "result": {
+    "contentUri": "{{BASE}}/v1beta/files/f7",
+    "mimeType": "video/webm",
+    "hasOperation": true,
+    "contentType": "video/webm",
+    "cacheControl": null,
+    "bodyBase64": "YWJjZGVm"
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    },
+    {
+     "method": "GET",
+     "path": "/v1beta/files/f7",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "download_not_ready",
+   "error": {
+    "message": "Video content is not ready yet.",
+    "statusCode": 409,
+    "providerId": null
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "download_op_error",
+   "error": {
+    "message": "Prompt blocked",
+    "statusCode": 502,
+    "providerId": null
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "download_op_error_string",
+   "error": {
+    "message": "Video generation failed.",
+    "statusCode": 502,
+    "providerId": null
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "download_no_uri",
+   "error": {
+    "message": "Video content is unavailable for this Gemini operation.",
+    "statusCode": 404,
+    "providerId": null
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/models/veo/operations/op1",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "download_upstream_404",
+   "error": {
+    "message": "Video content upstream error: nope",
+    "statusCode": 404,
+    "providerId": null
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/files/gone",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "download_upstream_500_empty",
+   "error": {
+    "message": "Video content upstream error: Internal Server Error",
+    "statusCode": 500,
+    "providerId": null
+   },
+   "captured": [
+    {
+     "method": "GET",
+     "path": "/v1beta/files/gone",
+     "query": "",
+     "apiKey": "AIza-test-key",
+     "authorization": null,
+     "contentType": null,
+     "body": null
+    }
+   ]
+  },
+  {
+   "name": "tts_basic",
+   "result": {
+    "status": 200,
+    "contentType": "audio/mpeg",
+    "json": null,
+    "bodyBase64": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4",
+    "billed": [
+     [
+      7,
+      "user-key"
+     ]
+    ]
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1/audio/speech",
+     "query": "",
+     "apiKey": null,
+     "authorization": "Bearer sk-test-key",
+     "contentType": "application/json",
+     "body": {
+      "model": "tts-1",
+      "input": "Hello world, this is a test.",
+      "voice": "alloy",
+      "response_format": "mp3",
+      "stream": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "tts_wav_no_ct",
+   "result": {
+    "status": 200,
+    "contentType": "audio/wav",
+    "json": null,
+    "bodyBase64": "UklGRiQAAFdBVkVmbXQg",
+    "billed": [
+     [
+      7,
+      "user-key"
+     ]
+    ]
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1/audio/speech",
+     "query": "",
+     "apiKey": null,
+     "authorization": "Bearer sk-test-key",
+     "contentType": "application/json",
+     "body": {
+      "model": "gpt-4o-mini-tts",
+      "input": "Hello world, this is a test.",
+      "voice": "nova",
+      "response_format": "WAV",
+      "speed": 1.25,
+      "stream": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "tts_stream",
+   "result": {
+    "status": 200,
+    "contentType": "audio/opus",
+    "json": null,
+    "bodyBase64": "YWJjZGVmZ2hp",
+    "billed": [
+     [
+      7,
+      "user-key"
+     ]
+    ]
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1/audio/speech",
+     "query": "",
+     "apiKey": null,
+     "authorization": "Bearer sk-test-key",
+     "contentType": "application/json",
+     "body": {
+      "model": "tts-1",
+      "input": "Hello world, this is a test.",
+      "voice": "alloy",
+      "response_format": "opus",
+      "speed": 1,
+      "stream": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "tts_upstream_401",
+   "result": {
+    "status": 401,
+    "contentType": "application/json",
+    "json": {
+     "error": "TTS upstream error: {\"error\":{\"message\":\"Incorrect API key\"}}",
+     "timestamp": "T"
+    },
+    "bodyBase64": null,
+    "billed": []
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1/audio/speech",
+     "query": "",
+     "apiKey": null,
+     "authorization": "Bearer sk-test-key",
+     "contentType": "application/json",
+     "body": {
+      "model": "tts-1",
+      "input": "Hello world, this is a test.",
+      "voice": "alloy",
+      "response_format": "mp3",
+      "stream": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "tts_upstream_500_empty",
+   "result": {
+    "status": 500,
+    "contentType": "application/json",
+    "json": {
+     "error": "TTS upstream error: Internal Server Error",
+     "timestamp": "T"
+    },
+    "bodyBase64": null,
+    "billed": []
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1/audio/speech",
+     "query": "",
+     "apiKey": null,
+     "authorization": "Bearer sk-test-key",
+     "contentType": "application/json",
+     "body": {
+      "model": "tts-1",
+      "input": "Hello world, this is a test.",
+      "voice": "alloy",
+      "response_format": "mp3",
+      "stream": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "tts_empty_input",
+   "result": {
+    "status": 400,
+    "contentType": "application/json",
+    "json": {
+     "error": "Bad Request: input is required for TTS",
+     "timestamp": "T"
+    },
+    "bodyBase64": null,
+    "billed": []
+   },
+   "captured": []
+  },
+  {
+   "name": "tts_unicode",
+   "result": {
+    "status": 200,
+    "contentType": "audio/aac",
+    "json": null,
+    "bodyBase64": "AAEC",
+    "billed": [
+     [
+      4,
+      "user-key"
+     ]
+    ]
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1/audio/speech",
+     "query": "",
+     "apiKey": null,
+     "authorization": "Bearer sk-test-key",
+     "contentType": "application/json",
+     "body": {
+      "model": "tts-1",
+      "input": "héllo 👋🏽 wörld",
+      "voice": "alloy",
+      "response_format": "aac",
+      "stream": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "stt_json",
+   "result": {
+    "status": 200,
+    "contentType": "application/json",
+    "json": {
+     "text": "hello"
+    },
+    "bodyBase64": null,
+    "billed": [
+     [
+      100,
+      "user-key"
+     ]
+    ]
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1/audio/transcriptions",
+     "query": "",
+     "apiKey": null,
+     "authorization": "Bearer sk-test-key",
+     "contentType": "multipart/form-data",
+     "body": {
+      "multipart": [
+       {
+        "name": "model",
+        "value": "whisper-1"
+       },
+       {
+        "name": "file",
+        "filename": "audio.mp3",
+        "contentType": "audio/mp3",
+        "base64": "SUQzBAAAAAAAAA=="
+       },
+       {
+        "name": "language",
+        "value": "en"
+       },
+       {
+        "name": "prompt",
+        "value": "names: Zoë"
+       },
+       {
+        "name": "temperature",
+        "value": "0.2"
+       },
+       {
+        "name": "response_format",
+        "value": "json"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "stt_raw_wav_error",
+   "result": {
+    "status": 400,
+    "contentType": "text/plain;charset=utf-8",
+    "json": null,
+    "bodyBase64": "YmFkIGF1ZGlv",
+    "billed": []
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1/audio/transcriptions",
+     "query": "",
+     "apiKey": null,
+     "authorization": "Bearer sk-test-key",
+     "contentType": "multipart/form-data",
+     "body": {
+      "multipart": [
+       {
+        "name": "model",
+        "value": "whisper-1"
+       },
+       {
+        "name": "file",
+        "filename": "audio.wav",
+        "contentType": "audio/wav",
+        "base64": "UklGRiQAAABXQVZF"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "stt_invalid_audio",
+   "result": {
+    "status": 400,
+    "contentType": "application/json",
+    "json": {
+     "error": "Bad Request: invalid input audio",
+     "timestamp": "T"
+    },
+    "bodyBase64": null,
+    "billed": []
+   },
+   "captured": []
+  },
+  {
+   "name": "stt_text",
+   "result": {
+    "status": 200,
+    "contentType": "text/plain;charset=utf-8",
+    "json": null,
+    "bodyBase64": "aGVsbG8gdGhlcmUK",
+    "billed": [
+     [
+      100,
+      "user-key"
+     ]
+    ]
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1/audio/transcriptions",
+     "query": "",
+     "apiKey": null,
+     "authorization": "Bearer sk-test-key",
+     "contentType": "multipart/form-data",
+     "body": {
+      "multipart": [
+       {
+        "name": "model",
+        "value": "whisper-1"
+       },
+       {
+        "name": "file",
+        "filename": "audio.mpeg",
+        "contentType": "audio/mpeg",
+        "base64": "UklGRiQAAABXQVZF"
+       },
+       {
+        "name": "temperature",
+        "value": "1"
+       },
+       {
+        "name": "response_format",
+        "value": "text"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "stt_no_ct_500",
+   "result": {
+    "status": 500,
+    "contentType": "application/json",
+    "json": null,
+    "bodyBase64": "SW50ZXJuYWwgU2VydmVyIEVycm9y",
+    "billed": []
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1/audio/transcriptions",
+     "query": "",
+     "apiKey": null,
+     "authorization": "Bearer sk-test-key",
+     "contentType": "multipart/form-data",
+     "body": {
+      "multipart": [
+       {
+        "name": "model",
+        "value": "whisper-1"
+       },
+       {
+        "name": "file",
+        "filename": "audio.wav",
+        "contentType": "audio/wav",
+        "base64": "AAAA"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "tts_octet_stream",
+   "result": {
+    "status": 200,
+    "contentType": "application/octet-stream",
+    "json": null,
+    "bodyBase64": "AAECAw==",
+    "billed": [
+     [
+      1,
+      "user-key"
+     ]
+    ]
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1/audio/speech",
+     "query": "",
+     "apiKey": null,
+     "authorization": "Bearer sk-test-key",
+     "contentType": "application/json",
+     "body": {
+      "model": "tts-1",
+      "input": "abc",
+      "voice": "alloy",
+      "response_format": "mp3",
+      "stream": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "stt_multiline_prompt",
+   "result": {
+    "status": 200,
+    "contentType": "application/json",
+    "json": {
+     "text": "x"
+    },
+    "bodyBase64": null,
+    "billed": [
+     [
+      100,
+      "user-key"
+     ]
+    ]
+   },
+   "captured": [
+    {
+     "method": "POST",
+     "path": "/v1/audio/transcriptions",
+     "query": "",
+     "apiKey": null,
+     "authorization": "Bearer sk-test-key",
+     "contentType": "multipart/form-data",
+     "body": {
+      "multipart": [
+       {
+        "name": "model",
+        "value": "whisper-1"
+       },
+       {
+        "name": "file",
+        "filename": "audio.WEBM",
+        "contentType": "audio/webm",
+        "base64": "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYEC"
+       },
+       {
+        "name": "prompt",
+        "value": "line1\r\nline2\r\nline3\r\nend"
+       },
+       {
+        "name": "temperature",
+        "value": "0.30000000000000004"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
