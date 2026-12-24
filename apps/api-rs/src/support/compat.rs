@@ -21,6 +21,15 @@
 //!   per-IP rate limits. `TRUST_PROXY_HEADERS=0` disables trusting them entirely.
 //! - Streaming writes apply backpressure (bounded channel) instead of buffering without
 //!   limit, and a closed client connection is visible via `Response::is_client_closed()`.
+//! - WebSocket upgrades echo the client's first requested subprotocol in
+//!   `Sec-WebSocket-Protocol`, as `Bun.serve`'s `server.upgrade()` does (without it,
+//!   browsers and tungstenite clients that request a subprotocol abort the handshake).
+//!   Unlike Bun, a protocol that carries a credential (`openai-insecure-api-key.*`, or
+//!   any containing `api-key`/`apikey`/`token`/`secret`) is never echoed; the next
+//!   offered protocol is chosen instead.
+//! - WebSocket routes can set their own inbound message size limit and queue depths
+//!   (`Server::ws_with_options`); `Server::ws` keeps the defaults (50 MiB messages,
+//!   256-message queues each way).
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -935,6 +944,48 @@ impl WsConn {
 
 pub type WsHandler = Arc<dyn Fn(WsConn, WsRequestContext) -> BoxFuture<'static, ()> + Send + Sync>;
 
+/// Per-route WebSocket limits (see [`Server::ws_with_options`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WsRouteOptions {
+    /// Largest message (and frame) accepted from the client; bigger ones fail the
+    /// connection with close code 1009.
+    pub max_message_size: usize,
+    /// Messages read from the client but not yet taken by `WsConn::recv` (the reader
+    /// stops reading the socket when full, so TCP backpressure reaches the client).
+    pub inbound_queue: usize,
+    /// Messages queued by `WsSender` but not yet written to the socket (senders wait
+    /// when full).
+    pub outbound_queue: usize,
+}
+
+impl Default for WsRouteOptions {
+    fn default() -> Self {
+        Self { max_message_size: DEFAULT_MAX_BODY_LENGTH, inbound_queue: 256, outbound_queue: 256 }
+    }
+}
+
+/// True for a subprotocol value that carries a credential and must never be echoed
+/// back in the handshake response (it would end up in proxy / access logs).
+pub fn is_credential_subprotocol(proto: &str) -> bool {
+    let lower = proto.to_ascii_lowercase();
+    lower.starts_with("openai-insecure-api-key.")
+        || lower.contains("api-key")
+        || lower.contains("apikey")
+        || lower.contains("api_key")
+        || lower.contains("token")
+        || lower.contains("secret")
+}
+
+/// The subprotocol to echo for a raw `Sec-WebSocket-Protocol` request header: Bun
+/// echoes the first one offered; credential-bearing values are skipped.
+pub fn select_ws_subprotocol(header: Option<&str>) -> Option<String> {
+    header?
+        .split(',')
+        .map(str::trim)
+        .find(|p| !p.is_empty() && !is_credential_subprotocol(p) && HeaderValue::from_str(p).is_ok())
+        .map(str::to_string)
+}
+
 pub fn ws_handler<F, Fut>(f: F) -> WsHandler
 where
     F: Fn(WsConn, WsRequestContext) -> Fut + Send + Sync + 'static,
@@ -961,13 +1012,13 @@ pub struct Server {
     error_handler: Option<ErrorHandler>,
     not_found_handler: Option<NotFoundHandler>,
     mounted: Vec<(String, Router, Vec<Handler>)>,
-    ws_routes: Vec<(String, WsHandler)>,
+    ws_routes: Vec<(String, WsHandler, WsRouteOptions)>,
 }
 
 pub struct CompiledServer {
     routes: Vec<RegisteredRoute>,
     fallbacks: Vec<(String, NotFoundHandler, usize)>,
-    ws_routes: Vec<(String, WsHandler)>,
+    ws_routes: Vec<(String, WsHandler, WsRouteOptions)>,
 }
 
 impl Server {
@@ -999,7 +1050,12 @@ impl Server {
         self
     }
     pub fn ws(&mut self, path: &str, h: WsHandler) -> &mut Self {
-        self.ws_routes.push((normalize_path(path), h));
+        self.ws_routes.push((normalize_path(path), h, WsRouteOptions::default()));
+        self
+    }
+    /// `ws(path, handler)` with route-specific limits.
+    pub fn ws_with_options(&mut self, path: &str, h: WsHandler, options: WsRouteOptions) -> &mut Self {
+        self.ws_routes.push((normalize_path(path), h, options));
         self
     }
     pub fn set_error_handler(&mut self, h: ErrorHandler) {
@@ -1138,8 +1194,12 @@ impl CompiledServer {
             .map(|v| v.eq_ignore_ascii_case("websocket"))
             .unwrap_or(false);
         if is_upgrade {
-            let ws_route = self.ws_routes.iter().find(|(p, _)| *p == path || match_path(p, &path).is_some()).map(|(_, h)| h.clone());
-            if let Some(h) = ws_route {
+            let ws_route = self
+                .ws_routes
+                .iter()
+                .find(|(p, _, _)| *p == path || match_path(p, &path).is_some())
+                .map(|(_, h, o)| (h.clone(), *o));
+            if let Some((h, opts)) = ws_route {
                 let headers = headers_record(req.headers());
                 let ip = resolve_client_ip(peer.as_ref(), &headers);
                 let ctx = WsRequestContext {
@@ -1151,11 +1211,20 @@ impl CompiledServer {
                     ip,
                 };
                 let (mut parts, _body) = req.into_parts();
+                let protocol = select_ws_subprotocol(ctx.headers.get("sec-websocket-protocol").map(String::as_str));
                 match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
                     Ok(upgrade) => {
+                        let upgrade = match protocol {
+                            Some(p) => upgrade.protocols([p]),
+                            None => upgrade,
+                        };
+                        let max = opts.max_message_size.max(1);
+                        // tungstenite's default frame cap (16 MiB) stays unless the
+                        // route's message cap is lower.
                         return upgrade
-                            .max_message_size(DEFAULT_MAX_BODY_LENGTH)
-                            .on_upgrade(move |socket| run_ws(socket, h, ctx))
+                            .max_message_size(max)
+                            .max_frame_size(max.min(16 << 20))
+                            .on_upgrade(move |socket| run_ws(socket, h, ctx, opts))
                             .into_response_compat();
                     }
                     Err(_) => {}
@@ -1270,10 +1339,10 @@ impl<T: axum::response::IntoResponse> IntoResponseCompat for T {
     }
 }
 
-async fn run_ws(socket: WebSocket, handler: WsHandler, ctx: WsRequestContext) {
+async fn run_ws(socket: WebSocket, handler: WsHandler, ctx: WsRequestContext, opts: WsRouteOptions) {
     let (mut sink, mut stream) = socket.split();
-    let (out_tx, mut out_rx) = mpsc::channel::<WsOut>(256);
-    let (in_tx, in_rx) = mpsc::channel::<WsMessage>(256);
+    let (out_tx, mut out_rx) = mpsc::channel::<WsOut>(opts.outbound_queue.max(1));
+    let (in_tx, in_rx) = mpsc::channel::<WsMessage>(opts.inbound_queue.max(1));
     let close_code = Arc::new(Mutex::new(None));
     let conn = WsConn { sender: WsSender { tx: out_tx.clone() }, rx: in_rx, close_code: close_code.clone() };
 
