@@ -43,6 +43,13 @@
 //!   throwing TypeErrors.
 //! - `resetUserUsageAccounting` with an unparseable timestamp returns an error
 //!   ("Invalid time value", as JS threw) instead of panicking.
+//! - Throughput: every usage update cloned, normalized, preservation-merged and
+//!   re-serialized the whole keys JSON (and rewrote the preservation mirror) under the
+//!   update lock, one request at a time. Updates now go through the data manager's
+//!   group commit (`DataManager::update_coalesced`): updates queued while one commit
+//!   runs are applied together in arrival order in the next commit, so counters stay
+//!   exact and each call still returns only after its change is in the cache (the
+//!   limit checks see it). `USAGE_UPDATE_COALESCING=0` restores one commit per call.
 
 mod js_text;
 
@@ -61,7 +68,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::modules::completion_rate_limit::{increment_completion_rate_limit_counters, log_completion_rate_limit_increment_failure};
-use crate::modules::data_manager::{data_manager, DataManager, DataType};
+use crate::modules::data_manager::{data_manager, DataManager, DataType, SyncUpdater};
 use crate::modules::logger::{should_log, LogLevel};
 use crate::modules::model_updater::calculate_dynamic_pricing;
 use crate::modules::redaction::hash_token;
@@ -1250,6 +1257,25 @@ pub fn apply_token_usage(keys: &mut Value, api_key: &str, number_of_tokens: f64,
     true
 }
 
+static USAGE_UPDATE_COALESCING: Lazy<AtomicBool> =
+    Lazy::new(|| AtomicBool::new(!matches!(crate::support::env::raw("USAGE_UPDATE_COALESCING").as_deref().map(str::trim), Some("0") | Some("false"))));
+
+/// Whether usage updates go through the data manager's group commit
+/// (`USAGE_UPDATE_COALESCING`, default on; `0`/`false` turns it off).
+pub fn usage_update_coalescing_enabled() -> bool {
+    USAGE_UPDATE_COALESCING.load(Ordering::Relaxed)
+}
+
+/// Override `USAGE_UPDATE_COALESCING` at runtime (benchmarks / tests).
+pub fn set_usage_update_coalescing(enabled: bool) {
+    USAGE_UPDATE_COALESCING.store(enabled, Ordering::Relaxed);
+}
+
+/// Wait until queued coalesced usage updates are committed (call on shutdown).
+pub async fn flush_coalesced_token_usage() {
+    data_manager().flush_coalesced_updates().await;
+}
+
 /// `updateUserTokenUsage(numberOfTokens, apiKey, options)`: adds tokens / a request /
 /// estimated cost to the key's record and, for counted requests, bumps the completion
 /// rate-limit counters.
@@ -1278,18 +1304,28 @@ pub async fn update_user_token_usage_with(dm: &DataManager, number_of_tokens: f6
     );
 
     let tiers = load_tiers(false).await;
-    let key_found = AtomicBool::new(false);
-    let (tiers_ref, found_ref) = (&tiers, &key_found);
-    dm.update_with_lock(
-        DataType::Keys,
-        move |mut current| {
-            let found = apply_token_usage(&mut current, api_key, number_of_tokens, increment_request, request_cost, tiers_ref, now_ms());
-            found_ref.store(found, Ordering::SeqCst);
-            async move { Ok(current) }
-        },
-        3,
-    )
-    .await?;
+    let key_found = Arc::new(AtomicBool::new(false));
+    if usage_update_coalescing_enabled() {
+        // Group commit: concurrent usage updates share one keys read-modify-write.
+        let (tiers, found, key) = (Arc::new(tiers), key_found.clone(), api_key.to_string());
+        let op: SyncUpdater = Arc::new(move |current: &mut Value| {
+            let ok = apply_token_usage(current, &key, number_of_tokens, increment_request, request_cost, &tiers, now_ms());
+            found.store(ok, Ordering::SeqCst);
+        });
+        dm.update_coalesced(DataType::Keys, op, 3).await?;
+    } else {
+        let (tiers_ref, found_ref) = (&tiers, &key_found);
+        dm.update_with_lock(
+            DataType::Keys,
+            move |mut current| {
+                let found = apply_token_usage(&mut current, api_key, number_of_tokens, increment_request, request_cost, tiers_ref, now_ms());
+                found_ref.store(found, Ordering::SeqCst);
+                async move { Ok(current) }
+            },
+            3,
+        )
+        .await?;
+    }
 
     if !key_found.load(Ordering::SeqCst) {
         let key_id = key_hash_prefix(api_key).await;

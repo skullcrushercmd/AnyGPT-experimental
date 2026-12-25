@@ -1,0 +1,82 @@
+# AnyGPT API gateway (Rust binary). Modelled on apps/api/anygpt.service.
+#
+# Install the binary first (e.g. `cargo build --release` in apps/api-rs, then copy
+# target/release/anygpt-api to /usr/local/bin/anygpt-api). The working directory is
+# apps/api so the schema files (providers.schema.json, models.schema.json), tiers.json
+# and the .env file are found as before.
+#
+# CLUSTER_WORKERS=6 gives the server 6 tokio worker threads in one process (no
+# per-process cache split, exact counters in filesystem mode). Set CLUSTER_MODE=process
+# to run 6 worker processes behind SO_REUSEPORT like the Bun launcher did.
+[Unit]
+Description=AnyGPT API Service (Rust)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+WatchdogSec=60
+User=anygpt
+Group=anygpt
+WorkingDirectory=/srv/anygpt/apps/api
+TimeoutStartSec=5min
+# SHUTDOWN_GRACE_MS (15 s) + flush margin.
+TimeoutStopSec=30
+KillSignal=SIGTERM
+Environment=HOME=/var/lib/anygpt
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=CLUSTER_WORKERS=6
+Environment=PORT_RETRY_COUNT=0
+Environment=SHUTDOWN_GRACE_MS=15000
+Environment=API_KEYS_FILE=/var/lib/anygpt/keys.json
+Environment=API_PROVIDERS_FILE=/var/lib/anygpt/providers.json
+Environment=API_MODELS_FILE=/var/lib/anygpt/models.json
+Environment=DATA_TMP_DIR=/var/lib/anygpt/tmp
+Environment=ANYGPT_LOG_DIR=/var/log/anygpt
+Environment=ANYGPT_RUNTIME_DIR=/run/anygpt
+Environment=RUST_LOG=info
+ExecStart=/usr/local/bin/anygpt-api
+Restart=always
+# 75 = another launcher already owns the port.
+RestartPreventExitStatus=75
+RestartSec=5
+LimitNOFILE=1048576
+StateDirectory=anygpt
+StateDirectoryMode=0750
+LogsDirectory=anygpt
+LogsDirectoryMode=0750
+RuntimeDirectory=anygpt
+RuntimeDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=yes
+ProtectHostname=true
+ProtectClock=true
+ProtectControlGroups=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectProc=invisible
+ProcSubset=pid
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RemoveIPC=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+BindReadOnlyPaths=/root/AnyGPT:/srv/anygpt
+ReadWritePaths=/var/lib/anygpt /var/log/anygpt /run/anygpt
+
+[Install]
+WantedBy=multi-user.target
+Alias=anygpt-api-rs.service

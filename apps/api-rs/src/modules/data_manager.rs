@@ -36,6 +36,19 @@
 //!   "Invalid JSON" error is logged when the file doesn't exist.
 //! - The Redis-ready backfill keeps waiting past the first 20s instead of giving up.
 //! - Opening the WATCH connection times out after 5s (counts as a failed attempt).
+//! - A load that fell back to the filesystem (Redis preferred but down, or its read
+//!   failed) wrote the data back to the same file (and keys with a migrated schema
+//!   too), overwriting any save that landed after the read. Data read from the file is
+//!   never written back to the file now; the write-back goes to Redis only, with
+//!   `HSETNX` so it can't replace data Redis already has (the TS overwrote Redis with
+//!   the file copy after a Redis read *timeout*, and mirrored file models over Redis).
+//! - A load that started before a save could finish after it and put its older data
+//!   into the cache (and hand it to an `update_with_lock` that joined the in-flight
+//!   load), so filesystem updates were lost. Every cache-setting write bumps a
+//!   per-type write generation; a load only caches its result when the generation is
+//!   unchanged, and otherwise returns the newer cached value.
+//! - `update_coalesced` (new): group commit for hot counters (token usage), so a
+//!   burst of N updates costs one load/clone/serialize/write instead of N.
 
 mod config;
 mod fs_io;
@@ -179,6 +192,44 @@ struct PendingWrite {
 
 type SharedLoad = Shared<BoxFuture<'static, Arc<Value>>>;
 
+/// A synchronous, re-runnable change applied by [`DataManager::update_coalesced`].
+/// It may run more than once (Redis WATCH retries), always on fresh data.
+pub type SyncUpdater = Arc<dyn Fn(&mut Value) + Send + Sync>;
+
+type CoalesceWaiter = tokio::sync::oneshot::Sender<Result<(), String>>;
+
+#[derive(Default)]
+struct CoalesceQueue {
+    pending: Vec<(SyncUpdater, CoalesceWaiter)>,
+    running: bool,
+    max_retries: usize,
+}
+
+/// `DATA_UPDATE_COALESCE_WINDOW_MS` (default 0): how long a batch leader waits for
+/// more updates before committing. 0 = pure group commit (no added latency: updates
+/// that arrive while a commit runs form the next batch).
+static COALESCE_WINDOW_MS: Lazy<u64> = Lazy::new(|| crate::support::env::finite_or("DATA_UPDATE_COALESCE_WINDOW_MS", 0.0).clamp(0.0, 1000.0) as u64);
+
+/// Resets a coalescing queue if its leader task dies (panic / runtime shutdown).
+struct LeaderGuard {
+    inner: Arc<Inner>,
+    dt: DataType,
+    done: bool,
+}
+
+impl Drop for LeaderGuard {
+    fn drop(&mut self) {
+        if self.done {
+            return;
+        }
+        let mut q = self.inner.coalesce[self.dt.idx()].lock();
+        q.running = false;
+        for (_, tx) in q.pending.drain(..) {
+            let _ = tx.send(Err("coalesced update leader stopped".into()));
+        }
+    }
+}
+
 fn type_name(v: &Value) -> &'static str {
     match v {
         Value::Null => "object",
@@ -212,6 +263,10 @@ struct Inner {
     redis: Option<Arc<Redis>>,
     fs: FsIo,
     cache: Mutex<HashMap<DataType, CacheEntry>>,
+    /// Per-type write generation, bumped (under the `cache` lock) by every write that
+    /// sets the cache; a load only caches its result if no write happened meanwhile.
+    write_gens: [AtomicU64; 3],
+    coalesce: [Mutex<CoalesceQueue>; 3],
     in_flight: Mutex<HashMap<DataType, (u64, SharedLoad)>>,
     load_gen: AtomicU64,
     cooldown_until: Mutex<HashMap<DataType, i64>>,
@@ -253,6 +308,8 @@ impl DataManager {
             cfg,
             redis,
             cache: Mutex::new(HashMap::new()),
+            write_gens: Default::default(),
+            coalesce: Default::default(),
             in_flight: Mutex::new(HashMap::new()),
             load_gen: AtomicU64::new(0),
             cooldown_until: Mutex::new(HashMap::new()),
@@ -370,6 +427,90 @@ impl DataManager {
         Ok(updated)
     }
 
+    /// Group commit: apply `op` together with every other update of `dt` that is
+    /// queued while a commit is running, in one `update_with_lock` (one load / clone /
+    /// serialize / write for the whole batch instead of one per call). Ops run in
+    /// arrival order on the same data, so counters stay exact; the call returns once
+    /// its batch is committed (the cache holds the result), like `update_with_lock`.
+    pub async fn update_coalesced(&self, dt: DataType, op: SyncUpdater, max_retries: usize) -> anyhow::Result<()> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let start_leader = {
+            let mut q = self.inner.coalesce[dt.idx()].lock();
+            q.pending.push((op, tx));
+            q.max_retries = q.max_retries.max(max_retries);
+            !std::mem::replace(&mut q.running, true)
+        };
+        if start_leader {
+            let this = self.clone();
+            tokio::spawn(async move { this.run_coalesced(dt).await });
+        }
+        match rx.await {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(msg)) => Err(anyhow::anyhow!(msg)),
+            Err(_) => Err(anyhow::anyhow!("coalesced update was dropped")),
+        }
+    }
+
+    async fn run_coalesced(&self, dt: DataType) {
+        let mut guard = LeaderGuard { inner: self.inner.clone(), dt, done: false };
+        loop {
+            if *COALESCE_WINDOW_MS > 0 {
+                tokio::time::sleep(Duration::from_millis(*COALESCE_WINDOW_MS)).await;
+            }
+            let (batch, retries) = {
+                let mut q = self.inner.coalesce[dt.idx()].lock();
+                if q.pending.is_empty() {
+                    q.running = false;
+                    guard.done = true;
+                    return;
+                }
+                (std::mem::take(&mut q.pending), std::mem::take(&mut q.max_retries))
+            };
+            let ops: Vec<SyncUpdater> = batch.iter().map(|(op, _)| op.clone()).collect();
+            let result = self
+                .update_with_lock(
+                    dt,
+                    |mut v| {
+                        let applied = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            for op in &ops {
+                                op(&mut v);
+                            }
+                        }));
+                        async move {
+                            match applied {
+                                Ok(()) => Ok(v),
+                                Err(_) => Err(anyhow::anyhow!("coalesced {dt} updater panicked")),
+                            }
+                        }
+                    },
+                    retries.max(1),
+                )
+                .await
+                .map(|_| ())
+                .map_err(|e| format!("{e:#}"));
+            for (_, tx) in batch {
+                let _ = tx.send(result.clone());
+            }
+        }
+    }
+
+    /// Wait (up to 10 s) until no coalesced update is queued or committing.
+    pub async fn flush_coalesced_updates(&self) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        for dt in DataType::ALL {
+            loop {
+                let busy = {
+                    let q = self.inner.coalesce[dt.idx()].lock();
+                    q.running || !q.pending.is_empty()
+                };
+                if !busy || tokio::time::Instant::now() >= deadline {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        }
+    }
+
     /// Write every debounced filesystem write now (call on shutdown).
     pub async fn flush_pending_writes(&self) {
         for dt in DataType::ALL {
@@ -427,8 +568,49 @@ impl Inner {
         self.redis.as_ref().filter(|r| r.is_ready()).cloned()
     }
 
+    /// Cache the result of a write (bumps the write generation).
     fn set_cache(&self, dt: DataType, value: Arc<Value>) {
-        self.cache.lock().insert(dt, CacheEntry { value, ts: now_ms() });
+        let mut cache = self.cache.lock();
+        self.write_gens[dt.idx()].fetch_add(1, Ordering::SeqCst);
+        cache.insert(dt, CacheEntry { value, ts: now_ms() });
+    }
+
+    pub(crate) fn write_generation(&self, dt: DataType) -> u64 {
+        self.write_gens[dt.idx()].load(Ordering::SeqCst)
+    }
+
+    /// Cache the result of a read that started at write generation `gen`. When a
+    /// write happened since, the read may predate it: the cached (written) value is
+    /// returned instead and the cache is left alone.
+    pub(crate) fn set_cache_from_load(&self, dt: DataType, value: Arc<Value>, gen: u64) -> Arc<Value> {
+        let mut cache = self.cache.lock();
+        if self.write_gens[dt.idx()].load(Ordering::SeqCst) != gen {
+            if let Some(entry) = cache.get(&dt) {
+                return entry.value.clone();
+            }
+            return value;
+        }
+        cache.insert(dt, CacheEntry { value: value.clone(), ts: now_ms() });
+        value
+    }
+
+    /// `HSETNX` the data type into the Redis hash (write-back of data read from the
+    /// filesystem: it must never replace data Redis already has).
+    async fn backfill_redis_if_absent(&self, dt: DataType, data: &Value) {
+        let Some(redis) = self.redis_ready() else { return };
+        if dt == DataType::Providers && data.as_array().map(|a| a.is_empty()).unwrap_or(false) {
+            tracing::warn!("[DataManager] Skipping Redis backfill for providers because data array is empty.");
+            return;
+        }
+        let args = [REDIS_HASH_KEY.to_string(), dt.redis_field().to_string(), compact(data)];
+        match redis.send_command("HSETNX", &args).await {
+            Ok(redis::Value::Int(1)) => {
+                let _ = redis.del(&[dt.legacy_key()]).await;
+                tracing::info!("[DataManager] Redis backfill saved for: {dt}");
+            }
+            Ok(_) => tracing::info!("[DataManager] Redis already has {dt}; filesystem copy not written back."),
+            Err(err) => tracing::error!("[DataManager] Redis backfill failed for {dt}: {err:#}"),
+        }
     }
 
     fn fresh_cached(&self, dt: DataType) -> Option<Arc<Value>> {
@@ -726,20 +908,22 @@ impl Inner {
         tracing::info!("[DataManager] Redis ready; backfilling pending data ({}) [{reason}]...", names.join(", "));
 
         if targets.contains(&DataType::Models) {
+            let gen = self.write_generation(DataType::Models);
             match self.get_cached_or_filesystem(DataType::Models).await {
                 Some(models) => {
                     self.sync_models_mirror_if_needed(&models, Source::Filesystem).await;
-                    self.set_cache(DataType::Models, Arc::new(models));
+                    self.set_cache_from_load(DataType::Models, Arc::new(models), gen);
                 }
                 None => tracing::warn!("[DataManager] No models data available for Redis backfill."),
             }
             self.pending_backfill.lock().remove(&DataType::Models);
         }
         if targets.contains(&DataType::Providers) {
+            let gen = self.write_generation(DataType::Providers);
             match self.get_cached_or_filesystem(DataType::Providers).await {
                 Some(providers) => {
                     self.save_to_redis_only(DataType::Providers, &providers).await;
-                    self.set_cache(DataType::Providers, Arc::new(providers));
+                    self.set_cache_from_load(DataType::Providers, Arc::new(providers), gen);
                 }
                 None => tracing::warn!("[DataManager] No providers data available for Redis backfill."),
             }
@@ -1099,6 +1283,7 @@ impl Inner {
     }
 
     async fn do_load(self: &Arc<Self>, dt: DataType) -> Arc<Value> {
+        let gen = self.write_generation(dt);
         let mut status = RedisLoadStatus::NotAttempted;
         let mut loaded: Option<Value>;
         let mut source: Option<Source> = None;
@@ -1131,13 +1316,19 @@ impl Inner {
         }
 
         if let Some(mut data) = loaded {
+            // Redis is preferred but its copy couldn't be read (down, timed out,
+            // cooling down): the file is a fallback and Redis may hold newer data.
+            let redis_may_be_newer = self.cfg.prefer_redis() && status != RedisLoadStatus::Empty;
             if dt == DataType::Keys {
                 let (normalized, changed) = normalize_keys_schema(&data, &now_iso());
                 if changed {
                     data = normalized;
-                    if source == Some(Source::Filesystem) && self.cfg.prefer_redis() && status != RedisLoadStatus::Empty {
-                        data = self.save_to_filesystem_only(DataType::Keys, data, false).await;
-                    } else {
+                    // Persist the migrated schema only when the data came from Redis
+                    // (the file copy is refreshed by that save). Data read from the
+                    // file is never written back to the file: a save that landed after
+                    // the read would be overwritten. Loads re-apply the normalization
+                    // and the next real save persists it.
+                    if source == Some(Source::Redis) && self.write_generation(dt) == gen {
                         match self.save_inner(DataType::Keys, data.clone(), false).await {
                             Ok(Some(saved)) => data = saved,
                             Ok(None) => {}
@@ -1149,7 +1340,9 @@ impl Inner {
 
             if dt == DataType::Models {
                 if let Some(src) = source {
-                    self.sync_models_mirror_if_needed(&data, src).await;
+                    if !(src == Source::Filesystem && redis_may_be_newer) {
+                        self.sync_models_mirror_if_needed(&data, src).await;
+                    }
                 }
             }
 
@@ -1160,14 +1353,29 @@ impl Inner {
                         "[DataManager] Data for {dt} loaded from filesystem fallback after Redis {}; skipping Redis write-back to avoid overwriting newer live data.",
                         status.as_str()
                     );
-                } else {
-                    tracing::info!("[DataManager] Data for {dt} loaded from fallback. Attempting to save back to synchronize sources.");
+                } else if source == Some(Source::Filesystem) {
+                    // Write file data back to Redis only (never to the file it came
+                    // from), and only into an empty Redis slot.
                     if self.cfg.prefer_redis() && self.redis_ready().is_none() {
                         self.pending_backfill.lock().insert(dt);
+                    } else {
+                        tracing::info!("[DataManager] Data for {dt} loaded from fallback. Attempting to save back to synchronize sources.");
+                        let this = self.clone();
+                        let copy = data.clone();
+                        tokio::spawn(async move {
+                            if this.write_generation(dt) == gen {
+                                this.backfill_redis_if_absent(dt, &copy).await;
+                            }
+                        });
                     }
+                } else {
+                    tracing::info!("[DataManager] Data for {dt} loaded from fallback. Attempting to save back to synchronize sources.");
                     let this = self.clone();
                     let copy = data.clone();
                     tokio::spawn(async move {
+                        if this.write_generation(dt) != gen {
+                            return;
+                        }
                         if let Err(err) = this.save_inner(dt, copy, false).await {
                             tracing::error!("[DataManager] Asynchronous save after fallback for {dt} failed: {err:#}");
                         }
@@ -1175,9 +1383,7 @@ impl Inner {
                 }
             }
 
-            let value = Arc::new(data);
-            self.set_cache(dt, value.clone());
-            return value;
+            return self.set_cache_from_load(dt, Arc::new(data), gen);
         }
 
         tracing::warn!(
@@ -1185,12 +1391,12 @@ impl Inner {
             self.cfg.source_preference.as_str()
         );
         let default = dt.default_value();
-        if let Err(err) = self.save_inner(dt, default.clone(), false).await {
-            tracing::error!("[DataManager] CRITICAL: Failed to save default value for {dt} during initial load. Error: {err:#}");
+        if self.write_generation(dt) == gen {
+            if let Err(err) = self.save_inner(dt, default.clone(), false).await {
+                tracing::error!("[DataManager] CRITICAL: Failed to save default value for {dt} during initial load. Error: {err:#}");
+            }
         }
-        let value = Arc::new(default);
-        self.set_cache(dt, value.clone());
-        value
+        self.set_cache_from_load(dt, Arc::new(default), gen)
     }
 
     // -------------------------------------------------------------------- save

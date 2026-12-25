@@ -1,0 +1,47 @@
+# AnyGPT API gateway (Rust binary), experimental instance. Modelled on
+# apps/api/anygpt-experimental.service (a user unit running from ~/AnyGPT/apps/api on
+# port 3310 with Redis DB 1). The control-plane preflight / status hooks of the TS unit
+# can be added back unchanged; they only probe /openapi.json and read env files.
+[Unit]
+Description=AnyGPT API Service (Rust, Experimental)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=notify
+NotifyAccess=main
+WatchdogSec=60
+TimeoutStartSec=120
+TimeoutStopSec=30
+WorkingDirectory=%h/AnyGPT/apps/api
+EnvironmentFile=-%t/anygpt/experimental-preflight.env
+EnvironmentFile=-%h/AnyGPT/apps/api/.control-plane/experimental/control-plane.env
+ExecStartPre=/usr/bin/install -d -m 0750 %t/anygpt
+Environment=NODE_ENV=experimental
+Environment=PORT=3310
+Environment=CLUSTER_WORKERS=6
+Environment=REQUEST_QUEUE_CONCURRENCY=20
+Environment=REQUEST_QUEUE_MAX_PENDING=4096
+Environment=RESPONSES_QUEUE_CONCURRENCY=24
+Environment=RESPONSES_QUEUE_MAX_PENDING=6144
+Environment=PORT_RETRY_COUNT=0
+Environment=REDIS_DB_EXPERIMENTAL=1
+Environment=EXPERIMENTAL_SOURCE_REDIS_DB=0
+Environment=API_EXPERIMENTAL_DATA_DIR=.control-plane/experimental
+Environment=ANYGPT_RUNTIME_DIR=%t/anygpt
+Environment=ANYGPT_EXPERIMENTAL_API_BASE_URL=http://127.0.0.1:3310
+Environment=ANYGPT_EXPERIMENTAL_STARTUP_VALIDATION_TARGET=http://127.0.0.1:3310/openapi.json
+Environment=ANYGPT_EXPERIMENTAL_STARTUP_LOCAL_VALIDATION_TARGET=http://127.0.0.1:3310/openapi.json
+Environment=ANYGPT_EXPERIMENTAL_STARTUP_SNAPSHOT_PATH=%h/AnyGPT/apps/api/.control-plane/experimental/openapi-startup-snapshot.status
+Environment=ANYGPT_EXPERIMENTAL_SERVICE_NAME=%n
+Environment=RUST_LOG=info
+ExecStart=%h/.local/bin/anygpt-api
+Restart=always
+RestartPreventExitStatus=75
+RestartSec=5
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=default.target

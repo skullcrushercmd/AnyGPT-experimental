@@ -7,7 +7,7 @@ use super::keys::{merge_key_records, merge_keys_data, normalize_keys_schema};
 use super::providers::{merge_providers_data, merge_response_times, normalize_provider_data};
 use super::*;
 
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 
 const CASES: &str = include_str!("testdata/cases.json");
 const EXPECTED_REDIS: &str = include_str!("testdata/expected_redis.json");
@@ -534,4 +534,146 @@ async fn filesystem_fallback_backfills_when_redis_comes_up() {
     }
     let stored: Value = serde_json::from_str(&stored.expect("providers backfilled")).unwrap();
     assert_eq!(stored[0]["id"], "from-disk");
+}
+
+// ------------------------------------------------------- race regressions
+
+/// Redis preferred but down: a load that fell back to the file must not write the
+/// file back (a newer save landing between the read and the write-back was lost).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn fallback_load_never_rewrites_the_file_it_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = test_config(dir.path());
+    cfg.providers_fs_sync_interval_ms = 0;
+    cfg.keys_fs_sync_interval_ms = 0;
+    let providers = r#"[{"id":"p1","models":{}}]"#;
+    let models = r#"{"object":"list","data":[{"id":"m1"}]}"#;
+    // Keys that need schema normalization (the TS wrote the normalized form back).
+    let keys = r#"{"k1":{"userId":"u1","tokenUsage":5}}"#;
+    std::fs::write(&cfg.providers_file, providers).unwrap();
+    std::fs::write(&cfg.models_file, models).unwrap();
+    std::fs::write(&cfg.keys_file, keys).unwrap();
+    let dm = DataManager::new(cfg.clone(), None);
+    assert_eq!(dm.load(DataType::Providers).await[0]["id"], "p1");
+    assert_eq!(dm.load(DataType::Models).await["data"][0]["id"], "m1");
+    assert_eq!(dm.load(DataType::Keys).await["k1"]["userId"], "u1");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    dm.flush_pending_writes().await;
+    // Byte-identical: nothing was written back (a write-back would pretty-print).
+    assert_eq!(std::fs::read_to_string(&cfg.providers_file).unwrap(), providers);
+    assert_eq!(std::fs::read_to_string(&cfg.models_file).unwrap(), models);
+    assert_eq!(std::fs::read_to_string(&cfg.keys_file).unwrap(), keys);
+}
+
+/// A load that started before a save must not put its older data into the cache
+/// (or hand it to an update that joined it), or filesystem `update_with_lock` calls
+/// lose increments.
+async fn run_concurrent_increments(cache_ttl_ms: u64, prefer_filesystem: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = test_config(dir.path());
+    cfg.cache_ttl_ms = cache_ttl_ms;
+    cfg.providers_fs_sync_interval_ms = 20;
+    if prefer_filesystem {
+        cfg.source_preference = SourcePreference::Filesystem;
+    }
+    std::fs::write(&cfg.providers_file, r#"[{"id":"p","count":0,"models":{}}]"#).unwrap();
+    let dm = DataManager::new(cfg.clone(), None);
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut readers = Vec::new();
+    for _ in 0..6 {
+        let dm = dm.clone();
+        let stop = stop.clone();
+        readers.push(tokio::spawn(async move {
+            while !stop.load(Ordering::Relaxed) {
+                let _ = dm.load(DataType::Providers).await;
+                tokio::task::yield_now().await;
+            }
+        }));
+    }
+    const N: i64 = 300;
+    let mut writers = Vec::new();
+    for _ in 0..N {
+        let dm = dm.clone();
+        writers.push(tokio::spawn(async move {
+            dm.update_with_lock(
+                DataType::Providers,
+                |mut v| async move {
+                    let n = v[0]["count"].as_i64().unwrap_or(0);
+                    v[0]["count"] = json!(n + 1);
+                    Ok(v)
+                },
+                3,
+            )
+            .await
+            .unwrap();
+        }));
+    }
+    for w in writers {
+        w.await.unwrap();
+    }
+    stop.store(true, Ordering::Relaxed);
+    for r in readers {
+        r.await.unwrap();
+    }
+    assert_eq!(dm.load(DataType::Providers).await[0]["count"], N, "ttl={cache_ttl_ms} fs={prefer_filesystem}");
+    dm.flush_pending_writes().await;
+    assert_eq!(read_json(&cfg.providers_file)[0]["count"], N, "ttl={cache_ttl_ms} fs={prefer_filesystem}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_loads_cannot_roll_back_filesystem_updates() {
+    for (ttl, fs) in [(0, true), (5000, true), (0, false), (5000, false)] {
+        run_concurrent_increments(ttl, fs).await;
+    }
+}
+
+/// The write generation check itself: a load result older than the latest save is
+/// replaced by the cached (newer) value.
+#[tokio::test]
+async fn stale_load_result_yields_to_newer_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = test_config(dir.path());
+    let dm = DataManager::new(cfg, None);
+    let gen_before = dm.inner.write_generation(DataType::Models);
+    dm.save(DataType::Models, json!({"object": "list", "data": [{"id": "new"}]})).await.unwrap();
+    let got = dm.inner.set_cache_from_load(DataType::Models, Arc::new(json!({"object": "list", "data": [{"id": "old"}]})), gen_before);
+    assert_eq!(got["data"][0]["id"], "new");
+    let cached = dm.inner.cache.lock().get(&DataType::Models).map(|e| e.value.clone()).unwrap();
+    assert_eq!(cached["data"][0]["id"], "new");
+}
+
+/// Group commit: concurrent `update_coalesced` calls are all applied exactly once,
+/// each caller sees its own change in the cache when its call returns, and the file
+/// ends up with the same totals.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn coalesced_updates_are_exact_and_visible_on_return() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = test_config(dir.path());
+    cfg.source_preference = SourcePreference::Filesystem;
+    std::fs::write(&cfg.keys_file, r#"{"k1":{"userId":"u1","tokenUsage":0}}"#).unwrap();
+    let dm = DataManager::new(cfg.clone(), None);
+    const N: i64 = 400;
+    let mut tasks = Vec::new();
+    for i in 0..N {
+        let dm = dm.clone();
+        tasks.push(tokio::spawn(async move {
+            let marker = format!("m{i}");
+            let m2 = marker.clone();
+            let op: SyncUpdater = Arc::new(move |v: &mut Value| {
+                let n = v["k1"]["tokenUsage"].as_i64().unwrap_or(0);
+                v["k1"]["tokenUsage"] = json!(n + 1);
+                v["k1"][m2.as_str()] = json!(true);
+            });
+            dm.update_coalesced(DataType::Keys, op, 3).await.unwrap();
+            // Read-your-write: the cache holds this caller's change on return.
+            assert_eq!(dm.load(DataType::Keys).await["k1"][marker.as_str()], true);
+        }));
+    }
+    for t in tasks {
+        t.await.unwrap();
+    }
+    assert_eq!(dm.load(DataType::Keys).await["k1"]["tokenUsage"], N);
+    dm.flush_coalesced_updates().await;
+    dm.flush_pending_writes().await;
+    assert_eq!(read_json(&cfg.keys_file)["k1"]["tokenUsage"], N);
 }

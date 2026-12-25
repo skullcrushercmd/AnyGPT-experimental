@@ -46,7 +46,7 @@
 //!   `ADMIN_KEY_SYNC_LOCK_TTL_MS` no longer lets a second instance start concurrently;
 //!   child scripts get a timeout so a hung script cannot hold the lock forever, and they
 //!   are killed if the run is dropped.
-//! - Stale lock-file takeover was unlink-then-create, so two processes could both
+//! - Stale lock-file takeover could let two processes both win; inspect-and-take-over now runs under an OS file lock on a sidecar guard file.
 //!   "take over" (the second deleting the first's fresh lock). Takeover now renames the
 //!   stale file aside atomically, re-checks it, and creates the new lock with `O_EXCL`.
 //! - Re-enabling disabled providers was a load → (seconds of key checks) → save of the
@@ -558,48 +558,61 @@ fn create_lock_file(path: &Path, token: &str) -> std::io::Result<()> {
 }
 
 /// `acquireFileLock()` with an atomic stale takeover.
+/// Exclusive OS lock on a sidecar file, held while a process inspects or changes the
+/// lock file. This makes check-then-takeover atomic across processes (the earlier
+/// rename-aside scheme could let two contenders win when a third put a fresh lock back).
+fn with_lock_guard<T>(path: &Path, f: impl FnOnce() -> T) -> Option<T> {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let guard_path = path.with_extension("lock.guard");
+    let guard = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&guard_path).ok()?;
+    guard.lock().ok()?;
+    let out = f();
+    let _ = guard.unlock();
+    Some(out)
+}
+
 pub fn acquire_file_lock(path: &Path, ttl_ms: u64) -> Option<HeldLock> {
     let token = new_lock_token();
-    if create_lock_file(path, &token).is_ok() {
-        return Some(HeldLock::File { token });
-    }
-    let (_, ts) = read_lock_file(path)?;
-    let stale = |ts: f64| ts > 0.0 && (now_ms() as f64 - ts) > ttl_ms as f64;
-    if !stale(ts) {
-        return None;
-    }
-    // Move the stale lock aside atomically; only one contender wins the rename.
-    let aside = path.with_extension(format!("lock.stale-{}", random_base36(8)));
-    if std::fs::rename(path, &aside).is_err() {
-        return None;
-    }
-    let moved_is_stale = read_lock_file(&aside).map(|(_, ts)| stale(ts)).unwrap_or(true);
-    if !moved_is_stale {
-        // Raced with a fresh lock: put it back unless someone created another meanwhile.
-        let _ = std::fs::hard_link(&aside, path);
-        let _ = std::fs::remove_file(&aside);
-        return None;
-    }
-    let _ = std::fs::remove_file(&aside);
-    create_lock_file(path, &token).ok().map(|_| HeldLock::File { token })
+    with_lock_guard(path, || {
+        if create_lock_file(path, &token).is_ok() {
+            return Some(HeldLock::File { token: token.clone() });
+        }
+        let stale = match read_lock_file(path) {
+            Some((_, ts)) => ts > 0.0 && (now_ms() as f64 - ts) > ttl_ms as f64,
+            // Unreadable or corrupt lock file: treat as stale.
+            None => path.exists(),
+        };
+        if !stale {
+            return None;
+        }
+        let _ = std::fs::remove_file(path);
+        create_lock_file(path, &token).ok().map(|_| HeldLock::File { token: token.clone() })
+    })
+    .flatten()
 }
 
 /// `releaseFileLock()`: removes the lock file only if it still holds our token.
 pub fn release_file_lock(path: &Path, token: &str) {
-    if let Some((current, _)) = read_lock_file(path) {
-        if current == token {
-            let _ = std::fs::remove_file(path);
+    let _ = with_lock_guard(path, || {
+        if let Some((current, _)) = read_lock_file(path) {
+            if current == token {
+                let _ = std::fs::remove_file(path);
+            }
         }
-    }
+    });
 }
 
 fn renew_file_lock(path: &Path, token: &str) {
-    if read_lock_file(path).map(|(t, _)| t == token).unwrap_or(false) {
-        let tmp = path.with_extension(format!("lock.renew-{}", random_base36(8)));
-        if std::fs::write(&tmp, json!({ "token": token, "ts": now_ms() }).to_string()).is_ok() && std::fs::rename(&tmp, path).is_err() {
-            let _ = std::fs::remove_file(&tmp);
+    let _ = with_lock_guard(path, || {
+        if read_lock_file(path).map(|(t, _)| t == token).unwrap_or(false) {
+            let tmp = path.with_extension(format!("lock.renew-{}", random_base36(8)));
+            if std::fs::write(&tmp, json!({ "token": token, "ts": now_ms() }).to_string()).is_ok() && std::fs::rename(&tmp, path).is_err() {
+                let _ = std::fs::remove_file(&tmp);
+            }
         }
-    }
+    });
 }
 
 enum RedisLockAttempt {
