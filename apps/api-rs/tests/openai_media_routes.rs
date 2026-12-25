@@ -417,6 +417,9 @@ fn normalize_text(s: &str) -> String {
     out
 }
 
+/// Scenarios where the Rust gateway's video ownership check answers before the provider.
+const VIDEO_OWNERSHIP_DIFFS: &[&str] = &["vid-status-unknown", "vid-gemini-unknown", "vid-gemini-unknown-delete", "vid-reserved-content", "vid-character-missing"];
+
 const COMPARED_HEADERS: &[&str] = &["content-type", "cache-control", "allow"];
 
 fn compare(name: &str, rust: &Reply, ts: &Reply) {
@@ -513,6 +516,8 @@ async fn openai_media_routes_end_to_end() {
 
     let main_key = generate_user_api_key("media-user", None, Some("enterprise")).await.unwrap();
     let restricted_key = generate_user_api_key("media-restricted", None, Some("restricted")).await.unwrap();
+    // A second user on the same plan, for the video ownership checks.
+    let other_key = generate_user_api_key("media-other", None, Some("enterprise")).await.unwrap();
     anygpt_api::modules::data_manager::data_manager().flush_pending_writes().await;
     // The TS server gets its own copy of the data (same users, provider keys tagged "-ts").
     write_fixture(&ts_dir, mock_port, "-ts");
@@ -786,6 +791,8 @@ async fn openai_media_routes_end_to_end() {
                 assert_eq!(mock_state.last("rust", "GET", "/v1/videos/video_123/content").unwrap().query.as_deref(), Some("variant=video"));
             }
             "vid-reserved-get" => assert_eq!(rust.header("allow").as_deref(), Some("POST")),
+            // Only the caller's own jobs are listed (video_456 was never started here).
+            "vid-list" => assert_eq!(rust.json()["data"].as_array().map(|a| a.len()), Some(1), "{}", rust.text()),
             "vid-retry-status" => {
                 let v = rust.json();
                 assert_eq!(v["status"], "queued", "{v}");
@@ -816,7 +823,16 @@ async fn openai_media_routes_end_to_end() {
             if *name == "veo-create" {
                 veo_ids.1 = ts.json()["id"].as_str().unwrap_or("").to_string();
             }
-            compare(name, &rust, &ts);
+            if *name == "vid-list" {
+                // Intended difference: the TS server lists every job on the provider key.
+                assert_eq!(ts.json()["data"].as_array().map(|a| a.len()), Some(2));
+            } else if VIDEO_OWNERSHIP_DIFFS.contains(name) {
+                // Intended difference: an id with no owner is refused before any provider
+                // call, so the body is the gateway's own 404 and not the provider's.
+                assert_eq!(rust.status, ts.status, "[{name}] status");
+            } else {
+                compare(name, &rust, &ts);
+            }
             if let Some((m, p)) = c.upstream {
                 let r = mock_state.last("rust", m, p).unwrap_or_else(|| panic!("[{name}] no rust upstream request"));
                 let t = mock_state.last("ts", m, p).unwrap_or_else(|| panic!("[{name}] no ts upstream request"));
@@ -855,6 +871,48 @@ async fn openai_media_routes_end_to_end() {
             compared += 1;
         }
     }
+
+    // Rust-only: video jobs belong to the user who started them. Another user gets the
+    // same 404 as for an unknown id on every read, delete, remix and edit, and the list
+    // only shows the caller's own jobs.
+    let as_other = |method: &str, path: &str, body: Option<Value>| {
+        let mut rb = client
+            .request(reqwest::Method::from_bytes(method.as_bytes()).unwrap(), format!("http://127.0.0.1:{rust_port}{path}"))
+            .header("authorization", format!("Bearer {other_key}"));
+        if let Some(b) = body {
+            rb = rb.header("content-type", "application/json").body(b.to_string());
+        }
+        rb.send()
+    };
+    let upstream_before = mock_state.requests.lock().iter().filter(|r| r.server == "rust" && r.path.starts_with("/v1/videos/video_123")).count();
+    for (method, path, body) in [
+        ("GET", "/v1/videos/video_123".to_string(), None),
+        ("GET", "/v1/videos/video_123/content".to_string(), None),
+        ("DELETE", "/v1/videos/video_123".to_string(), None),
+        ("POST", "/v1/videos/video_123/remix".to_string(), Some(json!({"prompt": "steal it"}))),
+        ("POST", "/v1/videos/edits".to_string(), Some(json!({"video": "video_123", "prompt": "x", "model": "sora-2"}))),
+        ("POST", "/v1/videos/extensions".to_string(), Some(json!({"video": "video_123", "prompt": "x", "model": "sora-2"}))),
+        ("GET", "/v1/videos/video_remix_1".to_string(), None),
+        ("GET", format!("/v1/videos/{}", veo_ids.0), None),
+        ("GET", format!("/v1/videos/{}/content", veo_ids.0), None),
+        ("GET", "/v1/videos/characters/char_1".to_string(), None),
+    ] {
+        let r = as_other(method, &path, body).await.unwrap();
+        let status = r.status().as_u16();
+        let text = r.text().await.unwrap();
+        assert_eq!(status, 404, "[other user {method} {path}] {text}");
+        assert!(text.contains("Video not found"), "[other user {method} {path}] {text}");
+    }
+    let upstream_after = mock_state.requests.lock().iter().filter(|r| r.server == "rust" && r.path.starts_with("/v1/videos/video_123")).count();
+    assert_eq!(upstream_before, upstream_after, "refused requests never reach the provider");
+    let other_list = as_other("GET", "/v1/videos", None).await.unwrap().json::<Value>().await.unwrap();
+    assert_eq!(other_list["data"], json!([]), "{other_list}");
+    let main_list = send(&client, rust_port, &keys, &call("GET", "/v1/videos", Payload::None)).await.json();
+    let ids: Vec<&str> = main_list["data"].as_array().unwrap().iter().filter_map(|v| v["id"].as_str()).collect();
+    assert_eq!(ids, ["video_123"], "unowned video_456 is hidden: {main_list}");
+    // The owner still has access after another user's attempts.
+    let owner_status = send(&client, rust_port, &keys, &call("GET", "/v1/videos/video_123", Payload::None)).await;
+    assert_eq!(owner_status.status, 200, "{}", owner_status.text());
 
     // Rust-only: Gemini native TTS (the TS client always called the public Gemini API).
     let gem_tts = send(&client, rust_port, &keys, &call("POST", "/v1/audio/speech", j(json!({"model": "gemini-2.5-flash-preview-tts", "input": "hi", "voice": "alloy"})))).await;

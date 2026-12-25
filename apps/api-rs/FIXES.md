@@ -204,6 +204,9 @@ Generated from the `Fixes:` section at the top of each source file. Each entry i
 - `resetUserUsageAccounting` with an unparseable timestamp returns an error ("Invalid time value", as JS threw) instead of panicking.
 - Throughput: every usage update cloned, normalized, preservation-merged and re-serialized the whole keys JSON (and rewrote the preservation mirror) under the update lock, one request at a time. Updates now go through the data manager's group commit (`DataManager::update_coalesced`): updates queued while one commit runs are applied together in arrival order in the next commit, so counters stay exact and each call still returns only after its change is in the cache (the limit checks see it). `USAGE_UPDATE_COALESCING=0` restores one commit per call.
 
+## `modules/video_ownership.rs`
+- The TS kept no record of who started a video job. Any authenticated key that knew a video id could read its status, download its content, delete it or remix / extend it through the gateway's provider keys, and `GET /v1/videos` listed every job on the provider key, including other users' jobs. Every job id the gateway hands out is now recorded with the user id that created it, and the video routes only serve it to that user (or an admin). Other ids answer 404 exactly like an unknown id, so the response does not reveal that the job exists.
+
 ## `modules/video_request_cache.rs`
 - A TTL is a whole number of milliseconds (`u64`); absurd values (e.g. `1e30`) saturate instead of producing a float TTL that Redis `PX` rejects.
 

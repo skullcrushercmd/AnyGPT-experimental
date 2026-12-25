@@ -95,6 +95,9 @@ entries, generated from each source file's `Fixes:` header). The most important:
 - **Spoofable IPs:** `X-Forwarded-For` / `X-Real-IP` were trusted from anyone, so
   per-IP limits (including the open `/api/admin/keys` ingest) could be dodged. They are
   now trusted only from loopback/private peers (`TRUST_PROXY_HEADERS=1|0` overrides).
+- **Other users' video jobs:** any key that knew a video id could read, download,
+  delete or remix it, and `GET /v1/videos` listed every user's jobs. Each job now
+  records who started it, and other users get a 404 as for an unknown id.
 - **Forgeable tokens:** Responses compaction tokens accepted truncated AES-GCM tags.
 - **Revoked keys stayed valid:** key preservation restored revoked/rotated keys on
   save; they are now kept as disabled tombstones.
@@ -126,12 +129,14 @@ Defaults match the old behaviour where there was one.
 | `RESPONSES_HISTORY_MEMORY_MAX_BYTES` | 64 MiB | in-memory Responses history cap |
 | `IMAGE_FETCH_USE_PROXY` | `0` | route guarded image fetches through `HTTP(S)_PROXY` |
 | `ADMIN_KEY_SYNC_BUN_BIN`, `_NODE_BIN`, `_TSX_BIN`, `_BASE_DIR`, `_SCRIPT_TIMEOUT_MS` | bun on PATH, nearest `package.json`, 1 h | how the key-sync scheduler runs the TS dev scripts |
+| `VIDEO_OWNER_TTL_MS` | 30 days (never below `VIDEO_REQUEST_CACHE_TTL_MS`) | how long a video job's owner is kept |
+| `VIDEO_OWNERSHIP_ALLOW_UNOWNED` | `0` | `1` lets non-admins reach video ids that have no owner record (migration from the TS server) |
 
 ## Known limits
 
-- The TS keeps no owner for video jobs, so any authenticated user who knows a video id
-  can read or delete it, and `GET /v1/videos` lists every job on the provider key. This
-  is unchanged; fixing it needs an owner field in the video request cache.
+- Video jobs started on the TS server have no owner record, so after switching only an
+  admin key can reach them. Set `VIDEO_OWNERSHIP_ALLOW_UNOWNED=1` for a while if users
+  still need to poll jobs they started before the switch.
 - Without `API_KEY_HASH_SECRET` / `RATE_LIMIT_HASH_SECRET`, shared Redis rate counters
   are not shared across instances (as in the TS). Set them in production.
 - `providers/openai.rs` still adds placeholder reasoning text on `response.completed`

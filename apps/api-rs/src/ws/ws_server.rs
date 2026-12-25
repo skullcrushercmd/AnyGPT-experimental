@@ -509,9 +509,9 @@ fn log_ws_error(message: &str, err: &anyhow::Error) {
 }
 
 async fn handle_chat(conn: &Connection, payload: &Value) {
-    let (authenticated, api_key, user_tier) = {
+    let (authenticated, api_key, user_tier, user_id) = {
         let c = conn.ctx.lock();
-        (c.authenticated, c.api_key.clone(), c.user_tier.clone())
+        (c.authenticated, c.api_key.clone(), c.user_tier.clone(), c.user_id.clone())
     };
     let (true, Some(api_key)) = (authenticated, api_key) else {
         return conn.send_error("auth_required", "Authenticate first", None).await;
@@ -653,6 +653,9 @@ async fn handle_chat(conn: &Connection, payload: &Value) {
             // Fix: the TS never cached WS-started video jobs, so `GET /v1/videos/:id`
             // could not find them. Cache them like the HTTP routes do.
             crate::routes::openai::media::video_cache::set_video_request_cache(&video.request_id, &video.provider).await;
+            if let Some(owner) = user_id.as_deref() {
+                crate::modules::video_ownership::record_owner(&video.request_id, owner).await;
+            }
             let content_text = build_video_generation_started_content(&video.request_id);
             let token_estimate = prompt_estimate(&prompt);
             record_usage(token_estimate, &api_key).await?;

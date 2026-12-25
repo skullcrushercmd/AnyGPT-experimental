@@ -11,6 +11,7 @@ use super::video_cache::{
     dedupe_video_retry_providers, delete_video_request_cache, get_local, get_video_request_cache, normalize_positive_whole_number,
     set_video_request_cache, VIDEO_REQUEST_CACHE_TTL_MS,
 };
+use crate::modules::video_ownership;
 use crate::modules::error_classification::js_trim;
 use crate::modules::error_logger::log_error;
 use crate::modules::gemini_video::{
@@ -402,6 +403,17 @@ fn send_route_error(req: &Request, res: &Response, err: &anyhow::Error, label: &
     send_error(res, status, if m.is_empty() { fallback_message } else { &m });
 }
 
+/// 404 for a job the caller may not see (same answer as an unknown id).
+const VIDEO_NOT_FOUND: &str = "Video not found";
+
+async fn deny_unless_owner(req: &Request, res: &Response, id: &str) -> bool {
+    if video_ownership::can_access(req, id).await {
+        return false;
+    }
+    send_error(res, 404, VIDEO_NOT_FOUND);
+    true
+}
+
 async fn cache_resource(id: &str, provider: &VideoProviderRef, payload: &Value) {
     set_video_request_cache(id, &build_video_request_cache_provider(&provider.cache_entry(), Some(payload), Some(ttl()))).await;
 }
@@ -517,6 +529,9 @@ async fn attempt_failed_video_retry(
         }
     }
     futures::future::join_all(targets.iter().map(|id| set_video_request_cache(id, &next_provider))).await;
+    for id in &targets {
+        video_ownership::inherit_owner(requested_request_id, id).await;
+    }
 
     let mut out = retry_result.response_json.clone();
     if let Some(obj) = out.as_object_mut() {
@@ -553,6 +568,9 @@ async fn list(req: Request, res: Response) -> anyhow::Result<()> {
             }))
             .await;
         }
+        // Fix: only the caller's own jobs are listed (the TS listed every job on the
+        // provider key, other users' included).
+        let res_json = video_ownership::filter_list_for_request(&req, res_json).await;
         res.json(&res_json);
         Ok(())
     }
@@ -660,6 +678,7 @@ async fn generation_inner(req: &Request, res: &Response) -> anyhow::Result<()> {
     };
     if !result.request_id.is_empty() {
         set_video_request_cache(&result.request_id, &result.provider).await;
+        video_ownership::record_owner_for_request(req, &result.request_id).await;
     }
     res.json(&result.response_json);
     bill_video(req, &prompt, Some(resolve_video_billing_model_id(&model)), &billing_body, &result.response_json).await;
@@ -690,6 +709,11 @@ async fn edit_or_extension(req: Request, res: Response, kind: ForwardKind) -> an
         }
         let source_video_id = parsed.field("video");
         let source = (!source_video_id.is_empty()).then_some(source_video_id.as_str());
+        if let Some(src) = source {
+            if deny_unless_owner(&req, &res, src).await {
+                return Ok(());
+            }
+        }
         let (provider, upstream_res) = forward_video_request_to_providers(ForwardParams {
             providers_to_try: get_openai_video_providers_to_try(source, (!model.is_empty()).then_some(model.as_str())).await,
             pathname: pathname.into(),
@@ -704,6 +728,7 @@ async fn edit_or_extension(req: Request, res: Response, kind: ForwardKind) -> an
         let res_json = read_json(upstream_res).await?;
         if let Some(id) = res_json.get("id").and_then(Value::as_str) {
             cache_resource(id, &provider, &res_json).await;
+            video_ownership::record_owner_for_request(&req, id).await;
         }
         res.json(&res_json);
         let prompt = parsed.field("prompt");
@@ -734,6 +759,7 @@ async fn character_create(req: Request, res: Response) -> anyhow::Result<()> {
         let res_json = read_json(upstream_res).await?;
         if let Some(id) = res_json.get("id").and_then(Value::as_str) {
             cache_resource(id, &provider, &res_json).await;
+            video_ownership::record_owner_for_request(&req, id).await;
         }
         res.json(&res_json);
         Ok(())
@@ -750,6 +776,9 @@ async fn character_lookup(req: Request, res: Response) -> anyhow::Result<()> {
         let character_id = req.param("characterId").unwrap_or("").to_string();
         if character_id.is_empty() {
             send_error(&res, 400, "Bad Request: characterId is required");
+            return Ok(());
+        }
+        if deny_unless_owner(&req, &res, &character_id).await {
             return Ok(());
         }
         let (provider, upstream_res) = forward_video_request_to_providers(ForwardParams {
@@ -784,6 +813,9 @@ async fn remix(req: Request, res: Response) -> anyhow::Result<()> {
             send_error(&res, 400, "Bad Request: videoId is required");
             return Ok(());
         }
+        if deny_unless_owner(&req, &res, &video_id).await {
+            return Ok(());
+        }
         let body = match req.json().await {
             Ok(b) => b,
             Err(_) => {
@@ -810,6 +842,7 @@ async fn remix(req: Request, res: Response) -> anyhow::Result<()> {
         let res_json = read_json(upstream_res).await?;
         if let Some(id) = res_json.get("id").and_then(Value::as_str) {
             cache_resource(id, &provider, &res_json).await;
+            video_ownership::record_owner_for_request(&req, id).await;
         }
         res.json(&res_json);
         let prompt = body.get("prompt").and_then(Value::as_str).unwrap_or("").to_string();
@@ -849,6 +882,9 @@ async fn status(req: Request, res: Response) -> anyhow::Result<()> {
 
 async fn status_inner(req: &Request, res: &Response) -> anyhow::Result<()> {
     let Some(request_id) = request_id_param(req, res) else { return Ok(()) };
+    if deny_unless_owner(req, res, &request_id).await {
+        return Ok(());
+    }
     let timeout = upstream_timeout_ms();
     let cached = get_video_request_cache(&request_id).await;
     if let Some(cached) = cached.as_ref().filter(|c| is_gemini_video_cache_provider(Some(c))) {
@@ -900,6 +936,7 @@ async fn status_inner(req: &Request, res: &Response) -> anyhow::Result<()> {
             set_video_request_cache(&request_id, &next).await;
             if effective_id != request_id {
                 set_video_request_cache(&effective_id, &next).await;
+                video_ownership::inherit_owner(&request_id, &effective_id).await;
             }
             if let Some(retried) = attempt_failed_video_retry(req, &request_id, &effective_id, &res_json, &next).await {
                 res.json(&retried);
@@ -921,6 +958,9 @@ async fn status_inner(req: &Request, res: &Response) -> anyhow::Result<()> {
 async fn delete(req: Request, res: Response) -> anyhow::Result<()> {
     let result: anyhow::Result<()> = async {
         let Some(request_id) = request_id_param(&req, &res) else { return Ok(()) };
+        if deny_unless_owner(&req, &res, &request_id).await {
+            return Ok(());
+        }
         let cached = get_video_request_cache(&request_id).await;
         if is_gemini_video_cache_provider(cached.as_ref()) {
             send_error(&res, 405, "Gemini Veo operations do not support DELETE /v1/videos/{id} in this API.");
@@ -966,6 +1006,9 @@ async fn content(req: Request, res: Response) -> anyhow::Result<()> {
 
 async fn content_inner(req: &Request, res: &Response) -> anyhow::Result<()> {
     let Some(request_id) = request_id_param(req, res) else { return Ok(()) };
+    if deny_unless_owner(req, res, &request_id).await {
+        return Ok(());
+    }
     let timeout = upstream_timeout_ms();
     let cached = get_video_request_cache(&request_id).await;
     if let Some(cached) = cached.as_ref().filter(|c| is_gemini_video_cache_provider(Some(c))) {
@@ -1011,6 +1054,7 @@ async fn content_inner(req: &Request, res: &Response) -> anyhow::Result<()> {
             set_video_request_cache(&request_id, &next).await;
             if resolved != request_id {
                 set_video_request_cache(&resolved, &next).await;
+                video_ownership::inherit_owner(&request_id, &resolved).await;
             }
             let header = |name: reqwest::header::HeaderName| {
                 upstream_res.headers().get(name).and_then(|v| v.to_str().ok()).filter(|s| !s.is_empty()).map(str::to_string)

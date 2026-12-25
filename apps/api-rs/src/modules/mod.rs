@@ -46,5 +46,6 @@ pub mod url_guards;
 pub mod user_data;
 pub mod validators;
 pub mod video_pricing;
+pub mod video_ownership;
 pub mod video_request_cache;
 pub mod worker_pool;

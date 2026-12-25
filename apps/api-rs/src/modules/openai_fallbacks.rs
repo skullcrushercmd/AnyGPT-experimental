@@ -1679,6 +1679,8 @@ pub async fn handle_video_gen_fallback_from_chat_or_responses(params: HandleVide
         }
     };
     set_video_request_cache(result.request_id.clone(), result.provider.clone()).await;
+    // Record the caller as the job's owner so only they can poll / download it.
+    crate::modules::video_ownership::record_owner_for_request(&request, &result.request_id).await;
 
     let content_text = build_video_generation_started_content(&result.request_id);
     let wants_stream = truthy(request_body.get("stream"));
