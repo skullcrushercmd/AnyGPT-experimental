@@ -47,8 +47,6 @@
 //!   child scripts get a timeout so a hung script cannot hold the lock forever, and they
 //!   are killed if the run is dropped.
 //! - Stale lock-file takeover could let two processes both win; inspect-and-take-over now runs under an OS file lock on a sidecar guard file.
-//!   "take over" (the second deleting the first's fresh lock). Takeover now renames the
-//!   stale file aside atomically, re-checks it, and creates the new lock with `O_EXCL`.
 //! - Re-enabling disabled providers was a load → (seconds of key checks) → save of the
 //!   whole providers list, overwriting concurrent provider updates. The changes are now
 //!   applied with `DataManager::update_with_lock` to the latest data.
