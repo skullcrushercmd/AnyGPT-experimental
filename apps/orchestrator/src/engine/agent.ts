@@ -36,8 +36,16 @@ export interface AgentTask {
   onlyReads?: boolean;
   /** Added to its instructions. */
   guidance?: string;
+  /** Looks at a finished text before it counts. What it says goes back to the agent, at most twice. */
+  check?: (text: string) => Promise<Objection | undefined>;
   /** News that arrives while it works, such as posts on a team's board. */
   inbox?: (step: number) => Promise<{ text: string; outside: boolean } | undefined>;
+}
+
+export interface Objection {
+  text: string;
+  /** Its next step has to be a tool call. */
+  mustAct?: boolean;
 }
 
 export interface AgentResult {
@@ -56,6 +64,8 @@ export interface AgentResult {
 const MAX_DEPTH = 6;
 /** Times it may correct an answer that isn't in the right format. */
 const MAX_REPAIRS = 2;
+/** Times a finished text may be sent back. */
+const MAX_OBJECTIONS = 2;
 
 /**
  * Runs an agent until it answers.
@@ -103,6 +113,8 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
   messages.push({ role: 'user', content: task.prompt });
 
   let repairs = 0;
+  let objections = 0;
+  let mustAct = false;
   let better = 0;
   // What the tools take up isn't there for the conversation, and the answer needs a place too.
   const most = ctx.services.config.contextTokens;
@@ -119,7 +131,7 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
     let reply: Awaited<ReturnType<typeof ask>> | undefined;
     for (let tries = 1; !reply; tries++) {
       try {
-        reply = await ask(ctx, task, { messages, models: models.slice(better), specs, last, step, output });
+        reply = await ask(ctx, task, { messages, models: models.slice(better), specs, last, step, output, mustAct });
       } catch (error) {
         if (!tooLong(error) || tries > 3) throw error;
         // The model holds less than it was thought to. From now on this agent works with less.
@@ -130,6 +142,7 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
     messages.push({ role: 'assistant', content: reply.text, ...(reply.toolCalls.length ? { toolCalls: reply.toolCalls } : {}) });
 
     if (reply.toolCalls.length && !last) {
+      mustAct = false;
       const seen = outside;
       const results = await settleAll(
         reply.toolCalls.map(async (call, index) => {
@@ -154,6 +167,16 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
       continue;
     }
 
+    if (task.check && output.type === 'text' && !last && objections < MAX_OBJECTIONS) {
+      // What was read counts at the time of this step, so the verdict is kept like everything else.
+      const { objection } = await ctx.once(`${frame.path}/check${step}`, async () => ({ objection: (await task.check!(reply.text)) ?? null }));
+      if (objection) {
+        objections++;
+        mustAct = objection.mustAct ?? false;
+        messages.push({ role: 'user', content: objection.text });
+        continue;
+      }
+    }
     if (output.type === 'text') return { text: reply.text, outside, conversation: { messages, outside }, outOfSteps: last && reply.toolCalls.length > 0 };
     const parsed = parseJsonAnswer(reply.text);
     const problems = parsed ? schemaProblems(output.schema, parsed.value) : ['the answer is not valid JSON'];
@@ -175,7 +198,7 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
 async function ask(
   ctx: RunContext,
   task: AgentTask,
-  request: { messages: Message[]; models: string[]; specs: ReturnType<typeof toSpec>[]; last: boolean; step: number; output: Output },
+  request: { messages: Message[]; models: string[]; specs: ReturnType<typeof toSpec>[]; last: boolean; step: number; output: Output; mustAct?: boolean },
 ): Promise<Pick<ChatReply, 'text' | 'toolCalls' | 'model'>> {
   const { agent, frame } = task;
   return ctx.once(`${frame.path}/m${request.step}`, async () => {
@@ -201,6 +224,7 @@ async function ask(
             models: request.models,
             messages: request.messages,
             tools: request.last ? undefined : request.specs,
+            toolChoice: request.mustAct ? 'required' : 'auto',
             temperature: agent.temperature,
             maxOutputTokens: agent.maxOutputTokens,
             schema: request.output.type === 'json' && (request.last || !request.specs.length) ? request.output.schema : undefined,
@@ -307,6 +331,9 @@ function systemText(ctx: RunContext, task: AgentTask, output: Output): string {
     skills.length ? skillText(skills) : undefined,
     `Today is ${new Date().toISOString().slice(0, 10)}. You work on your own: nobody reads along or answers questions, so settle small things yourself and finish the work.`,
     OUTSIDE_NOTE,
+    agent.team.length || task.team?.length
+      ? 'You can hand work to others. They know only what you write to them, and what you hand out in one step runs at the same time. So when one of them needs what another finds out, wait for that first and pass it on.'
+      : undefined,
     agent.memory ? 'You have notes from earlier work. Search them when they could help, and save what will still be useful next time.' : undefined,
     output.type === 'json' ? `Give your final answer as JSON only, in this format:\n${JSON.stringify(output.schema)}` : undefined,
   ]

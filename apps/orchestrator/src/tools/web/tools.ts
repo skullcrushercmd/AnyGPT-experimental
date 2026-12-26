@@ -1,5 +1,6 @@
 import { AgentSchema } from '../../definitions/schema.ts';
 import { runAgent } from '../../engine/agent.ts';
+import type { RunContext } from '../../engine/context.ts';
 import type { Tool } from '../../engine/tool.ts';
 import type { NetGuard } from '../../net/guard.ts';
 import { http } from '../../net/http.ts';
@@ -95,16 +96,47 @@ export function webTools(options: { search: WebSearch; guard: NetGuard }): Tool[
     outside: true,
     composite: true,
     run: async (args, { ctx, frame, agent }) => {
+      const path = `${frame.path}/research`;
       const result = await runAgent(ctx, {
         agent: researcher(agent?.model),
-        frame: { ...frame, path: `${frame.path}/research`, depth: frame.depth + 1 },
+        frame: { ...frame, path, depth: frame.depth + 1 },
         prompt: String(args.question),
         outside: false,
+        check: async (text) => {
+          const { opened, unread } = await grounds(ctx, path, text);
+          if (!opened) return { text: 'You have not opened a single page, so this is only what you remember, and that may be wrong or old. Search the web, open the pages that matter, and answer from what they say.', mustAct: true };
+          if (unread.length) return { text: `You name these pages, but you never opened them:\n${unread.join('\n')}\nOpen them and check that they say what you claim, or leave them out. Then give your whole answer again.` };
+          if (!addresses(text).length) return { text: 'Give your whole answer again, this time with the address of the page that each fact comes from.' };
+          return undefined;
+        },
       });
-      return { text: result.text, outside: true };
+      // Whoever reads this has to know when it stands on nothing.
+      const { opened, unread } = await grounds(ctx, path, result.text);
+      const note = !opened ? 'Careful: no page was opened for this. It is only what the model remembers.' : unread.length ? `Careful: these pages are named above, but were not opened: ${unread.join(', ')}` : '';
+      return { text: note ? `${result.text}\n\n${note}` : result.text, outside: true };
     },
   };
   return [find, read, research];
+}
+
+/** The web addresses in a text, without what the sentence around them adds. */
+export function addresses(text: string): string[] {
+  const found = [...text.matchAll(/https?:\/\/[^\s<>"'`|\\\]]+/g)].map(([match]) => {
+    let url = match.replace(/[.,;:!?*_]+$/, '');
+    // "(see https://a.test/x)" ends before the bracket, "https://a.test/x_(y)" has its own.
+    while (url.endsWith(')') && url.split('(').length < url.split(')').length) url = url.slice(0, -1).replace(/[.,;:!?*_]+$/, '');
+    return url;
+  });
+  return [...new Set(found)];
+}
+
+const plain = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/#.*$/, '').replace(/\/$/, '').toLowerCase();
+
+/** What an answer stands on: how many pages were opened for it, and which it names without that. */
+async function grounds(ctx: RunContext, path: string, text: string): Promise<{ opened: number; unread: string[] }> {
+  const calls = (await ctx.services.store.tools.list(ctx.run.id)).filter((call) => call.tool === 'web.fetch' && call.status === 'succeeded' && call.key.startsWith(`${path}/`));
+  const read = new Set(calls.flatMap((call) => [(call.args as { url?: string }).url, (call.data as { url?: string } | undefined)?.url]).filter((url) => url !== undefined).map(plain));
+  return { opened: calls.length, unread: addresses(text).filter((url) => !read.has(plain(url))) };
 }
 
 const researcher = (model?: string) =>

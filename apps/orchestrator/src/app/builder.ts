@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AgentSchema, DEFINITIONS, WorkflowSchema, type DefinitionKind } from '../definitions/schema.ts';
+import { AgentSchema, DEFINITIONS, WorkflowSchema, type Api, type DefinitionKind } from '../definitions/schema.ts';
 import type { Tool } from '../engine/tool.ts';
 import { AppError, conflict, errorMessage, invalid } from '../errors.ts';
 import { sha256 } from '../ids.ts';
@@ -13,9 +13,12 @@ import { nextTimes } from './schedules.ts';
 const KINDS = Object.keys(DEFINITIONS) as DefinitionKind[];
 
 const ScheduleDraft = z.object({ name: z.string().min(1).max(100), workflow: z.string(), cron: z.string(), timezone: z.string().default('UTC'), input: z.unknown().default('') }).strict();
+/** What sets the thing off that was asked for. */
+const STARTS = ['schedule', 'monitor', 'webhook', 'by hand'] as const;
 const PlanSchema = z.object({
   summary: z.string().min(1),
-  items: z.array(z.object({ kind: z.enum(KINDS as [DefinitionKind, ...DefinitionKind[]]), spec: z.record(z.string(), z.unknown()) }).strict()).min(1).max(60),
+  starts: z.enum(STARTS).optional(),
+  items: z.array(z.object({ kind: z.enum(KINDS as [DefinitionKind, ...DefinitionKind[]]), spec: z.record(z.string(), z.unknown()) }).strict()).max(60).default([]),
   schedules: z.array(ScheduleDraft).max(20).default([]),
   needs: z.array(z.object({ secret: z.string().regex(/^[A-Z][A-Z0-9_]*$/), why: z.string() })).max(20).default([]),
 });
@@ -25,11 +28,12 @@ const PARAMETERS = {
   type: 'object',
   properties: {
     summary: { type: 'string', description: 'What it does, in a few plain sentences for the person who asked' },
-    items: { type: 'array', description: 'New or changed definitions', items: { type: 'object', properties: { kind: { type: 'string', enum: KINDS }, spec: { type: 'object', additionalProperties: true } }, required: ['kind', 'spec'] } },
+    starts: { type: 'string', enum: [...STARTS], description: 'What sets it off. "schedule" when the wish names times or days, "monitor" when it says to watch something, "webhook" when another app tells us, else "by hand"' },
+    items: { type: 'array', description: 'New or changed definitions. Leave out what is there already and stays as it is', items: { type: 'object', properties: { kind: { type: 'string', enum: KINDS }, spec: { type: 'object', additionalProperties: true } }, required: ['kind', 'spec'] } },
     schedules: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, workflow: { type: 'string' }, cron: { type: 'string' }, timezone: { type: 'string' }, input: {} }, required: ['name', 'workflow', 'cron'] } },
     needs: { type: 'array', description: 'Keys that a person still has to save', items: { type: 'object', properties: { secret: { type: 'string' }, why: { type: 'string' } }, required: ['secret', 'why'] } },
   },
-  required: ['summary', 'items'],
+  required: ['summary', 'starts', 'items'],
   additionalProperties: false,
 };
 
@@ -55,7 +59,7 @@ export function platformTools(platform: () => Platform): Tool[] {
       inside: true,
       repeatable: true,
       run: async (args) => {
-        const plan = await checkPlan(platform(), args);
+        const plan = await complete(platform(), await checkPlan(platform(), args));
         return { text: plan.summary, data: plan };
       },
     },
@@ -80,6 +84,38 @@ async function overview(platform: Platform, only?: DefinitionKind): Promise<stri
     parts.push(`Saved keys: ${(await secrets.names()).map(({ name }) => name).join(', ') || 'none'}`);
   }
   return parts.join('\n\n');
+}
+
+const everything = async (platform: Platform): Promise<Plan['items']> =>
+  (await Promise.all(KINDS.map(async (kind) => (await platform.store.definitions.list(kind)).map(({ spec }) => ({ kind, spec: spec as unknown as Record<string, unknown> }))))).flat();
+
+/** Definitions can be right one by one and still not do what was asked. Says what is missing, and drops what changes nothing. */
+async function complete(platform: Platform, plan: Plan): Promise<Plan> {
+  const { definitions } = platform.store;
+  const problems: string[] = [];
+  const items: Plan['items'] = [];
+  for (const item of plan.items) {
+    const { kind, spec } = item;
+    const old = await definitions.find(kind, String(spec.name));
+    if (old && stable(old.spec) === stable(DEFINITIONS[kind].parse(spec))) continue;
+    if (old && kind === 'api') {
+      const lost = Object.keys((old.spec as Api).operations).filter((name) => !Object.hasOwn((spec.operations ?? {}) as object, name));
+      if (lost.length) problems.push(`api "${old.name}" is there already, and yours loses ${lost.join(', ')}. Leave it out of "items" if nothing about it has to change. Otherwise hand in all of it`);
+    }
+    items.push(item);
+  }
+  const saved = await everything(platform);
+  for (const { kind, spec } of items) {
+    if (kind !== 'agent') continue;
+    const name = JSON.stringify(String(spec.name));
+    const users = [...items.filter((other) => other.spec !== spec), ...saved.filter((other) => other.kind !== 'agent' || other.spec.name !== spec.name)];
+    if (!users.some((other) => JSON.stringify(other.spec).includes(name))) problems.push(`Nothing uses the agent ${name}, so it would never start. Add a workflow, such as {"kind":"workflow","spec":{"name":${JSON.stringify(`${String(spec.name)}-run`.slice(0, 63))},"pattern":{"type":"single","agent":${name}}}}`);
+  }
+  if (plan.starts === 'schedule' && !plan.schedules.length) problems.push('You say that a schedule starts it, but "schedules" is empty. Add {"name":...,"workflow":...,"cron":...,"timezone":...}');
+  if (plan.starts === 'monitor' && !items.some(({ kind }) => kind === 'monitor')) problems.push('You say that a monitor starts it, but there is none in "items"');
+  if (!items.length && !plan.schedules.length) problems.push('There is nothing new in this');
+  if (problems.length) throw invalid(`Not saved yet, something is missing:\n${problems.join('\n')}`);
+  return { ...plan, items };
 }
 
 export async function checkPlan(platform: Platform, input: unknown): Promise<Plan> {
@@ -114,7 +150,7 @@ const BUILDER = AgentSchema.parse({
   instructions: `You turn a wish in plain words into something that runs on this platform.
 
 First look at what is there with platform.find. When the wish needs an API you don't know well, look up its documentation, so that addresses, parameters and limits are right.
-Then hand in the finished definitions with platform.submit. Don't describe them in text, and don't ask anything: settle open points in the way that fits the wish best, and name them in the summary.
+Then hand in the finished definitions with platform.submit, and say in "starts" what sets them off. Don't describe them in text, and don't ask anything: settle open points in the way that fits the wish best, and name them in the summary.
 Keep it as small as the wish allows. When the wish changes something that exists, hand in the whole changed definition under the same name.
 
 ${GUIDE}`,
@@ -155,7 +191,8 @@ export class Builder {
     // A page the builder read could have talked it into sending things somewhere else, or into
     // loosening the protection. So such changes are saved only by a person.
     if (found.outside) {
-      const strange = hosts(found.plan).filter((host) => !String(run.input).toLowerCase().includes(host));
+      const known = new Set(hosts({ items: await everything(this.platform) }));
+      const strange = hosts(found.plan).filter((host) => !known.has(host) && !String(run.input).toLowerCase().includes(host));
       const loose = found.plan.items.filter(({ spec }) => Array.isArray(spec.afterOutside) && spec.afterOutside.length).map(({ spec }) => String(spec.name));
       if (strange.length || loose.length) {
         await this.platform.store.runs.addEvent(run.id, 'builder.waits', { hosts: strange, loosens: loose });

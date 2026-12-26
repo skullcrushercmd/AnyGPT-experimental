@@ -225,7 +225,7 @@ export class Gateway {
   }
 }
 
-const SETTINGS = ['response_format', 'temperature', 'stream_options', 'parallel_tool_calls', 'max_tokens'] as const;
+const SETTINGS = ['response_format', 'tool_choice', 'temperature', 'stream_options', 'parallel_tool_calls', 'max_tokens'] as const;
 
 function toBody(model: string, request: ChatRequest, refused: Set<string>): Record<string, unknown> {
   const body: Record<string, unknown> = { model, messages: request.messages.map(toWire), stream: true, stream_options: { include_usage: true } };

@@ -203,6 +203,7 @@ describe('from a code editor', () => {
 describe('building from plain words', () => {
   const plan = (spec: object = {}) => ({
     summary: 'Greets people in French.',
+    starts: 'schedule',
     items: [
       { kind: 'agent', spec: { name: 'greeter', instructions: 'Greet in French.' } },
       { kind: 'workflow', spec: { name: 'greet', pattern: { type: 'single', agent: 'greeter' }, ...spec } },
@@ -216,7 +217,7 @@ describe('building from plain words', () => {
       if (!request.tools) return 'unexpected';
       tries++;
       // The first try names an agent that isn't there.
-      return { tools: [['platform_submit', tries === 1 ? { summary: 'x', items: plan().items.slice(1) } : plan()]] };
+      return { tools: [['platform_submit', tries === 1 ? { summary: 'x', starts: 'by hand', items: plan().items.slice(1) } : plan()]] };
     });
     const { run } = (await call('POST', '/api/build', { wish: 'Greet everyone in French each morning at 8', save: true })).data;
     const done = await t.platform.runs.wait(run.id, { timeoutMs: 5_000 });
@@ -228,6 +229,36 @@ describe('building from plain words', () => {
     for (let i = 0; i < 100 && !(await t.platform.store.schedules.list()).length; i++) await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal((await t.platform.store.schedules.list())[0]!.timezone, 'America/New_York');
     assert.equal((await call('GET', `/api/runs/${run.id}`)).data.build.summary, 'Greets people in French.');
+  });
+
+  it('sends back work that would never do what was asked', async () => {
+    const desk = { name: 'desk', description: 'Orders', baseUrl: 'http://127.0.0.1:9/v1', headers: { authorization: 'Bearer {{secrets.DESK_KEY}}' }, operations: { list: { description: 'Lists', path: '/orders' }, remind: { description: 'Reminds', method: 'POST', path: '/reminders' } } };
+    await t.platform.store.definitions.saveAll([{ kind: 'api', spec: desk }], 'test');
+    const summer = { kind: 'agent', spec: { name: 'summer', instructions: 'Add up.', tools: ['api:desk/list'] } };
+    const flow = { kind: 'workflow', spec: { name: 'sums', pattern: { type: 'single', agent: 'summer' } } };
+    const schedules = [{ name: 'sums-daily', workflow: 'sums', cron: '0 8 * * 1-5', timezone: 'America/New_York' }];
+    const tries = [
+      { items: [summer], starts: 'by hand' },
+      { items: [summer, flow], starts: 'schedule' },
+      { items: [summer, flow, { kind: 'api', spec: { ...desk, operations: { list: desk.operations.list } } }], starts: 'schedule', schedules },
+      { items: [summer, flow, { kind: 'api', spec: desk }], starts: 'schedule', schedules },
+    ];
+    const heard: string[] = [];
+    t.say((request) => {
+      const last = request.messages.at(-1)!;
+      if (last.role === 'tool') heard.push(last.content!);
+      return { tools: [['platform_submit', { summary: 'Adds up what is owed.', ...tries[heard.length] }]] };
+    });
+    const { run } = (await call('POST', '/api/build', { wish: 'Every weekday at 8, add up the orders', save: true })).data;
+    assert.equal((await t.platform.runs.wait(run.id, { timeoutMs: 5_000 })).status, 'succeeded');
+    assert.equal(heard.length, 3);
+    assert.match(heard[0]!, /Nothing uses the agent "summer"/);
+    assert.match(heard[1]!, /"schedules" is empty/);
+    assert.match(heard[2]!, /yours loses remind/);
+    // What didn't change is left alone.
+    const { build } = (await call('GET', `/api/runs/${run.id}`)).data;
+    assert.deepEqual(build.items.map((item: { kind: string }) => item.kind), ['agent', 'workflow']);
+    assert.equal((await t.platform.store.definitions.get('api', 'desk')).version, 1);
   });
 
   it('keeps what a web page talked it into for a person to look at', async () => {

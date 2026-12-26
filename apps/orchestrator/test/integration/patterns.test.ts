@@ -234,4 +234,24 @@ describe('memory and the web', () => {
     await t.work(await t.start('keep'));
     assert.match(t.model.requests.at(-1)!.messages.at(-1)!.content!, /private address/);
   });
+
+  it('lets research stand only on pages it has opened', async () => {
+    const look = (question: string) => t.start('dig', question);
+    await t.save(flow('dig', { type: 'graph', nodes: { look: { type: 'tool', tool: 'web.research', args: { question: '{{input}}' } } }, edges: [{ from: 'start', to: 'look' }, { from: 'look', to: 'end' }] }));
+    const page = `${web.url}/shop`;
+    const turns = ['It opens at noon, I believe.', use(['web_fetch', { url: page }]), `It opens at nine (${page}, https://made-up.example/hours).`, `It opens at nine (${page}).`];
+    t.say((_request, count) => turns[count - 1] ?? 'too many');
+    const run = await t.work(await look('When does it open?'));
+    assert.equal(run.output?.text, `It opens at nine (${page}).`, JSON.stringify(run.error));
+    const heard = t.model.requests.map((request) => request.messages.at(-1)!.content!);
+    assert.match(heard[1]!, /have not opened a single page/);
+    assert.equal((t.model.requests[1] as unknown as { tool_choice?: string }).tool_choice, 'required');
+    assert.match(heard[3]!, /never opened them:\nhttps:\/\/made-up\.example\/hours\n/);
+
+    // A model that won't look is not believed.
+    t.say(() => 'It opens at noon, I believe.');
+    const stubborn = await t.work(await look('When does it open, again?'));
+    assert.match(stubborn.output!.text, /Careful: no page was opened/);
+    assert.equal(stubborn.modelCalls, 3);
+  });
 });

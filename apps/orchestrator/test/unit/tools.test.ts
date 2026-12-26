@@ -8,6 +8,7 @@ import { GraphSchema, SkillSchema } from '../../src/definitions/schema.ts';
 import { applyEdit, checkPath } from '../../src/tools/code/edit.ts';
 import { isSignIn, readPage } from '../../src/tools/web/page.ts';
 import { parseDuckDuckGo } from '../../src/tools/web/search.ts';
+import { addresses } from '../../src/tools/web/tools.ts';
 
 describe('planning the next steps', () => {
   const graph = (edges: Array<[string, string, string?]>, extra: Record<string, object> = {}) => {
@@ -166,5 +167,18 @@ describe('reading web pages', () => {
   it('reads DuckDuckGo results', () => {
     const html = '<div class="result"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1&amp;rut=x">Example &amp; more</a><a class="result__snippet" href="x">A <b>snippet</b></a></div>';
     assert.deepEqual(parseDuckDuckGo(html), [{ title: 'Example & more', url: 'https://example.com/a?b=1', description: 'A snippet' }]);
+  });
+});
+
+describe('sources in an answer', () => {
+  it('finds every address, without what the sentence adds', () => {
+    assert.deepEqual(addresses('See [the docs](https://a.test/docs), (https://b.test/x). Also https://en.example/wiki/Node_(js)! And `https://c.test/y`, **https://d.test/**, https://a.test/docs'), [
+      'https://a.test/docs',
+      'https://b.test/x',
+      'https://en.example/wiki/Node_(js)',
+      'https://c.test/y',
+      'https://d.test/',
+    ]);
+    assert.deepEqual(addresses('Nothing here'), []);
   });
 });

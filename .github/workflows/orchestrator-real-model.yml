@@ -58,7 +58,7 @@ jobs:
                   # Its long thinking is off: on four processor cores that alone would take minutes for every step.
                   nohup "$RUNNER_TEMP/llama/llama-server" -hf '${{ matrix.model.file }}' --alias '${{ matrix.model.name }}' --no-mmproj --jinja --reasoning off -c 32768 -np 1 --host 127.0.0.1 --port 11434 > "$RUNNER_TEMP/llama.log" 2>&1 &
             - name: A search server
-              run: docker run -d --name searxng -p 127.0.0.1:8888:8080 -v "$PWD/apps/orchestrator/deploy/searxng.yml:/etc/searxng/settings.yml:ro" docker.io/searxng/searxng:latest
+              run: docker run -d --name searxng -e SEARXNG_SECRET="$(openssl rand -hex 32)" -p 127.0.0.1:8888:8080 -v "$PWD/apps/orchestrator/deploy/searxng.yml:/etc/searxng/settings.yml:ro" docker.io/searxng/searxng:latest
             - name: Install
               run: bun install 2>&1 | tail -n 5
             - name: The gateway, if it was built before
@@ -71,8 +71,10 @@ jobs:
               if: steps.binary.outputs.cache-hit != 'true'
               working-directory: apps/api-rs
               run: cargo build --release --bin anygpt-api 2>&1 | tail -n 5
-            - name: Wait for the model
+            - name: Wait for the model and the search
               run: |
+                  for i in $(seq 1 30); do curl -sf 'http://127.0.0.1:8888/search?q=node.js&format=json' -o found.json && break; sleep 2; done
+                  jq '{found: (.results|length), first: .results[0].url, silent: .unresponsive_engines}' found.json || docker logs --tail 30 searxng
                   for i in $(seq 1 200); do curl -sf http://127.0.0.1:11434/health >/dev/null && break; sleep 2; done
                   curl -sf http://127.0.0.1:11434/health || { tail -n 40 "$RUNNER_TEMP/llama.log"; exit 1; }
             - name: Work

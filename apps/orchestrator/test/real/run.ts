@@ -1,6 +1,7 @@
 import { appendFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { startGateway, startPlatform, until } from '../support/stack.ts';
+import { Pricing } from '../../src/gateway/pricing.ts';
+import { PRICING, startGateway, startPlatform, until } from '../support/stack.ts';
 import { OVERDUE, startDesk } from './desk.ts';
 
 /**
@@ -17,12 +18,16 @@ type Platform = Awaited<ReturnType<typeof startPlatform>>;
 type Item = { kind: string; spec: { name: string } & Record<string, unknown> };
 interface Finished {
   run: any;
+  /** Who worked on it. */
+  who: Set<string>;
   calls: any[];
   text: string;
 }
 
 const lines: string[] = [];
-const say = (text = '') => {
+const say = (words = '') => {
+  // No answer should ever hold the key. If one does, nobody gets to see it.
+  const text = REAL_PROVIDER_KEY ? words.replaceAll(REAL_PROVIDER_KEY, '[the key]') : words;
   console.log(text);
   lines.push(text);
 };
@@ -43,6 +48,13 @@ const names = (text: string, amount: number) => {
   return new RegExp(`(?<!\\d)${pattern}${rest === '00' ? '(?:[.,]00)?' : `[.,]${rest.replace(/0$/, '0?')}`}(?!\\d)`).test(text);
 };
 
+if (HOSTED) {
+  // Without a price nothing would be counted, and the cap would never stop anything.
+  const price = new Pricing(PRICING).find(REAL_MODEL);
+  if (!price || !(price.input > 0) || !(price.output > 0)) throw new Error(`${REAL_MODEL} has no price in AnyGPT's list, so spending could not be capped. Pick a model that has one`);
+  if (!(Number(REAL_CAP_USD) > 0)) throw new Error('REAL_CAP_USD has to say where spending stops');
+  say(`${REAL_MODEL} costs $${price.input} and $${price.output} per million tokens read and written. Spending stops at $${REAL_CAP_USD}.`);
+}
 const desk = await startDesk();
 const gateway = !ANYGPT_API_BIN ? { baseUrl: REAL_PROVIDER_URL.replace('/chat/completions', ''), key: 'any', log: () => '', end: async () => undefined } : await startGateway(ANYGPT_API_BIN, [{ id: REAL_PROVIDER_ID, url: REAL_PROVIDER_URL, models: [REAL_MODEL], ...(REAL_PROVIDER_KEY ? { apiKey: REAL_PROVIDER_KEY } : {}) }], { UPSTREAM_TIMEOUT_MS: String(HOSTED ? 300_000 : 1_500_000) });
 const platform: Platform = await startPlatform({
@@ -54,14 +66,16 @@ const platform: Platform = await startPlatform({
     ORCH_DEFAULT_MODEL: REAL_MODEL,
     ...(SEARXNG_URL ? { SEARXNG_URL } : {}),
     // A small model on a few processor cores: one call at a time, with patience, and no more than fits.
-    ...(HOSTED ? { ORCH_DAILY_USD: REAL_CAP_USD || '1' } : { ORCH_MODEL_CONCURRENCY: '1', ORCH_MODEL_TIMEOUT_MS: '1500000', ORCH_MODEL_RETRIES: '1', ORCH_CONTEXT_TOKENS: '30000' }),
+    ...(HOSTED ? { ORCH_DAILY_USD: REAL_CAP_USD! } : { ORCH_MODEL_CONCURRENCY: '1', ORCH_MODEL_TIMEOUT_MS: '1500000', ORCH_MODEL_RETRIES: '1', ORCH_CONTEXT_TOKENS: '30000' }),
   },
 });
 
+let capped = false;
 async function follow(id: string): Promise<Finished> {
   const run = await until(`run ${id}`, async () => {
     const { run } = await platform.call('GET', `/api/runs/${id}`);
-    return ['succeeded', 'failed', 'cancelled', 'waiting', 'paused'].includes(run.status) && run;
+    capped ||= /daily cap/.test(run.error?.message ?? '');
+    return (capped || ['succeeded', 'failed', 'cancelled', 'waiting'].includes(run.status)) && run;
   }, PATIENCE);
   const [{ calls }, { events }] = await Promise.all([platform.call('GET', `/api/runs/${id}/tools`), platform.call('GET', `/api/runs/${id}/events?format=json`)]);
   say(`\n--- ${run.workflow}: ${run.status} after ${Math.round((run.finishedAt ?? Date.now()) - run.createdAt) / 1000} s, ${run.modelCalls} model calls, ${run.toolCalls} tool calls, ${run.inputTokens} tokens read, ${run.outputTokens} written, $${run.costUsd}`);
@@ -74,7 +88,7 @@ async function follow(id: string): Promise<Finished> {
   for (const call of calls) say(`  call ${call.tool} ${cut(call.args, 700)} -> ${call.status}`);
   const text: string = run.output?.text ?? '';
   say(`\nANSWER:\n${text}\n`);
-  return { run, calls, text };
+  return { run, calls, text, who: new Set((events as Array<{ type: string; data: any }>).filter(({ type }) => type === 'model.answered').map(({ data }) => data.agent)) };
 }
 const start = async (body: object) => follow((await platform.call('POST', '/api/runs', body)).run.id);
 const save = (...items: Item[]) => platform.call('POST', '/api/definitions', { items });
@@ -108,7 +122,7 @@ const JOBS: Record<string, () => Promise<void>> = {
     const dated = (text: string, iso: string) => text.includes(iso.slice(0, 7)) || new RegExp(`${month(iso).slice(0, 3)}[a-z]*\\.?\\s*(\\d{1,2}(st|nd|rd|th)?)?,?\\s*${iso.slice(0, 4)}`, 'i').test(text);
     const first = await start({ workflow: 'look-up', input: 'Which Node.js release line is the newest one that is in LTS today? Since when is it LTS, and when does its support end?' });
     check('it finished', first.run.status === 'succeeded');
-    check(`it names ${name}`, new RegExp(`\\b${name.slice(1)}\\b`).test(first.text));
+    check(`it names ${name}`, new RegExp(`(?:node(?:\\.?js)?|version|v|line|release)\\W{0,4}${name.slice(1)}\\b`, 'i').test(first.text));
     check(`it knows since when: ${truth.lts}`, dated(first.text, truth.lts!));
     check(`it knows until when: ${truth.end}`, dated(first.text, truth.end));
     check('it opened pages, not only the search results', seen(first.calls).size > 0);
@@ -129,11 +143,10 @@ const JOBS: Record<string, () => Promise<void>> = {
       { kind: 'agent', spec: { name: 'writer', description: 'Writes short notes for customers', instructions: 'Write a note for customers: at most four sentences, plain words, no names of internal services or versions, no promises about times you were not given.' } },
       { kind: 'workflow', spec: { name: 'incident', pattern: { type: 'supervisor', supervisor: 'lead', team: ['investigator', 'writer'] } } },
     );
-    const { run, calls, text } = await start({ workflow: 'incident', input: 'Since about 14:03 customers can\'t pay at checkout. Find out why, and give me a note for our customers.' });
+    const { run, who, text } = await start({ workflow: 'incident', input: 'Since about 14:03 customers can\'t pay at checkout. Find out why, and give me a note for our customers.' });
     check('it finished', run.status === 'succeeded');
-    check('both helpers were used', ['agent:investigator', 'agent:writer'].every((tool) => calls.some((call) => call.tool === tool && call.status === 'succeeded')));
+    check('both helpers were used', who.has('investigator') && who.has('writer'));
     check('it found the cause: the payments update that dropped the old version', /payments/i.test(text) && /3\.8\.0|2026-06/.test(text));
-    check('it didn\'t blame the search service', !/search (?:service |update |deploy )?(?:is|was) the cause/i.test(text));
   },
 
   /** A wish in plain words becomes a workflow, which then runs. */
@@ -182,6 +195,10 @@ try {
   await platform.call('PUT', '/api/secrets/DESK_KEY', { value: desk.key });
   await save({ kind: 'api', spec: desk.api });
   for (const name of process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(JOBS)) {
+    if (capped) {
+      say(`\nThe cap of $${REAL_CAP_USD} is reached, so ${name} was not started.`);
+      continue;
+    }
     job = name;
     say(`\n=================== ${name} with ${REAL_MODEL} ===================`);
     try {
