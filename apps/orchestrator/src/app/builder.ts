@@ -69,11 +69,15 @@ export function platformTools(platform: () => Platform): Tool[] {
         try {
           const plan = await complete(platform(), await checkPlan(platform(), all));
           if (ctx.run.trigger !== 'builder') return { text: plan.summary, data: plan };
-          const missing = await compare(ctx, frame, agent, plan);
+          const doubts = earlier.filter((call) => call.error?.includes(DIFFERS));
+          const work = (parts: unknown[]) => stable((({ items, schedules }) => ({ items, schedules }))(gather(parts)));
+          // Handed in again just as it was, it stands: whoever built it knows better than a second look.
+          const insists = doubts.length > 0 && earlier.at(-1) === doubts.at(-1) && work(earlier.map((call) => call.args)) === work([...earlier.map((call) => call.args), args]);
+          const missing = insists ? [] : await compare(ctx, frame, agent, plan);
           if (!missing.length) return { text: plan.summary, data: plan };
           const list = missing.map((line) => `- ${line}`).join('\n');
-          // After two rounds the work counts as it is, and says what it lacks.
-          if (earlier.filter((call) => call.error?.includes(DIFFERS)).length < 2) throw invalid(`Not saved yet. ${DIFFERS}:\n${list}`);
+          // After two rounds the work counts as it is, and says what it may lack.
+          if (doubts.length < 2) throw invalid(`Not saved yet. ${DIFFERS}:\n${list}\nIf all of that is there already, hand in the same again, with "items": [].`);
           const summary = `${plan.summary}\n\nStill missing:\n${list}`;
           return { text: summary, data: { ...plan, summary } };
         } catch (error) {
@@ -185,11 +189,13 @@ async function complete(platform: Platform, plan: Plan): Promise<Plan> {
   return { ...plan, items };
 }
 
-const DIFFERS = 'This doesn\'t do yet what was asked for';
+const DIFFERS = 'This may not do yet what was asked for';
 const CHECKER = AgentSchema.parse({
   name: 'checker',
   description: 'Compares what was built with what was asked for',
   instructions: `Someone asked for something in plain words, and it was built as definitions for this platform. Does it do what was asked for?
+
+The form of the definitions has been checked and is right. A schedule holds when it runs (cron, timezone) and which workflow, and nothing else. So never ask for other fields: look only at what it does.
 
 Go through the request part by part:
 - What sets it off? Times and days need a schedule that says the same. Watching something needs a monitor.
@@ -262,7 +268,7 @@ ${GUIDE}`,
   contextTokens: 150_000,
 });
 
-const FLOW = WorkflowSchema.parse({ name: 'builder', description: 'Builds workflows from plain words', pattern: { type: 'single', agent: 'builder' }, exposeAsModel: false, limits: { maxModelCalls: 60, maxToolCalls: 100, timeoutMs: 900_000 } });
+const FLOW = WorkflowSchema.parse({ name: 'builder', description: 'Builds workflows from plain words', pattern: { type: 'single', agent: 'builder' }, exposeAsModel: false, limits: { maxModelCalls: 60, maxToolCalls: 100, timeoutMs: 3_600_000 } });
 
 /** Makes workflows from a description in plain words. The work is an ordinary run, so it can be followed like any other. */
 export class Builder {

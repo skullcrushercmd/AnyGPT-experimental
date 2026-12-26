@@ -270,7 +270,7 @@ describe('building from plain words', () => {
     assert.match(heard[2]!, /"summer" is told to use the API "desk", but has no tool from it/);
     assert.match(heard[3]!, /yours loses remind/);
     // Then the wish itself is compared with the work.
-    assert.match(heard[4]!, /doesn't do yet what was asked for:\n- It should put the biggest amount first/);
+    assert.match(heard[4]!, /may not do yet what was asked for:\n- It should put the biggest amount first/);
     assert.equal(compared, 2);
     // What didn't change is left alone.
     const { build } = (await call('GET', `/api/runs/${run.id}`)).data;
@@ -289,15 +289,27 @@ describe('building from plain words', () => {
   });
 
   it('says what is still missing when it can\'t get any further', async () => {
+    let round = 0;
+    let insists = false;
     t.say((request) => {
       if (!request.tools) return '{"missing":["It never says goodbye"]}';
+      round++;
       const items = plan().items.map(({ kind, spec }) => ({ kind, spec: { ...spec, name: `${spec.name}-too`, ...(kind === 'workflow' ? { pattern: { type: 'single', agent: 'greeter-too' } } : {}) } }));
-      return { tools: [['platform_submit', { summary: 'Greets.', starts: 'by hand', items }]] };
+      (items[0]!.spec as Record<string, unknown>).description = `Try ${round}`;
+      return { tools: [['platform_submit', { summary: 'Greets.', starts: 'by hand', items: insists && round > 1 ? [] : items }]] };
     });
     const { run } = (await call('POST', '/api/build', { wish: 'Greet and say goodbye' })).data;
     assert.equal((await t.platform.runs.wait(run.id, { timeoutMs: 5_000 })).status, 'succeeded');
     assert.equal((await call('GET', `/api/runs/${run.id}`)).data.build.summary, 'Greets.\n\nStill missing:\n- It never says goodbye');
     assert.equal((await call('GET', `/api/runs/${run.id}/tools`)).data.calls.length, 3);
+
+    // A second look can be wrong. Handed in again as it was, the work stands.
+    insists = true;
+    round = 0;
+    const { run: sure } = (await call('POST', '/api/build', { wish: 'Greet, and never say goodbye' })).data;
+    assert.equal((await t.platform.runs.wait(sure.id, { timeoutMs: 5_000 })).status, 'succeeded');
+    assert.equal((await call('GET', `/api/runs/${sure.id}`)).data.build.summary, 'Greets.');
+    assert.equal((await call('GET', `/api/runs/${sure.id}/tools`)).data.calls.length, 2);
   });
 
   it('keeps what a web page talked it into for a person to look at', async () => {

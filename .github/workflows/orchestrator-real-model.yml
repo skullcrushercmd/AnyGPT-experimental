@@ -7,6 +7,12 @@ on:
         branches: [agent-orchestrator]
         paths: ['.github/workflows/orchestrator-real-model.yml', 'apps/orchestrator/test/real/**']
     workflow_dispatch:
+        inputs:
+            job:
+                description: Which work
+                type: choice
+                options: [all, tools, research, teamwork, words, monitor]
+                default: all
 
 permissions:
     contents: read
@@ -16,7 +22,7 @@ defaults:
         shell: bash
 
 concurrency:
-    group: orchestrator-real-model-${{ github.ref }}
+    group: orchestrator-real-model-${{ github.ref }}-${{ inputs.job || 'all' }}
     cancel-in-progress: true
 
 jobs:
@@ -27,7 +33,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                job: [tools, research, teamwork, words, monitor]
+                job: ${{ fromJSON((inputs.job || 'all') == 'all' && '["tools","research","teamwork","words","monitor"]' || format('["{0}"]', inputs.job)) }}
                 model:
                     - { name: qwen3.5-9b, file: 'unsloth/Qwen3.5-9B-GGUF:Q4_K_M' }
                     - { name: qwen3.5-4b, file: 'unsloth/Qwen3.5-4B-GGUF:Q4_K_M' }
