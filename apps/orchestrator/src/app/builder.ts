@@ -58,6 +58,7 @@ export function platformTools(platform: () => Platform): Tool[] {
       description: 'Hand in the finished definitions. They are checked first. If something is wrong you hear what, and can hand them in again.',
       parameters: PARAMETERS,
       ends: true,
+      due: true,
       inside: true,
       repeatable: true,
       timeoutMs: 1_800_000,

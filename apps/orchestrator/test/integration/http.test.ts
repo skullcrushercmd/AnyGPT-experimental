@@ -213,8 +213,11 @@ describe('building from plain words', () => {
 
   it('builds, corrects itself, and saves', async () => {
     let tries = 0;
+    let talked = false;
     t.say((request) => {
       if (!request.tools) return '{"missing":[]}';
+      // Only telling about it is not enough.
+      if (!talked && (talked = true)) return 'I would make an agent that greets everyone.';
       tries++;
       // The first try names an agent that isn't there.
       return { tools: [['platform_submit', tries === 1 ? { summary: 'x', starts: 'by hand', items: plan().items.slice(1) } : plan()]] };
@@ -223,7 +226,8 @@ describe('building from plain words', () => {
     const done = await t.platform.runs.wait(run.id, { timeoutMs: 5_000 });
     assert.equal(done.status, 'succeeded');
     assert.equal(tries, 2);
-    assert.match(t.model.requests[1]!.messages.at(-1)!.content!, /greeter/);
+    assert.match(t.model.requests[1]!.messages.at(-1)!.content!, /Nothing is handed in yet/);
+    assert.match(t.model.requests[2]!.messages.at(-1)!.content!, /greeter/);
     for (let i = 0; i < 100 && !(await t.platform.store.definitions.find('workflow', 'greet')); i++) await new Promise((resolve) => setTimeout(resolve, 20));
     assert.ok(await t.platform.store.definitions.find('workflow', 'greet'));
     for (let i = 0; i < 100 && !(await t.platform.store.schedules.list()).length; i++) await new Promise((resolve) => setTimeout(resolve, 20));

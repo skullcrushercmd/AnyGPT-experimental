@@ -50,6 +50,8 @@ export interface Tool {
   hidden?: boolean;
   /** Calling it ends the agent's turn. */
   ends?: boolean;
+  /** The work isn't done until this was called. */
+  due?: boolean;
   timeoutMs?: number;
   run(args: Record<string, unknown>, call: ToolCallContext): Promise<ToolOutput>;
 }

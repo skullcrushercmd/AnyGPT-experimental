@@ -167,6 +167,13 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
       continue;
     }
 
+    const due = tools.find((tool) => tool.due);
+    if (due && !last && objections < MAX_OBJECTIONS) {
+      objections++;
+      mustAct = true;
+      messages.push({ role: 'user', content: `Nothing is handed in yet, and nobody reads this answer. Hand your work in with ${functionName(due.name)}.` });
+      continue;
+    }
     if (task.check && output.type === 'text' && !last && objections < MAX_OBJECTIONS) {
       // What was read counts at the time of this step, so the verdict is kept like everything else.
       const { objection } = await ctx.once(`${frame.path}/check${step}`, async () => ({ objection: (await task.check!(reply.text)) ?? null }));
