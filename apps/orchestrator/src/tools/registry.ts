@@ -5,7 +5,7 @@ import type { StepOutput } from '../engine/plan.ts';
 import type { Tool, ToolOutput } from '../engine/tool.ts';
 import { callTool } from '../engine/toolcall.ts';
 import { AppError, invalid } from '../errors.ts';
-import { isDestructive, isRead, isRepeatable, policyOf, resourceOf, type ApiCaller } from '../pool/api.ts';
+import { goesOn, isDestructive, isRead, isRepeatable, policyOf, resourceOf, type ApiCaller } from '../pool/api.ts';
 import type { Pool } from '../pool/pool.ts';
 import { parseToolName } from '../store/definitions.ts';
 import { tokenize } from '../store/memory.ts';
@@ -93,8 +93,10 @@ export class Registry implements ToolSource {
           ctx.services.telemetry.poolWait.record(result.waitedMs / 1000, { resource: resourceOf(api) });
           const costUsd = result.from === 'call' ? (operation.costUsd ?? api.costUsd) : 0;
           if (costUsd) ctx.services.telemetry.cost.add(costUsd, { api: api.name });
+          const more = result.ok && isRead(operation) && goesOn(result.data);
           return {
-            text: `${result.ok ? '' : `HTTP ${result.status}\n`}${result.text || '(empty answer)'}${result.truncated ? '\n[The answer was cut]' : ''}`,
+            // First, because a long answer is cut at its end.
+            text: `${result.ok ? '' : `HTTP ${result.status}\n`}${more ? `[${more}]\n` : ''}${result.text || '(empty answer)'}${result.truncated ? '\n[The answer was cut]' : ''}`,
             data: result.data ?? result.text,
             failed: !result.ok,
             maybeDone: result.status >= 500,

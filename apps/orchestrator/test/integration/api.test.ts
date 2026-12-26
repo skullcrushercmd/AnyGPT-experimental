@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { ApiSchema, type ApiInput } from '../../src/definitions/schema.ts';
 import { isPrivate, NetGuard } from '../../src/net/guard.ts';
 import { http } from '../../src/net/http.ts';
-import { ApiCaller } from '../../src/pool/api.ts';
+import { ApiCaller, goesOn } from '../../src/pool/api.ts';
 import { fromOpenApi } from '../../src/pool/openapi.ts';
 import { Pool } from '../../src/pool/pool.ts';
 import { testKv } from '../support/kv.ts';
@@ -75,6 +75,13 @@ describe('calling a plugged-in API', () => {
     assert.equal(answers.filter((answer) => answer.from === 'shared').length, 7);
     value = 2;
     assert.deepEqual((await caller.call(api('once'), 'get', { city: 'a' }, context)).data, { value: 2 });
+  });
+
+  it('notices when a list goes on', () => {
+    assert.match(goesOn({ orders: [], page: 1, pages: 3 })!, /page 1 of 3/);
+    assert.match(goesOn({ data: [], meta: { current_page: 2, last_page: 4 } })!, /page 2 of 4/);
+    for (const more of [{ has_more: true }, { pageInfo: { hasNextPage: true } }, { nextPageToken: 'x' }, { pagination: { next_cursor: 'x' } }]) assert.match(goesOn(more)!, /goes on/);
+    for (const all of [{ page: 3, pages: 3 }, { has_more: false }, { next_cursor: '' }, { next_cursor: null }, { page: 'one', pages: 3 }, [1], 'text', null, undefined]) assert.equal(goesOn(all), undefined);
   });
 
   it('keeps an answer for as long as the API allows', async () => {

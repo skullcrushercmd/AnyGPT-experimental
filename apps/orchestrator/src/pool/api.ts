@@ -31,6 +31,24 @@ export interface CallResult {
 export const isRepeatable = (operation: Operation) => operation.repeatable ?? !['POST', 'PATCH'].includes(operation.method);
 export const isRead = (operation: Operation) => ['GET', 'HEAD'].includes(operation.method);
 export const isDestructive = (operation: Operation) => operation.destructive ?? operation.method === 'DELETE';
+/** Says when a list goes on. Whoever adds up one page of three gets a wrong sum and doesn't notice. */
+export function goesOn(data: unknown): string | undefined {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined;
+  const root = data as Record<string, unknown>;
+  for (const part of [root, root.meta, root.pagination, root.paging, root.pageInfo, root.page_info]) {
+    if (!part || typeof part !== 'object') continue;
+    const has = part as Record<string, unknown>;
+    const page = has.page ?? has.current_page ?? has.currentPage;
+    const pages = has.pages ?? has.total_pages ?? has.totalPages ?? has.last_page ?? has.lastPage;
+    if (typeof page === 'number' && typeof pages === 'number') {
+      if (page < pages) return `This is page ${page} of ${pages}. Read the others too before you count, add up or compare.`;
+      continue;
+    }
+    const token = has.next_cursor ?? has.nextCursor ?? has.nextPageToken ?? has.next_page_token;
+    if ([has.has_more, has.hasMore, has.has_next_page, has.hasNextPage].includes(true) || (typeof token === 'string' && token)) return 'The list goes on after this. Read the rest too before you count, add up or compare.';
+  }
+  return undefined;
+}
 export const policyOf = (api: Pick<Api, 'limits' | 'share' | 'breaker'>): Policy => ({ limits: api.limits, share: api.share, breaker: api.breaker });
 export const resourceOf = (api: Pick<Api, 'name'>) => `api:${api.name}`;
 

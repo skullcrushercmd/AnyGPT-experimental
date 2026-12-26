@@ -276,7 +276,7 @@ const BUILDER = AgentSchema.parse({
 
 First look at what is there with platform.find. When the wish needs an API you don't know well, look up its documentation, so that addresses, parameters and limits are right.
 Then hand in the finished definitions with platform.submit, and say in "starts" what sets them off. Don't describe them in text, and don't ask anything: settle open points in the way that fits the wish best, and name them in the summary.
-Keep it as small as the wish allows. When the wish changes something that exists, hand in the whole changed definition under the same name.
+Give an agent every tool its work needs: when a list only has ids, also the one that turns them into names. Keep it as small as the wish allows, and leave work that one agent can do to one agent. When the wish changes something that exists, hand in the whole changed definition under the same name.
 
 ${GUIDE}`,
   tools: ['platform.find', 'platform.submit', 'web.search', 'web.fetch'],
