@@ -1,0 +1,54 @@
+name: Orchestrator with a real model
+
+# Looks which free model a runner can carry. Nothing here needs a key.
+on:
+    push:
+        branches: [agent-orchestrator]
+        paths: ['.github/workflows/orchestrator-real-model.yml', 'apps/orchestrator/test/real/**']
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+defaults:
+    run:
+        shell: bash
+
+concurrency:
+    group: orchestrator-real-model-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    probe:
+        name: ${{ matrix.model }} on ${{ matrix.runner }}
+        runs-on: ${{ matrix.runner }}
+        timeout-minutes: 25
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { model: 'gpt-oss:20b', runner: ubuntu-latest }
+                    - { model: 'gpt-oss:20b', runner: ubuntu-24.04-arm }
+                    - { model: 'qwen3.5:9b', runner: ubuntu-latest }
+                    - { model: 'qwen3.5:9b', runner: ubuntu-24.04-arm }
+                    - { model: 'qwen3.5:4b', runner: ubuntu-24.04-arm }
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+            - name: Room
+              run: nproc; free -m; df -h / /mnt | cat; lscpu | grep -iE 'model name|flags|features' | cut -c1-600
+            - name: Ollama
+              run: |
+                  curl -fsSL https://ollama.com/install.sh | sh 2>&1 | tail -n 3
+                  sudo systemctl stop ollama || true
+                  OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_NUM_PARALLEL=1 OLLAMA_KEEP_ALIVE=-1 nohup ollama serve > ollama.log 2>&1 &
+                  sleep 3; ollama --version
+                  time ollama pull '${{ matrix.model }}' 2>&1 | tail -c 200
+                  ollama show '${{ matrix.model }}'; ollama list; df -h / | cat
+            - name: Try it
+              run: node apps/orchestrator/test/real/probe.mjs '${{ matrix.model }}'
+            - name: Afterwards
+              if: always()
+              run: ollama ps; free -m; grep -iE 'error|warn|offload|buffer size|context' ollama.log | tail -n 20
