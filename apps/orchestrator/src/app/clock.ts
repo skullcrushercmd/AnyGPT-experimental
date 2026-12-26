@@ -38,6 +38,7 @@ export class Clock {
       { name: 'sandboxes', everyMs: 300_000, rests: false, alone: true, work: () => this.reapSandboxes() },
       { name: 'old-runs', everyMs: 3_600_000, rests: false, alone: true, work: () => platform.store.runs.sweep(Date.now() - platform.settings.ORCH_RETENTION_DAYS * 86_400_000) },
       { name: 'backup', everyMs: 600_000, rests: false, alone: true, work: () => this.backUp() },
+      { name: 'engine-care', everyMs: 10_000, rests: true, alone: true, work: () => platform.care.tick() },
       ...extra,
     ];
   }

@@ -24,6 +24,7 @@ const State = Annotation.Root({
   finished: Annotation<string[], string[] | null>({ reducer: (old, more) => (more === null ? [] : [...old, ...more]), default: () => [] }),
   waiting: Annotation<string[]>({ reducer: (_old, now) => now, default: () => [] }),
   last: Annotation<string | null>({ reducer: (_old, now) => now, default: () => null }),
+  over: Annotation<boolean>({ reducer: (_old, now) => now, default: () => false }),
 });
 
 /** LangGraph counts rounds and stops at a limit. The engine's own limits are the ones that matter. */
@@ -62,7 +63,7 @@ export async function runGraph(
       for (const id of run) {
         if ((state.visits[id] ?? 0) >= MAX_VISITS) throw new LimitError(`The step "${id}" ran ${MAX_VISITS} times. The workflow probably loops forever`);
       }
-      return new Command({ goto: run.length ? run : END, update: { finished: null, waiting, last } });
+      return new Command({ goto: run.length ? run : END, update: { finished: null, waiting, last, over: !run.length } });
     },
     { ends: [...Object.keys(graph.nodes), END] },
   );
@@ -98,12 +99,14 @@ export async function runGraph(
   const config = { configurable: { thread_id: thread }, recursionLimit: ROUNDS, signal: ctx.signal };
   const state = await app.getState(config);
   const open = state.tasks.flatMap((task) => task.interrupts).filter((item) => item.id !== undefined);
+  if ((state.values as Partial<GraphState>).over) return { output: finalOutput(graph, state.values as GraphState, ctx, outside) };
   if (!state.createdAt) await app.invoke({ input: options.input }, config);
   else if (open.length) await app.invoke(new Command({ resume: Object.fromEntries(open.map((item) => [item.id!, true])) }), config);
   else if (state.next.length) await app.invoke(null, config);
 
   const after = await app.getState(config);
-  if (after.next.length) return {};
+  // LangGraph's own list of next steps leaves out a step that was answered once and asks again.
+  if (!(after.values as GraphState).over) return {};
   return { output: finalOutput(graph, after.values as GraphState, ctx, outside) };
 }
 

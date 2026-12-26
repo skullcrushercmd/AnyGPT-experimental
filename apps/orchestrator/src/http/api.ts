@@ -543,6 +543,44 @@ export function platformApi(platform: Platform, options: { version: string }): A
     },
   });
 
+  // --------------------------------------------- how the engine changes itself
+
+  api.route({
+    method: 'get',
+    path: '/api/care',
+    role: 'viewer',
+    summary: 'What the engine found wrong with itself, and what it changed',
+    handle: async () => {
+      const { care } = platform;
+      const [faults, changes, spent, current, trial, switcher] = await Promise.all([care.store.faults.list(), care.store.changes.list(), care.spentToday(), care.store.current(), care.store.trial(), care.store.switcherRuns()]);
+      return {
+        mode: settings.ORCH_CARE,
+        today: { spentUsd: spent, budgetUsd: settings.ORCH_CARE_DAILY_USD },
+        faults: faults.sort((a, b) => b.lastAt - a.lastAt),
+        changes: changes.sort((a, b) => b.createdAt - a.createdAt),
+        current: current ?? null,
+        trial: trial ? { ...trial, counts: await care.store.counts(trial.changeId) } : null,
+        canSwitch: switcher,
+        sandbox: platform.sandboxes.available,
+      };
+    },
+  });
+  api.route({ method: 'post', path: '/api/care/wishes', role: 'admin', summary: 'Ask the engine to change something about itself', body: z.object({ text: z.string().min(1).max(20_000) }).strict(), handle: async ({ body }) => ({ fault: await platform.care.wish(body.text) }) });
+  api.route({ method: 'post', path: '/api/care/faults/:id/ignore', role: 'admin', summary: 'Leave something as it is', handle: async ({ param }) => ({ fault: await platform.care.ignore(param('id')) }) });
+  api.route({ method: 'get', path: '/api/care/changes/:id/patch', role: 'viewer', summary: 'The change itself', handle: async ({ param }) => ({ patch: await platform.care.patch(param('id')) }) });
+  for (const [action, summary] of [['take', 'Try a change on some of the runs, and take it up if it does well'], ['undo', 'Go back to the version before this change'], ['drop', 'Throw a suggested change away']] as const) {
+    api.route({
+      method: 'post',
+      path: `/api/care/changes/:id/${action}`,
+      role: 'admin',
+      summary,
+      handle: async ({ param, caller }) => {
+        await audit(caller, `${action} engine change`, param('id'));
+        return { change: action === 'undo' ? await platform.care.undo(param('id'), `Taken back by ${caller.name}`) : await platform.care[action](param('id')) };
+      },
+    });
+  }
+
   // ---------------------------------------------------------- administration
 
   api.route({ method: 'get', path: '/api/secrets', role: 'admin', summary: 'Names of saved keys. Their values never leave the platform', handle: async () => ({ secrets: await store.secrets.names() }) });

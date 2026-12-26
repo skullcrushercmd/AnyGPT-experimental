@@ -68,6 +68,10 @@ jobs:
                       files: test/integration/{engine,patterns}.test.ts
                     - part: watching and testing
                       files: test/integration/{app,evals}.test.ts
+                    - part: HTTP
+                      files: test/integration/http.test.ts
+                    - part: self-repair
+                      files: test/care/care.test.ts
         services:
             dragonfly:
                 image: docker.dragonflydb.io/dragonflydb/dragonfly:latest

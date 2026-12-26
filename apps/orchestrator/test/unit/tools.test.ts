@@ -22,7 +22,7 @@ describe('planning the next steps', () => {
   };
   /** Plays a graph to its end and lists each round. */
   const play = (planner: Planner, vars: Record<string, unknown> = {}, rounds = 20) => {
-    let state: GraphState = { input: '', outputs: {}, vars, marks: {}, visits: {}, finished: [], waiting: [], last: null };
+    let state: GraphState = { input: '', outputs: {}, vars, marks: {}, visits: {}, finished: [], waiting: [], last: null, over: false };
     const log: string[] = [];
     for (let round = 0; round < rounds; round++) {
       const { run, waiting, last } = planner.plan(state);

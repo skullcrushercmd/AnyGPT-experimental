@@ -23,6 +23,8 @@ export interface GraphState {
   waiting: string[];
   /** The step whose result counts as the run's, if the workflow names no output. */
   last: string | null;
+  /** Nothing is left to do. */
+  over: boolean;
 }
 
 export const scopeOf = (state: GraphState, run: Record<string, unknown> = {}) => ({

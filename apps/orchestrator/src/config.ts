@@ -18,6 +18,12 @@ const list = z
   .optional()
   .transform((value) => (value ?? '').split(',').map((part) => part.trim()).filter(Boolean));
 
+const commands = (fallback: string[]) =>
+  z
+    .string()
+    .optional()
+    .transform((value) => (value === undefined ? fallback : value.split(';;').map((part) => part.trim()).filter(Boolean)));
+
 const EnvSchema = z.object({
   NODE_ENV: z.string().default('development'),
   ORCH_ROLE: z.enum(['all', 'api', 'worker']).default('all'),
@@ -99,6 +105,19 @@ const EnvSchema = z.object({
   ORCH_CARE: z.enum(['off', 'suggest', 'auto']).default('off'),
   /** A git checkout of this code. The loop works on copies of it. */
   ORCH_CARE_REPO: z.string().optional(),
+  /** Where this app lives in that checkout. */
+  ORCH_CARE_PATH: z.string().default('apps/orchestrator'),
+  /** Commands for a fresh sandbox, for the packages, and those that must pass. Put ;; between them. */
+  ORCH_CARE_SETUP: commands(['command -v node >/dev/null || (apt-get update -qq && apt-get install -y -qq curl ca-certificates git && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && apt-get install -y -qq nodejs)', 'command -v git >/dev/null || apt-get install -y -qq git']),
+  ORCH_CARE_INSTALL: commands(['npm install --no-audit --no-fund --ignore-scripts --no-package-lock']),
+  ORCH_CARE_CHECKS: commands(['npx tsc --project tsconfig.json', "node --test --test-timeout=60000 'test/unit/*.test.ts'"]),
+  ORCH_CARE_TEST: z.string().default('node --test --test-timeout=60000'),
+  /** A change is taken up after this many good runs, or after this many minutes. */
+  ORCH_CARE_TRIAL_RUNS: int(20, 1),
+  ORCH_CARE_TRIAL_MINUTES: int(60, 0),
+  /** Set by the switch-over program for a version on trial. */
+  ORCH_TRIAL: z.string().optional(),
+  ORCH_WEB_DIR: z.string().optional(),
   ORCH_CARE_DAILY_USD: z
     .string()
     .optional()

@@ -37,11 +37,11 @@ export class Registry implements ToolSource {
   }
 
   names(): string[] {
-    return [...this.builtins.keys()];
+    return [...this.builtins.values()].filter((tool) => !tool.hidden).map((tool) => tool.name);
   }
 
   describe(): Array<{ name: string; description: string; reads: boolean; destructive: boolean }> {
-    return [...this.builtins.values()].map(({ name, description, reads = false, destructive = false }) => ({ name, description, reads, destructive }));
+    return [...this.builtins.values()].filter((tool) => !tool.hidden).map(({ name, description, reads = false, destructive = false }) => ({ name, description, reads, destructive }));
   }
 
   async resolve(ctx: RunContext, names: string[]): Promise<Tool[]> {
@@ -53,7 +53,7 @@ export class Registry implements ToolSource {
     const { source, owner, item } = parseToolName(name);
     switch (source) {
       case 'builtin': {
-        if (name.endsWith('.*')) return [...this.builtins.values()].filter((tool) => tool.name.startsWith(name.slice(0, -1)));
+        if (name.endsWith('.*')) return [...this.builtins.values()].filter((tool) => !tool.hidden && tool.name.startsWith(name.slice(0, -1)));
         const tool = this.builtins.get(name);
         if (!tool) throw invalid(`There is no tool "${name}"`);
         return [tool];

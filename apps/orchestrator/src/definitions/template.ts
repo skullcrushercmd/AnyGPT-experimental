@@ -57,19 +57,22 @@ export function toText(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 }
 
-function renderParts(parts: Part[], scope: unknown): string {
+/** Changes a value before it goes into the text, for example to mark where it comes from. */
+export type Dress = (text: string, path: string[]) => string;
+
+function renderParts(parts: Part[], scope: unknown, dress: Dress = (text) => text): string {
   let result = '';
   for (const part of parts) {
     if (part.kind === 'text') result += part.text;
     else if (part.kind === 'value') {
       const value = lookup(scope, part.path);
-      result += part.json ? JSON.stringify(value ?? null) : toText(value);
-    } else result += renderParts(test(part.condition, scope) ? part.yes : part.no, scope);
+      result += dress(part.json ? JSON.stringify(value ?? null) : toText(value), part.path);
+    } else result += renderParts(test(part.condition, scope) ? part.yes : part.no, scope, dress);
   }
   return result;
 }
 
-export const render = (source: string, scope: unknown): string => renderParts(parseTemplate(source), scope);
+export const render = (source: string, scope: unknown, dress?: Dress): string => renderParts(parseTemplate(source), scope, dress);
 
 /** Renders every text inside a value. A text that is only one {{path}} keeps the value's own type. */
 export function renderValue(value: unknown, scope: unknown): unknown {

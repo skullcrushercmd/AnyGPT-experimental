@@ -120,6 +120,6 @@ export class Telemetry {
 
   async spans(runId: string): Promise<SpanRecord[]> {
     const rows = await this.kv.cmd<string[]>('LRANGE', this.kv.key('spans', runId), 0, 9_999);
-    return rows.map((row) => JSON.parse(row) as SpanRecord).sort((a, b) => a.startedAt - b.startedAt);
+    return rows.map((row) => JSON.parse(row) as SpanRecord).sort((a, b) => a.startedAt - b.startedAt || b.endedAt - a.endedAt);
   }
 }

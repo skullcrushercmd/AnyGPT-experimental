@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { getRequestListener } from '@hono/node-server';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { AppError, errorMessage, invalid } from '../errors.ts';
@@ -42,22 +42,22 @@ export function createApp(options: HttpOptions): Hono<Env> {
     if (!hash || !until || !mark || !safeEqual(mark, signature(`${hash}.${until}`)) || Number(until) < Date.now() / 1_000) return undefined;
     return hash;
   };
-  /** Slows down anyone who tries out keys. */
+  /** Slows down anyone who tries out keys. A right key always works, since behind a proxy everyone has the same address. */
   const checkKey = async (address: string, key: string) => {
     const now = Date.now();
-    const entry = failures.get(address);
-    if (entry && entry.count >= 10 && entry.until > now) throw new AppError('too_many_tries', 'Too many wrong keys. Try again in a few minutes', 429);
     const found = await store.keys.verify(key);
-    if (found) failures.delete(address);
-    else {
-      if (failures.size > 10_000) failures.clear();
-      failures.set(address, { count: entry && entry.until > now ? entry.count + 1 : 1, until: now + 300_000 });
-    }
-    return found;
+    if (found) return found;
+    const entry = failures.get(address);
+    const count = entry && entry.until > now ? entry.count + 1 : 1;
+    if (failures.size > 10_000) failures.clear();
+    failures.set(address, { count, until: count > 10 ? entry!.until : now + 300_000 });
+    if (count > 10) throw new AppError('too_many_tries', 'Too many wrong keys. Try again in a few minutes', 429);
+    return undefined;
   };
   const addressOf = (c: { env: unknown }) => (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? 'local';
 
-  app.onError((error, c) => errorResponse(c, error, (cause) => log('error', 'A request failed', { path: c.req.path, error: errorMessage(cause), stack: cause instanceof Error ? cause.stack : undefined })));
+  const onError = (error: unknown, c: Context) => errorResponse(c, error, (cause) => log('error', 'A request failed', { path: c.req.path, error: errorMessage(cause), stack: cause instanceof Error ? cause.stack : undefined }));
+  app.onError(onError);
   app.use('*', async (c, next) => {
     await next();
     c.header('x-content-type-options', 'nosniff');
@@ -105,6 +105,8 @@ export function createApp(options: HttpOptions): Hono<Env> {
   app.get('/api/openapi.json', (c) => c.json(api.openapi(settings.ORCH_PUBLIC_URL)));
 
   const guarded = new Hono<Env>();
+  guarded.onError(onError);
+  guarded.notFound((c) => c.json({ error: { code: 'not_found', message: 'There is nothing here' } }, 404));
   guarded.use('*', async (c, next) => {
     const header = c.req.header('authorization');
     const bearer = header && /^Bearer\s+(.+)$/i.exec(header)?.[1]?.trim();

@@ -46,6 +46,8 @@ export interface Tool {
   usesKey?: boolean;
   /** Made of other steps that keep their own records, such as handing work to an agent. */
   composite?: boolean;
+  /** Part of the platform itself. Nobody can put it on an agent's list. */
+  hidden?: boolean;
   /** Calling it ends the agent's turn. */
   ends?: boolean;
   timeoutMs?: number;

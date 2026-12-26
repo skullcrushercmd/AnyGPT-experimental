@@ -7,6 +7,7 @@ import { Notifier } from './app/notify.ts';
 import { Runs } from './app/runs.ts';
 import { Schedules } from './app/schedules.ts';
 import { SpendGuard } from './app/spend.ts';
+import { Care } from './care/care.ts';
 import type { Config } from './config.ts';
 import { GATEWAY_API } from './definitions/schema.ts';
 import { DragonflySaver } from './engine/checkpointer.ts';
@@ -69,6 +70,7 @@ export class Platform implements Services {
   readonly hooks: Hooks;
   readonly notifier: Notifier;
   readonly builder: Builder;
+  readonly care: Care;
   private policy: { at: number; value: Policy } | undefined;
   private secrets: { at: number; value: Promise<Record<string, string>> } | undefined;
 
@@ -120,9 +122,10 @@ export class Platform implements Services {
     this.hooks = new Hooks(this);
     this.notifier = new Notifier(this);
     this.builder = new Builder(this);
+    this.care = new Care(this);
     this.sandboxes = new Sandboxes({ store: this.store, driver: options.driver ?? (config.ORCH_SANDBOX === 'process' ? new ProcessDriver() : undefined), maxInstances: config.INCUS_MAX_INSTANCES });
     this.tools = new Registry({
-      builtins: [...webTools({ search: this.search, guard: this.guard }), ...codeTools({ guard: this.guard }), ...memoryTools(), ...platformTools(() => this), ...(options.extraTools ?? [])],
+      builtins: [...webTools({ search: this.search, guard: this.guard }), ...codeTools({ guard: this.guard }), ...memoryTools(), ...platformTools(() => this), ...this.care.tools(), ...(options.extraTools ?? [])],
       apis: this.apis,
       pool: this.pool,
       mcp: this.mcp,
@@ -148,8 +151,11 @@ export class Platform implements Services {
   chooseModels = (agent: string, candidates: string[]) => this.models.choose(agent, candidates);
   noteModel = (agent: string, model: string, good: boolean) => this.models.note(agent, model, good);
 
+  faulted = (error: unknown, run: Run) => this.care.faulted(error, run);
+
   /** Everything that follows when a run ends or waits. */
   async runEnded(run: Run): Promise<void> {
+    await this.care.noteEnd(run);
     await this.builder.finished(run);
     await this.notifier.runChanged(run);
   }
