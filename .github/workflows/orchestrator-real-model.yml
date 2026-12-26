@@ -82,6 +82,8 @@ jobs:
               env:
                   REAL_MODEL: ${{ matrix.model.name }}
                   SEARXNG_URL: http://127.0.0.1:8888
+                  # The smaller one is quick enough for a second question.
+                  REAL_LONG: ${{ matrix.model.name == 'qwen3.5-4b' && '1' || '' }}
               run: node test/real/run.ts ${{ matrix.job }}
             - name: The model's log
               if: failure()

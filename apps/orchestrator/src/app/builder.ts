@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { AgentSchema, DEFINITIONS, WorkflowSchema, type Api, type DefinitionKind } from '../definitions/schema.ts';
+import { AgentSchema, DEFINITIONS, WorkflowSchema, type Agent, type Api, type DefinitionKind } from '../definitions/schema.ts';
+import { runAgent } from '../engine/agent.ts';
+import type { Frame, RunContext } from '../engine/context.ts';
 import type { Tool } from '../engine/tool.ts';
 import { AppError, conflict, errorMessage, invalid } from '../errors.ts';
 import { sha256 } from '../ids.ts';
@@ -58,8 +60,11 @@ export function platformTools(platform: () => Platform): Tool[] {
       ends: true,
       inside: true,
       repeatable: true,
-      run: async (args) => {
+      timeoutMs: 1_800_000,
+      run: async (args, { ctx, frame, agent }) => {
         const plan = await complete(platform(), await checkPlan(platform(), args));
+        const missing = ctx.run.trigger === 'builder' ? await compare(ctx, frame, agent, plan) : [];
+        if (missing.length) throw invalid(`Not saved yet. ${DIFFERS}:\n${missing.map((line) => `- ${line}`).join('\n')}\nPut that right and hand in all of it again.`);
         return { text: plan.summary, data: plan };
       },
     },
@@ -109,6 +114,10 @@ async function complete(platform: Platform, plan: Plan): Promise<Plan> {
     if (kind !== 'agent') continue;
     const name = JSON.stringify(String(spec.name));
     const users = [...items.filter((other) => other.spec !== spec), ...saved.filter((other) => other.kind !== 'agent' || other.spec.name !== spec.name)];
+    for (const api of new Set([...saved, ...items].filter((other) => other.kind === 'api').map((other) => String(other.spec.name)))) {
+      const speaks = new RegExp(`\\b${api}["']? api\\b|\\bapi:? ["']?${api}\\b`, 'i').test(String(spec.instructions));
+      if (speaks && !JSON.stringify([spec.tools, items.filter((other) => other.kind === 'workflow')]).includes(`"api:${api}/`)) problems.push(`The agent ${name} is told to use the API "${api}", but has no tool from it. Add what it needs to its "tools", such as "api:${api}/*"`);
+    }
     if (!users.some((other) => JSON.stringify(other.spec).includes(name))) problems.push(`Nothing uses the agent ${name}, so it would never start. Add a workflow, such as {"kind":"workflow","spec":{"name":${JSON.stringify(`${String(spec.name)}-run`.slice(0, 63))},"pattern":{"type":"single","agent":${name}}}}`);
   }
   if (plan.starts === 'schedule' && !plan.schedules.length) problems.push('You say that a schedule starts it, but "schedules" is empty. Add {"name":...,"workflow":...,"cron":...,"timezone":...}');
@@ -116,6 +125,43 @@ async function complete(platform: Platform, plan: Plan): Promise<Plan> {
   if (!items.length && !plan.schedules.length) problems.push('There is nothing new in this');
   if (problems.length) throw invalid(`Not saved yet, something is missing:\n${problems.join('\n')}`);
   return { ...plan, items };
+}
+
+const DIFFERS = 'This doesn\'t do yet what was asked for';
+const CHECKER = AgentSchema.parse({
+  name: 'checker',
+  description: 'Compares what was built with what was asked for',
+  instructions: `Someone asked for something in plain words, and it was built as definitions for this platform. Does it do what was asked for?
+
+Go through the request part by part:
+- What sets it off? Times and days need a schedule that says the same. Watching something needs a monitor.
+- Where does it get what it works with? An agent can only use what is in its "tools", or what an earlier step hands it.
+- What does it have to do, pick out, add up or put in order? The instructions have to say so.
+- What has to come out, and in which form?
+
+Name only what was asked for and is missing or wrong, each in one sentence that says what to change. Leave out what could merely be nicer. If nothing is missing, give an empty list.`,
+  output: { type: 'json', schema: { type: 'object', properties: { missing: { type: 'array', items: { type: 'string' } } }, required: ['missing'], additionalProperties: false } },
+  skills: [],
+  maxSteps: 1,
+});
+
+/** Has the wish and the work compared with fresh eyes. After two rounds the work counts as it is. */
+async function compare(ctx: RunContext, frame: Frame, builder: Agent | null, plan: Plan): Promise<string[]> {
+  const earlier = (await ctx.services.store.tools.list(ctx.run.id)).filter((call) => call.tool === 'platform.submit' && call.status === 'failed' && `${call.error ?? ''}${call.result ?? ''}`.includes(DIFFERS));
+  if (earlier.length >= 2) return [];
+  try {
+    const result = await runAgent(ctx, {
+      agent: { ...CHECKER, ...(builder?.model ? { model: builder.model } : {}) },
+      frame: { ...frame, path: `${frame.path}/compare`, depth: frame.depth + 1 },
+      prompt: `What was asked for:\n${String(ctx.run.input)}\n\nWhat was built:\n${JSON.stringify({ starts: plan.starts, items: plan.items, schedules: plan.schedules }, null, 1)}`,
+      outside: false,
+    });
+    return (result.data as { missing: string[] }).missing.slice(0, 8);
+  } catch (error) {
+    // Whether it fits stays open then. That's no reason to hold it back.
+    if (error instanceof AppError && error.code === 'bad_output') return [];
+    throw error;
+  }
 }
 
 export async function checkPlan(platform: Platform, input: unknown): Promise<Plan> {

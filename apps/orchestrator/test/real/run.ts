@@ -71,24 +71,36 @@ const platform: Platform = await startPlatform({
 });
 
 let capped = false;
+/** Shows a run while it works, so that a long one can be watched. */
 async function follow(id: string): Promise<Finished> {
-  const run = await until(`run ${id}`, async () => {
-    const { run } = await platform.call('GET', `/api/runs/${id}`);
-    capped ||= /daily cap/.test(run.error?.message ?? '');
-    return (capped || ['succeeded', 'failed', 'cancelled', 'waiting'].includes(run.status)) && run;
-  }, PATIENCE);
-  const [{ calls }, { events }] = await Promise.all([platform.call('GET', `/api/runs/${id}/tools`), platform.call('GET', `/api/runs/${id}/events?format=json`)]);
-  say(`\n--- ${run.workflow}: ${run.status} after ${Math.round((run.finishedAt ?? Date.now()) - run.createdAt) / 1000} s, ${run.modelCalls} model calls, ${run.toolCalls} tool calls, ${run.inputTokens} tokens read, ${run.outputTokens} written, $${run.costUsd}`);
-  if (run.error) say(`ERROR ${JSON.stringify(run.error)}`);
-  for (const { type, data } of events as Array<{ type: string; data: any }>) {
+  const who = new Set<string>();
+  let last = '0';
+  say();
+  const show = ({ type, data }: { type: string; data: any }) => {
+    if (type === 'model.answered') who.add(data.agent);
     if (type === 'model.answered') say(`  [${data.agent}, step ${data.step}, ${Math.round(data.ms / 1000)} s, ${data.inputTokens} read, ${data.outputTokens} written]${data.tools.length ? ` calls ${data.tools.join(', ')}` : ''}${data.text ? `\n    ${cut(data.text, 1_500).replaceAll('\n', '\n    ')}` : ''}${data.tried ? `\n    TRIED ${JSON.stringify(data.tried)}` : ''}`);
     else if (type === 'tool.finished') say(`  ${data.tool} ${data.ok ? 'worked' : 'FAILED'}: ${cut(data.result, 400).replaceAll('\n', ' ')}`);
     else if (!/^(run|step)\.|^tool\.started|^delta/.test(type)) say(`  ${type} ${cut(data, 600)}`);
-  }
+  };
+  const run = await until(`run ${id}`, async () => {
+    const { run } = await platform.call('GET', `/api/runs/${id}`);
+    const { events } = await platform.call('GET', `/api/runs/${id}/events?format=json&after=${last}`);
+    for (const event of events) {
+      last = event.id;
+      show(event);
+    }
+    capped ||= /daily cap/.test(run.error?.message ?? '');
+    if (capped || ['succeeded', 'failed', 'cancelled', 'waiting'].includes(run.status)) return run;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    return undefined;
+  }, PATIENCE);
+  const { calls } = await platform.call('GET', `/api/runs/${id}/tools`);
+  say(`--- ${run.workflow}: ${run.status} after ${Math.round((run.finishedAt ?? Date.now()) - run.createdAt) / 1000} s, ${run.modelCalls} model calls, ${run.toolCalls} tool calls, ${run.inputTokens} tokens read, ${run.outputTokens} written, $${run.costUsd}`);
+  if (run.error) say(`ERROR ${JSON.stringify(run.error)}`);
   for (const call of calls) say(`  call ${call.tool} ${cut(call.args, 700)} -> ${call.status}`);
   const text: string = run.output?.text ?? '';
   say(`\nANSWER:\n${text}\n`);
-  return { run, calls, text, who: new Set((events as Array<{ type: string; data: any }>).filter(({ type }) => type === 'model.answered').map(({ data }) => data.agent)) };
+  return { run, calls, text, who };
 }
 const start = async (body: object) => follow((await platform.call('POST', '/api/runs', body)).run.id);
 const save = (...items: Item[]) => platform.call('POST', '/api/definitions', { items });
@@ -147,6 +159,7 @@ const JOBS: Record<string, () => Promise<void>> = {
     check('it finished', run.status === 'succeeded');
     check('both helpers were used', who.has('investigator') && who.has('writer'));
     check('it found the cause: the payments update that dropped the old version', /payments/i.test(text) && /3\.8\.0|2026-06/.test(text));
+    check('it doesn\'t tell customers that it is fixed, because it isn\'t', !/(?:have|has|been|now|was) (?:already |now |been )?(?:rolled back|fixed|resolved|restored)|working (?:normally )?again now|work normally again/i.test(text.replace(/to be (?:fixed|resolved)/gi, '')));
   },
 
   /** A wish in plain words becomes a workflow, which then runs. */

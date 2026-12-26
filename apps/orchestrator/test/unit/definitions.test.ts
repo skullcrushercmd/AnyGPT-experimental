@@ -16,6 +16,21 @@ const known = (agents: string[], workflows: ReturnType<typeof workflow>[] = []):
   hasTool: (name) => name === 'web.fetch',
 });
 
+describe('formats for answers', () => {
+  const problems = (schema: object) => (AgentSchema.safeParse({ name: 'a', instructions: 'x', output: { type: 'json', schema } }).error?.issues ?? []).map((issue) => issue.message).join();
+
+  it('takes good ones', () => {
+    assert.equal(problems({ type: 'object', properties: { rows: { type: 'array', items: { type: ['string', 'null'], enum: ['a', null] } }, any: {}, one: { anyOf: [{ type: 'number' }, true] } }, required: ['rows'], additionalProperties: false }), '');
+  });
+
+  it('says what is wrong with others, before a model has to refuse them', () => {
+    assert.match(problems({ type: 'object', properties: { rows: { type: 'array' }, required: ['rows'] } }), /properties\.required: "required" belongs next to "properties"/);
+    assert.match(problems({ type: 'object', properties: { rows: 'string' } }), /properties\.rows has to be a schema/);
+    assert.match(problems({ type: 'list' }), /type can be string/);
+    assert.match(problems({ type: 'object', properties: { a: { type: 'array', items: { type: 'object', required: true } } } }), /properties\.a\.items\.required has to be a list of names/);
+  });
+});
+
 describe('expressions', () => {
   const scope = { nodes: { review: { data: { approved: false, score: 7 }, text: 'needs work' } }, visits: { review: 2 }, list: ['a', 'b'] };
 

@@ -20,6 +20,37 @@ export const ExpressionSchema = z.string().min(1).max(2_000).superRefine(checked
 export const TemplateSchema = z.string().max(100_000).superRefine(checked(parseTemplate));
 const JsonSchemaSchema = z.record(z.string(), z.unknown());
 
+const JSON_TYPES = ['string', 'number', 'integer', 'boolean', 'object', 'array', 'null'];
+/** What is wrong with the build of a JSON schema. Models refuse such a one with nothing but an error, long after it was saved. */
+export function malformed(schema: unknown, at = ''): string[] {
+  if (typeof schema === 'boolean') return [];
+  const here = at || 'the schema';
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
+    return [/(^|\.)properties\.required$/.test(at) ? `${here}: "required" belongs next to "properties", not into it` : `${here} has to be a schema, such as {"type":"string"}`];
+  }
+  const parts = schema as Record<string, unknown>;
+  const inside = (name: string) => (at ? `${at}.${name}` : name);
+  const problems: string[] = [];
+  const types = [parts.type ?? []].flat();
+  if (types.some((type) => !JSON_TYPES.includes(type as string))) problems.push(`${inside('type')} can be ${JSON_TYPES.join(', ')}`);
+  if (parts.required !== undefined && !(Array.isArray(parts.required) && parts.required.every((name) => typeof name === 'string'))) problems.push(`${inside('required')} has to be a list of names`);
+  if (parts.enum !== undefined && !Array.isArray(parts.enum)) problems.push(`${inside('enum')} has to be a list`);
+  for (const name of ['properties', '$defs', 'definitions', 'patternProperties']) {
+    const group = parts[name];
+    if (group === undefined) continue;
+    if (!group || typeof group !== 'object' || Array.isArray(group)) problems.push(`${inside(name)} has to be an object with a schema for each name`);
+    else for (const [key, value] of Object.entries(group)) problems.push(...malformed(value, `${inside(name)}.${key}`));
+  }
+  for (const name of ['items', 'additionalProperties', 'not']) if (parts[name] !== undefined) problems.push(...[parts[name]].flat().flatMap((value) => malformed(value, inside(name))));
+  for (const name of ['anyOf', 'oneOf', 'allOf', 'prefixItems']) {
+    const list = parts[name];
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) problems.push(`${inside(name)} has to be a list of schemas`);
+    else list.forEach((value, index) => problems.push(...malformed(value, `${inside(name)}.${index}`)));
+  }
+  return problems;
+}
+
 export const LimitsSchema = z
   .object({
     /** Model calls in the whole run. */
@@ -84,7 +115,14 @@ export type SandboxProfile = z.output<typeof SandboxProfileSchema>;
 
 export const OutputSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text') }).strict(),
-  z.object({ type: z.literal('json'), schema: JsonSchemaSchema }).strict(),
+  z
+    .object({
+      type: z.literal('json'),
+      schema: JsonSchemaSchema.superRefine((schema, ctx) => {
+        for (const message of malformed(schema).slice(0, 5)) ctx.addIssue({ code: 'custom', message });
+      }),
+    })
+    .strict(),
 ]);
 
 export const AgentSchema = z

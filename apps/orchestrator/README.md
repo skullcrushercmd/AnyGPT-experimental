@@ -30,6 +30,18 @@ docker compose -f deploy/compose.yaml logs orchestrator   # your key
 
 Add `--profile watch` and set `OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318` for Grafana on port 3001. `deploy/orchestrator.service` runs it under systemd.
 
+### Models that take their time
+
+AnyGPT gives up on an answer after 30 seconds. Models that think first, and models on your own machine, often need longer, above all when they have tools. Start **AnyGPT** with `UPSTREAM_TIMEOUT_MS=300000` for them.
+
+For a small model on your own machine, also set these here:
+
+| Setting | Why |
+|---|---|
+| `ORCH_CONTEXT_TOKENS=30000` | No call gets bigger than the model can hold. Longer work is summed up on the way |
+| `ORCH_MODEL_CONCURRENCY=1` | One call at a time, instead of many that wait for each other |
+| `ORCH_MODEL_TIMEOUT_MS=1500000` | How long one answer may take. Without this: ten minutes |
+
 ## Build something
 
 - **In plain words:** write what should happen on the first page. It builds the agents and the workflow, tries them out, and asks before anything new may reach another site.
@@ -121,6 +133,11 @@ node --test 'test/unit/*.test.ts'
 TEST_DRAGONFLY_URL=redis://127.0.0.1:6399 node --test 'test/integration/*.test.ts'
 node --test test/e2e/programs.test.ts    # real processes. With ANYGPT_API_BIN, through the Rust gateway
 ```
+
+Two workflows on GitHub put a real model to work through the Rust gateway: it bills a customer, researches a question, finds the cause of an outage as a team, builds a workflow from plain words, and repairs a shop that stopped answering. Each prints all it did and said, next to what was right.
+
+- **For free:** `orchestrator-real-model.yml` runs Qwen 3.5 on GitHub's own machine and needs no key.
+- **With a stronger model:** `orchestrator-hosted-model.yml` starts by hand only. It takes the key from the repository secret `ORCH_PROVIDER_KEY` and stops at the cap you pick.
 
 | Folder | What is in it |
 |---|---|

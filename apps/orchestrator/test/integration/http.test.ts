@@ -214,7 +214,7 @@ describe('building from plain words', () => {
   it('builds, corrects itself, and saves', async () => {
     let tries = 0;
     t.say((request) => {
-      if (!request.tools) return 'unexpected';
+      if (!request.tools) return '{"missing":[]}';
       tries++;
       // The first try names an agent that isn't there.
       return { tools: [['platform_submit', tries === 1 ? { summary: 'x', starts: 'by hand', items: plan().items.slice(1) } : plan()]] };
@@ -239,22 +239,32 @@ describe('building from plain words', () => {
     const schedules = [{ name: 'sums-daily', workflow: 'sums', cron: '0 8 * * 1-5', timezone: 'America/New_York' }];
     const tries = [
       { items: [summer], starts: 'by hand' },
+      { items: [{ ...summer, spec: { ...summer.spec, instructions: 'Get the orders from the desk API and add up.', tools: [] } }, flow], starts: 'schedule', schedules },
       { items: [summer, flow], starts: 'schedule' },
       { items: [summer, flow, { kind: 'api', spec: { ...desk, operations: { list: desk.operations.list } } }], starts: 'schedule', schedules },
       { items: [summer, flow, { kind: 'api', spec: desk }], starts: 'schedule', schedules },
     ];
     const heard: string[] = [];
+    let compared = 0;
     t.say((request) => {
       const last = request.messages.at(-1)!;
+      if (!request.tools) {
+        assert.match(last.content!, /Every weekday at 8, add up the orders[\s\S]*"cron": "0 8/);
+        return JSON.stringify({ missing: compared++ ? [] : ['It should put the biggest amount first'] });
+      }
       if (last.role === 'tool') heard.push(last.content!);
-      return { tools: [['platform_submit', { summary: 'Adds up what is owed.', ...tries[heard.length] }]] };
+      return { tools: [['platform_submit', { summary: 'Adds up what is owed.', ...(tries[heard.length] ?? tries.at(-1)) }]] };
     });
     const { run } = (await call('POST', '/api/build', { wish: 'Every weekday at 8, add up the orders', save: true })).data;
     assert.equal((await t.platform.runs.wait(run.id, { timeoutMs: 5_000 })).status, 'succeeded');
-    assert.equal(heard.length, 3);
+    assert.equal(heard.length, 5);
     assert.match(heard[0]!, /Nothing uses the agent "summer"/);
-    assert.match(heard[1]!, /"schedules" is empty/);
-    assert.match(heard[2]!, /yours loses remind/);
+    assert.match(heard[1]!, /"summer" is told to use the API "desk", but has no tool from it/);
+    assert.match(heard[2]!, /"schedules" is empty/);
+    assert.match(heard[3]!, /yours loses remind/);
+    // Then the wish itself is compared with the work.
+    assert.match(heard[4]!, /doesn't do yet what was asked for:\n- It should put the biggest amount first/);
+    assert.equal(compared, 2);
     // What didn't change is left alone.
     const { build } = (await call('GET', `/api/runs/${run.id}`)).data;
     assert.deepEqual(build.items.map((item: { kind: string }) => item.kind), ['agent', 'workflow']);
