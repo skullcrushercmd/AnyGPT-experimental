@@ -120,6 +120,23 @@ describe('agents', () => {
     }
   });
 
+  it('works with less when the model holds less than was thought', async () => {
+    fresh();
+    onCall = () => 'y'.repeat(9_000);
+    await t.save(agent('squeezed', { tools: ['test.look'] }), flow('tight', { type: 'single', agent: 'squeezed' }));
+    let reads = 0;
+    let refused = 0;
+    t.say((request) => {
+      if (JSON.stringify(request.messages).length > 30_000 && ++refused) return { status: 400, error: "This model's maximum context length is 8192 tokens" };
+      if (/Sum up the work/.test(systemText(request))) return 'SUMMARY';
+      return reads++ < 6 ? { tools: [['test_look', { what: `part ${reads}` }]] } : 'Read it all';
+    });
+    const run = await t.work(await t.start('tight', 'Remember this task'));
+    assert.equal(run.output?.text, 'Read it all', JSON.stringify(run.error));
+    assert.equal(refused, 1);
+    assert.equal(t.model.requests.at(-1)!.messages[1]!.content, 'Remember this task');
+  });
+
   it('stops at its limits', async () => {
     await t.save(flow('cheap', { type: 'single', agent: 'solo' }, { limits: { maxModelCalls: 2 } }));
     t.say(() => ({ tools: [['test_do', {}]] }));

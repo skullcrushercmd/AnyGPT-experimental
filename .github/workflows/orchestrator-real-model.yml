@@ -1,6 +1,7 @@
 name: Orchestrator with a real model
 
-# Looks which free model a runner can carry. Nothing here needs a key.
+# Real work with a free model that runs on the runner itself, through the real gateway. Needs no key and costs
+# nothing. A wrong answer doesn't make it fail, since a small model is allowed to be weak: read the summary.
 on:
     push:
         branches: [agent-orchestrator]
@@ -19,45 +20,67 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
-    probe:
-        name: ${{ matrix.name }} on ${{ matrix.runner }}
-        runs-on: ${{ matrix.runner }}
-        timeout-minutes: 15
+    work:
+        name: ${{ matrix.job }} with ${{ matrix.model.name }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
         strategy:
             fail-fast: false
             matrix:
-                include:
-                    - { name: qwen-9b, model: 'unsloth/Qwen3.5-9B-GGUF:Q4_K_M', runner: ubuntu-latest, flags: '--reasoning off' }
-                    - { name: qwen-9b-q4_0, model: 'unsloth/Qwen3.5-9B-GGUF:Q4_0', runner: ubuntu-24.04-arm, flags: '--reasoning off' }
-                    - { name: qwen-4b, model: 'unsloth/Qwen3.5-4B-GGUF:Q4_K_M', runner: ubuntu-latest, flags: '--reasoning off' }
-                    - { name: lfm-8b-a1b, model: 'LiquidAI/LFM2.5-8B-A1B-GGUF:Q4_K_M', runner: ubuntu-latest, flags: '' }
-                    - { name: gemma-e4b, model: 'unsloth/gemma-4-E4B-it-GGUF:Q4_K_M', runner: ubuntu-latest, flags: '--reasoning off' }
+                job: [tools, research, teamwork, words, monitor]
+                model:
+                    - { name: qwen3.5-9b, file: 'unsloth/Qwen3.5-9B-GGUF:Q4_K_M' }
+                    - { name: qwen3.5-4b, file: 'unsloth/Qwen3.5-4B-GGUF:Q4_K_M' }
+        services:
+            dragonfly:
+                image: docker.dragonflydb.io/dragonflydb/dragonfly:latest
+                ports:
+                    - 6399:6379
+                options: --ulimit memlock=-1
+        env:
+            TEST_DRAGONFLY_URL: redis://127.0.0.1:6399
+            ANYGPT_API_BIN: ${{ github.workspace }}/apps/api-rs/target/release/anygpt-api
         steps:
             - uses: actions/checkout@v4
             - uses: actions/setup-node@v4
               with:
                   node-version: 24
-            - name: Room
-              run: nproc; free -m; lscpu | grep -iE 'model name'
-            - name: llama.cpp
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.3.14
+            - name: The model
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
-                  ARCH=$([ "$(uname -m)" = aarch64 ] && echo arm64 || echo x64)
-                  # Its newest release holds no programs. Those are under the build numbers.
-                  URL=$(gh api 'repos/ggml-org/llama.cpp/releases?per_page=30' --jq "[.[].assets[]|select(.name|test(\"-bin-ubuntu-$ARCH.tar.gz$\"))][0].browser_download_url")
-                  echo "$URL"; curl -fsSL "$URL" -o llama.tar.gz
-                  mkdir llama && tar xzf llama.tar.gz -C llama --strip-components=1 && ls llama | head -50
-                  ./llama/llama-server --version
-                  ./llama/llama-server --help | grep -A3 -iE -- '--reasoning|--cache-ram|--parallel|--ctx-size|--swa-full' | head -60
-            - name: The model
+                  # The newest release of llama.cpp holds no programs. Those are under the build numbers.
+                  URL=$(gh api 'repos/ggml-org/llama.cpp/releases?per_page=30' --jq '[.[].assets[]|select(.name|test("-bin-ubuntu-x64.tar.gz$"))][0].browser_download_url')
+                  echo "$URL"; mkdir "$RUNNER_TEMP/llama"; curl -fsSL "$URL" | tar xz -C "$RUNNER_TEMP/llama" --strip-components=1
+                  # Its long thinking is off: on four processor cores that alone would take minutes for every step.
+                  nohup "$RUNNER_TEMP/llama/llama-server" -hf '${{ matrix.model.file }}' --alias '${{ matrix.model.name }}' --no-mmproj --jinja --reasoning off -c 32768 -np 1 --host 127.0.0.1 --port 11434 > "$RUNNER_TEMP/llama.log" 2>&1 &
+            - name: A search server
+              run: docker run -d --name searxng -p 127.0.0.1:8888:8080 -v "$PWD/apps/orchestrator/deploy/searxng.yml:/etc/searxng/settings.yml:ro" docker.io/searxng/searxng:latest
+            - name: Install
+              run: bun install 2>&1 | tail -n 5
+            - name: The gateway, if it was built before
+              id: binary
+              uses: actions/cache/restore@v4
+              with:
+                  path: apps/api-rs/target/release/anygpt-api
+                  key: anygpt-api-${{ runner.os }}-${{ hashFiles('apps/api-rs/Cargo.lock', 'apps/api-rs/Cargo.toml', 'apps/api-rs/src/**') }}
+            - name: Build the gateway
+              if: steps.binary.outputs.cache-hit != 'true'
+              working-directory: apps/api-rs
+              run: cargo build --release --bin anygpt-api 2>&1 | tail -n 5
+            - name: Wait for the model
               run: |
-                  nohup ./llama/llama-server -hf '${{ matrix.model }}' --no-mmproj --jinja -c 32768 -np 1 --host 127.0.0.1 --port 11434 --alias local ${{ matrix.flags }} > llama.log 2>&1 &
-                  for i in $(seq 1 150); do curl -sf http://127.0.0.1:11434/health >/dev/null && break; sleep 2; done
-                  curl -sf http://127.0.0.1:11434/health || { tail -n 40 llama.log; exit 1; }
-                  du -shL ~/.cache/huggingface ~/.cache/llama.cpp 2>/dev/null || true; free -m
-            - name: Try it
-              run: node apps/orchestrator/test/real/probe.mjs local
-            - name: Afterwards
-              if: always()
-              run: free -m; grep -iE 'prompt eval|  eval time|error' llama.log | tail -n 30
+                  for i in $(seq 1 200); do curl -sf http://127.0.0.1:11434/health >/dev/null && break; sleep 2; done
+                  curl -sf http://127.0.0.1:11434/health || { tail -n 40 "$RUNNER_TEMP/llama.log"; exit 1; }
+            - name: Work
+              working-directory: apps/orchestrator
+              env:
+                  REAL_MODEL: ${{ matrix.model.name }}
+                  SEARXNG_URL: http://127.0.0.1:8888
+              run: node test/real/run.ts ${{ matrix.job }}
+            - name: The model's log
+              if: failure()
+              run: tail -n 40 "$RUNNER_TEMP/llama.log"; docker logs --tail 20 searxng

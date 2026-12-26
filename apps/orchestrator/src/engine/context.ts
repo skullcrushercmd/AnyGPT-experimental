@@ -15,6 +15,8 @@ import type { ToolSource } from '../tools/registry.ts';
 export interface EngineConfig {
   defaultModel: string;
   deciderModel: string;
+  /** The most tokens any model call may hold. */
+  contextTokens?: number;
   /** Used when a workflow sets no limit of its own. */
   defaultLimits: { maxModelCalls: number; maxToolCalls: number; timeoutMs: number };
 }

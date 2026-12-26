@@ -109,6 +109,7 @@ export class Platform implements Services {
     this.config = {
       defaultModel: config.ORCH_DEFAULT_MODEL,
       deciderModel: config.ORCH_DECIDER_MODEL ?? config.ORCH_DEFAULT_MODEL,
+      contextTokens: config.ORCH_CONTEXT_TOKENS,
       defaultLimits: { maxModelCalls: 500, maxToolCalls: 2_000, timeoutMs: 24 * 3_600_000 },
     };
     this.store = new Store(kv, {

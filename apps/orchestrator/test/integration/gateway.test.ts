@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { Gateway, type ChatRequest } from '../../src/gateway/chat.ts';
+import { Gateway, tooLong, type ChatRequest } from '../../src/gateway/chat.ts';
 import { Pricing } from '../../src/gateway/pricing.ts';
 import { OPEN_POLICY, Pool } from '../../src/pool/pool.ts';
 import { testKv } from '../support/kv.ts';
@@ -33,6 +33,32 @@ describe('calling models', () => {
     assert.equal(live, reply.text);
     assert.equal(reply.costUsd, 36);
     assert.ok(reply.requestId?.startsWith('req-'));
+  });
+
+  it('keeps what a model thinks out of its answer', async () => {
+    const say = async (text: string) => {
+      script = () => text;
+      let live = '';
+      const reply = await gateway.chat(ask({ onText: (piece) => (live += piece) }));
+      assert.equal(live, reply.text);
+      return [reply.text, reply.thinking];
+    };
+    assert.deepEqual(await say('<think>Is it blue? Yes, it is.</think>\n\nIt is blue.'), ['It is blue.', 'Is it blue? Yes, it is.']);
+    assert.deepEqual(await say('\n<thinking>one</thinking><think>two</think>{"a":1}'), ['{"a":1}', 'onetwo']);
+    // Not thinking, only an answer that has to do with it.
+    assert.deepEqual(await say('Put it into <think> and </think>.'), ['Put it into <think> and </think>.', '']);
+    assert.deepEqual(await say('<thin'), ['<thin', '']);
+    script = () => '<think>Hmm, let me see';
+    await assert.rejects(gateway.chat(ask({ models: ['thinker'] })), /thought about it, but gave no answer/);
+  });
+
+  it('says so when a conversation does not fit, and does not send it again', async () => {
+    for (const error of ['This model\'s maximum context length is 8192 tokens', 'the request exceeds the available context size, try increasing it', 'prompt is too long: 210000 tokens > 200000 maximum']) {
+      const from = server.requests.length;
+      script = () => ({ status: 500, error });
+      await assert.rejects(gateway.chat(ask({ models: [`small-${from}`] })), (thrown) => tooLong(thrown));
+      assert.equal(server.requests.length - from, 1);
+    }
   });
 
   it('puts tool calls together from their pieces', async () => {

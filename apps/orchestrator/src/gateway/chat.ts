@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { AppError, errorMessage } from '../errors.ts';
 import { restFromHeaders, ResourceRefused, type Policy, type Pool } from '../pool/pool.ts';
 import type { Pricing } from './pricing.ts';
+import { Thinking } from './thinking.ts';
 
 export interface ToolCall {
   id: string;
@@ -40,6 +41,8 @@ export interface ChatRequest {
 
 export interface ChatReply {
   text: string;
+  /** What it thought first, when AnyGPT passes that on. */
+  thinking: string;
   toolCalls: ToolCall[];
   model: string;
   finishReason: string;
@@ -54,6 +57,10 @@ export interface ChatReply {
   /** What went wrong before this answer came. */
   tried: Array<{ model: string; error: string }>;
 }
+
+/** The conversation doesn't fit into the model. Sending it again won't help, a shorter one will. */
+export const tooLong = (error: unknown): boolean => error instanceof ModelError && TOO_LONG.test(error.message);
+const TOO_LONG = /context (?:length|size|window)|maximum context|too many (?:input )?tokens|(?:prompt|input|request) is too long|exceeds? .{0,40}(?:context|tokens? limit|token count)/i;
 
 /** The gateway or the model failed. `retry` says whether the same request may work later. */
 export class ModelError extends AppError {
@@ -143,10 +150,10 @@ export class Gateway {
       restUntil = restFromHeaders(response.status, Object.fromEntries(response.headers));
       if (!response.ok) throw await failure(response, model);
       const reply = await readAnswer(response, request, started);
-      const usage = reply.usage ?? { inputTokens: estimateTokens(request.messages) + estimateTokens(request.tools ?? []), outputTokens: estimateTokens(reply.text) + estimateTokens(reply.toolCalls), estimated: true };
+      const usage = reply.usage ?? { inputTokens: estimateTokens(request.messages) + estimateTokens(request.tools ?? []), outputTokens: estimateTokens(reply.thinking) + estimateTokens(reply.text) + estimateTokens(reply.toolCalls), estimated: true };
       const costUsd = this.options.pricing.cost(model, usage.inputTokens, usage.outputTokens) ?? null;
       const latencyMs = Date.now() - started;
-      if (!reply.text && !reply.toolCalls.length && reply.finishReason !== 'length') throw new ModelError(`${model} answered with nothing`, { retry: true });
+      if (!reply.text && !reply.toolCalls.length && reply.finishReason !== 'length') throw new ModelError(reply.thinking ? `${model} thought about it, but gave no answer` : `${model} answered with nothing`, { retry: true });
       await lease.release({ result: 'ok', latencyMs, costUsd: costUsd ?? 0, tokens: usage.inputTokens + usage.outputTokens, restUntil });
       await this.options.pool.report(`model:${model}`, MODEL_BREAKER, { result: 'ok', latencyMs });
       return { ...reply, model, usage, costUsd, latencyMs, waitedMs: lease.waitedMs, requestId: response.headers.get('x-request-id') };
@@ -249,22 +256,28 @@ function toWire(message: Message): Record<string, unknown> {
 interface Chunk {
   error?: { message?: string; code?: unknown } | string;
   choices?: Array<{
-    delta?: { content?: string | null; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }> };
-    message?: { content?: string | null; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }> };
+    delta?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }> };
+    message?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }> };
     finish_reason?: string | null;
   }>;
   usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
 }
 
-type Answer = Pick<ChatReply, 'text' | 'toolCalls' | 'finishReason' | 'firstMs'> & { usage?: ChatReply['usage'] };
+type Answer = Pick<ChatReply, 'text' | 'thinking' | 'toolCalls' | 'finishReason' | 'firstMs'> & { usage?: ChatReply['usage'] };
 
 async function readAnswer(response: Response, request: ChatRequest, started: number): Promise<Answer> {
   const calls: Array<{ id: string; name: string; arguments: string }> = [];
+  const thinking = new Thinking();
   let text = '';
   let finishReason = '';
   let firstMs = 0;
   let usage: ChatReply['usage'] | undefined;
 
+  const say = (piece: string) => {
+    if (!piece) return;
+    text += piece;
+    request.onText?.(piece);
+  };
   const take = (chunk: Chunk) => {
     if (chunk.error) throw new ModelError(typeof chunk.error === 'string' ? chunk.error : (chunk.error.message ?? 'The model stopped with an error'), { retry: true });
     if (chunk.usage && typeof chunk.usage.prompt_tokens === 'number') {
@@ -274,10 +287,8 @@ async function readAnswer(response: Response, request: ChatRequest, started: num
     if (!choice) return;
     const part = choice.delta ?? choice.message;
     if (part && !firstMs && (part.content || part.tool_calls?.length)) firstMs = Date.now() - started;
-    if (part?.content) {
-      text += part.content;
-      request.onText?.(part.content);
-    }
+    if (part?.content) say(thinking.take(part.content));
+    else if (part) thinking.text += part.reasoning ?? part.reasoning_content ?? '';
     part?.tool_calls?.forEach((call, position) => {
       // Most providers number the pieces. For the rest, a new id starts a new call.
       const index = 'index' in call && typeof call.index === 'number' ? call.index : call.id && calls.some((known) => known.id === call.id) ? calls.findIndex((known) => known.id === call.id) : call.id ? calls.length : Math.max(0, calls.length - 1 + position);
@@ -308,8 +319,9 @@ async function readAnswer(response: Response, request: ChatRequest, started: num
     }
     if (!ended && !finishReason) throw new ModelError('The answer broke off before it was finished', { retry: true });
   }
+  say(thinking.end());
   const toolCalls = calls.filter((call) => call?.name).map((call, index) => ({ ...call, id: call.id || `call_${index}` }));
-  return { text, toolCalls, finishReason: finishReason || 'stop', firstMs: firstMs || Date.now() - started, usage };
+  return { text, thinking: thinking.text.trim(), toolCalls, finishReason: finishReason || 'stop', firstMs: firstMs || Date.now() - started, usage };
 }
 
 /** The data of each server-sent event. */
@@ -343,7 +355,7 @@ async function failure(response: Response, model: string): Promise<ModelError> {
   } catch {
     // Not JSON. The text itself will do.
   }
-  const retry = response.status === 408 || response.status === 409 || response.status === 429 || response.status >= 500;
+  const retry = (response.status === 408 || response.status === 409 || response.status === 429 || response.status >= 500) && !TOO_LONG.test(message);
   return new ModelError(`${model}: ${message || `HTTP ${response.status}`}`, { status: response.status, retry });
 }
 

@@ -1,7 +1,7 @@
 import type { Agent, OutputSchema } from '../definitions/schema.ts';
 import type { z } from 'zod';
 import { AppError } from '../errors.ts';
-import { estimateTokens, type ChatReply, type Message } from '../gateway/chat.ts';
+import { estimateTokens, tooLong, type ChatReply, type Message } from '../gateway/chat.ts';
 import { redactText, truncate } from '../redact.ts';
 import type { ChatTurn } from '../store/runs.ts';
 import { settleAll, type Frame, type RunContext } from './context.ts';
@@ -104,16 +104,29 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
 
   let repairs = 0;
   let better = 0;
+  // What the tools take up isn't there for the conversation, and the answer needs a place too.
+  const most = ctx.services.config.contextTokens;
+  let room = most ? Math.max(1_500, Math.min(agent.contextTokens, most - estimateTokens(specs) - Math.min(agent.maxOutputTokens ?? 4_000, most / 4))) : agent.contextTokens;
   for (let step = 1; ; step++) {
     const news = await task.inbox?.(step);
     if (news) {
       messages.push({ role: 'user', content: news.text });
       outside ||= news.outside;
     }
-    messages = await fit(ctx, frame, agent, messages, models, step);
+    messages = await fit(ctx, frame, agent, room, messages, models, `${step}`);
     const last = step >= agent.maxSteps;
     if (last && specs.length) messages.push({ role: 'user', content: 'You have no steps left. Answer now with what you have, and say plainly what is not done.' });
-    const reply = await ask(ctx, task, { messages, models: models.slice(better), specs, last, step, output });
+    let reply: Awaited<ReturnType<typeof ask>> | undefined;
+    for (let tries = 1; !reply; tries++) {
+      try {
+        reply = await ask(ctx, task, { messages, models: models.slice(better), specs, last, step, output });
+      } catch (error) {
+        if (!tooLong(error) || tries > 3) throw error;
+        // The model holds less than it was thought to. From now on this agent works with less.
+        room = Math.max(1_500, Math.floor(Math.min(room, estimateTokens(messages)) * 0.6));
+        messages = await fit(ctx, frame, agent, room, messages, models, `${step}.${tries}`);
+      }
+    }
     messages.push({ role: 'assistant', content: reply.text, ...(reply.toolCalls.length ? { toolCalls: reply.toolCalls } : {}) });
 
     if (reply.toolCalls.length && !last) {
@@ -305,8 +318,8 @@ function systemText(ctx: RunContext, task: AgentTask, output: Output): string {
 const goalOf = (messages: Message[]) => messages.filter((message) => message.role === 'user').slice(0, 1).map((message) => message.content).join('');
 
 /** Keeps a long conversation within the agent's limit by summing up its older part. */
-async function fit(ctx: RunContext, frame: Frame, agent: Agent, messages: Message[], models: string[], step: number): Promise<Message[]> {
-  if (estimateTokens(messages) <= agent.contextTokens) return messages;
+async function fit(ctx: RunContext, frame: Frame, agent: Agent, room: number, messages: Message[], models: string[], step: string): Promise<Message[]> {
+  if (estimateTokens(messages) <= room) return messages;
   const [system, ...rest] = messages as [Message, ...Message[]];
   const task = rest[0]!;
   // Keep the newest part whole. It must not start with a tool result, whose call would be missing.
@@ -314,13 +327,13 @@ async function fit(ctx: RunContext, frame: Frame, agent: Agent, messages: Messag
   let size = 0;
   while (from > 1) {
     size += estimateTokens(rest[from - 1]);
-    if (size > agent.contextTokens * 0.4 && from < rest.length) break;
+    if (size > room * 0.4 && from < rest.length) break;
     from--;
   }
   while (from < rest.length && rest[from]!.role === 'tool') from++;
   const older = rest.slice(1, from);
-  const recent = rest.slice(from).map((message) => ({ ...message, content: truncate(message.content, Math.floor(agent.contextTokens * 1.2)) }) as Message);
-  if (!older.length) return [system, { ...task, content: truncate(task.content, Math.floor(agent.contextTokens * 1.2)) } as Message, ...recent];
+  const recent = rest.slice(from).map((message) => ({ ...message, content: truncate(message.content, Math.floor(room * 1.2)) }) as Message);
+  if (!older.length) return [system, { ...task, content: truncate(task.content, Math.floor(room * 1.2)) } as Message, ...recent];
 
   const summary = await ctx.once(`${frame.path}/sum${step}`, async () => {
     await ctx.beforeModel();
@@ -334,7 +347,7 @@ async function fit(ctx: RunContext, frame: Frame, agent: Agent, messages: Messag
           role: 'system',
           content: `Sum up the work so far for the agent that has to go on with it. Keep every fact, name, number, path and decision it will need, what was tried and failed, and what is still open. Leave out everything else. ${OUTSIDE_NOTE}`,
         },
-        { role: 'user', content: truncate(text, Math.floor(agent.contextTokens * 3)) },
+        { role: 'user', content: truncate(text, Math.floor(room * 3)) },
       ],
       owner: ctx.run.id,
       priority: ctx.run.priority,

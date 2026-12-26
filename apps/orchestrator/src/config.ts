@@ -51,7 +51,14 @@ const EnvSchema = z.object({
   /** Models that agents with `auto` may choose from, when they name none themselves. */
   ORCH_MODEL_CANDIDATES: list,
   ORCH_EMBEDDING_MODEL: z.string().optional(),
-  ORCH_MODEL_TIMEOUT_MS: int(180_000, 1_000),
+  /** The most tokens one model call may hold. For models with a small window. Default: what each agent says. */
+  ORCH_CONTEXT_TOKENS: z
+    .string()
+    .optional()
+    .transform((value) => (value ? Number(value) : undefined))
+    .pipe(z.number().int().min(4_000).optional()),
+  /** Models that think first can take minutes for one answer. */
+  ORCH_MODEL_TIMEOUT_MS: int(600_000, 1_000),
   ORCH_MODEL_RETRIES: int(2, 0),
   /** Everything together may cost this much a day (UTC). Can also be set on the web page. Empty: no cap. */
   ORCH_DAILY_USD: z

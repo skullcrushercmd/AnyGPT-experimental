@@ -61,7 +61,7 @@ export async function until<T>(what: string, look: () => Promise<T | undefined |
 }
 
 /** The AnyGPT gateway with the given upstreams. `models` says which model comes from which. */
-export async function startGateway(binary: string, upstreams: Array<{ id: string; url: string; apiKey?: string; models: string[] }>) {
+export async function startGateway(binary: string, upstreams: Array<{ id: string; url: string; apiKey?: string; models: string[] }>, more: Record<string, string> = {}) {
   const folder = await mkdtemp(join(tmpdir(), 'orch-gateway-'));
   const port = await freePort();
   const file = async (name: string, content: unknown) => {
@@ -88,6 +88,7 @@ export async function startGateway(binary: string, upstreams: Array<{ id: string
       API_KEYS_FILE: await file('keys.json', { [TEST_KEY]: user, [pbkdf2Sync(TEST_KEY, 'anygpt-api', 20_000, 32, 'sha256').toString('hex')]: user }),
       API_MODELS_FILE: await file('models.json', { object: 'list', data: upstreams.flatMap(({ id, models }) => models.map((model) => ({ id: model, object: 'model', created: 1_700_000_000, owned_by: id, providers: 1, throughput: 50, capabilities: ['text', 'tool_calling'] }))) }),
       API_TIERS_FILE: join(GATEWAY, 'tiers.json'),
+      ...more,
     },
   });
   const baseUrl = `http://127.0.0.1:${port}/v1`;
