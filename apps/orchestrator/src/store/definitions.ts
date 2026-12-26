@@ -1,8 +1,8 @@
 import { script, type Kv } from '../kv/client.ts';
 import { AppError, conflict, invalid, notFound } from '../errors.ts';
 import { sha256 } from '../ids.ts';
-import { DEFINITIONS, type Agent, type DefinitionKind, type DefinitionOf, type HttpTool, type McpServer, type Monitor, type Skill, type Workflow } from '../definitions/schema.ts';
-import { toGraph } from '../definitions/patterns.ts';
+import { DEFINITIONS, type Agent, type DefinitionKind, type DefinitionOf, type Ability, type Api, type McpServer, type Monitor, type Skill, type Workflow } from '../definitions/schema.ts';
+import { agentsOf, toGraph } from '../definitions/patterns.ts';
 import { teamCycle, validateWorkflow, type Known, type Problem } from '../definitions/validate.ts';
 
 export interface Stored<K extends DefinitionKind> {
@@ -17,7 +17,8 @@ export interface Bundle {
   workflow: Workflow;
   agents: Record<string, Agent>;
   workflows: Record<string, Workflow>;
-  httpTools: Record<string, HttpTool>;
+  apis: Record<string, Api>;
+  abilities: Record<string, Ability>;
   mcpServers: Record<string, McpServer>;
   skills: Record<string, Skill>;
 }
@@ -112,6 +113,15 @@ export class DefinitionStore {
       if (cycle) problems.push({ at: 'team', message: `Teams hand work in a circle: ${cycle.join(' > ')}` });
       return problems;
     }
+    if (kind === 'ability') {
+      const known = await this.known(drafts);
+      const problems: Problem[] = [];
+      (parsed.data as Ability).providers.forEach(({ tool }, index) => {
+        if (tool.startsWith('ability:') || tool.endsWith('*')) problems.push({ at: `providers.${index}`, message: 'Name one tool that is not an ability itself' });
+        else if (!known.hasTool(tool)) problems.push({ at: `providers.${index}`, message: `There is no tool "${tool}"` });
+      });
+      return problems;
+    }
     if (kind === 'monitor') {
       const monitor = parsed.data as Monitor;
       const known = await this.known(drafts);
@@ -128,30 +138,34 @@ export class DefinitionStore {
   }
 
   private async known(drafts: Draft[]): Promise<Known & { skills: Set<string> }> {
-    const [agents, workflows, http, mcp, skills] = await Promise.all([
+    const [agents, workflows, apis, abilities, mcp, skills] = await Promise.all([
       this.list('agent'),
       this.list('workflow'),
-      this.list('http-tool'),
+      this.list('api'),
+      this.list('ability'),
       this.list('mcp-server'),
       this.list('skill'),
     ]);
     const builtin = this.builtinTools();
-    const draftNames = (kind: DefinitionKind) => drafts.filter((draft) => draft.kind === kind).map((draft) => (draft.spec as { name: string }).name);
-    const httpNames = new Set([...http.map((tool) => tool.name), ...draftNames('http-tool')]);
-    const mcpNames = new Set([...mcp.map((server) => server.name), ...draftNames('mcp-server')]);
-    const agentMap = new Map(agents.map((item) => [item.name, item.spec]));
-    const workflowMap = new Map(workflows.map((item) => [item.name, item.spec]));
-    for (const draft of drafts) {
-      if (draft.kind === 'agent') agentMap.set((draft.spec as Agent).name, draft.spec as Agent);
-      if (draft.kind === 'workflow') workflowMap.set((draft.spec as Workflow).name, draft.spec as Workflow);
-    }
+    const merged = <K extends DefinitionKind>(kind: K, saved: Stored<K>[]) =>
+      new Map<string, DefinitionOf<K>>([
+        ...saved.map((item) => [item.name, item.spec] as const),
+        ...drafts.filter((draft) => draft.kind === kind).map((draft) => [(draft.spec as { name: string }).name, draft.spec as DefinitionOf<K>] as const),
+      ]);
+    const apiMap = merged('api', apis);
+    const abilityMap = merged('ability', abilities);
+    const mcpMap = merged('mcp-server', mcp);
+    const workflowMap = merged('workflow', workflows);
     return {
-      agents: agentMap,
+      agents: merged('agent', agents),
       workflows: workflowMap,
-      skills: new Set([...skills.map((skill) => skill.name), ...draftNames('skill')]),
+      skills: new Set(merged('skill', skills).keys()),
       hasTool(name) {
-        if (name.startsWith('http:')) return httpNames.has(name.slice(5));
-        if (name.startsWith('mcp:')) return /^mcp:[^/]+\/.+$/.test(name) && mcpNames.has(name.slice(4).split('/')[0]!);
+        const { source, owner, item } = parseToolName(name);
+        if (source === 'api') return item === '*' ? apiMap.has(owner) : Boolean(item && apiMap.get(owner)?.operations[item]);
+        if (source === 'ability') return abilityMap.has(owner);
+        if (source === 'workflow') return workflowMap.has(owner);
+        if (source === 'mcp') return Boolean(item) && mcpMap.has(owner);
         return builtin.includes(name) || (name.endsWith('.*') && builtin.some((tool) => tool.startsWith(name.slice(0, -1))));
       },
     };
@@ -208,54 +222,54 @@ export class DefinitionStore {
     await this.kv.publish('definitions', `${kind} ${name}`);
   }
 
+  /** What would break if this went away. */
   private async usedBy(kind: DefinitionKind, name: string): Promise<string[]> {
+    if (kind === 'monitor') return [];
+    const isIt = (tool: string) => {
+      const parsed = parseToolName(tool);
+      return parsed.owner === name && parsed.source === (kind === 'mcp-server' ? 'mcp' : kind);
+    };
     const users: string[] = [];
-    if (kind === 'monitor') return users;
-    if (kind === 'skill') {
-      for (const agent of await this.list('agent')) {
-        if (Array.isArray(agent.spec.skills) && agent.spec.skills.includes(name)) users.push(`agent ${agent.name}`);
-      }
-      return users;
+    for (const { spec } of await this.list('monitor')) {
+      const responds = (kind === 'workflow' && spec.respond.workflow === name) || (kind === 'agent' && spec.respond.agent === name);
+      if (responds || (spec.source.type === 'tool' && isIt(spec.source.tool))) users.push(`monitor ${spec.name}`);
     }
-    for (const monitor of await this.list('monitor')) {
-      const { source, respond } = monitor.spec;
-      const tool = source.type === 'tool' ? source.tool : '';
-      if (respond.workflow === name && kind === 'workflow') users.push(`monitor ${monitor.name}`);
-      if (respond.agent === name && kind === 'agent') users.push(`monitor ${monitor.name}`);
-      if ((kind === 'http-tool' && tool === `http:${name}`) || (kind === 'mcp-server' && tool.startsWith(`mcp:${name}/`))) users.push(`monitor ${monitor.name}`);
+    for (const { spec } of await this.list('ability')) if (spec.providers.some((provider) => isIt(provider.tool))) users.push(`ability ${spec.name}`);
+    for (const { spec } of await this.list('agent')) {
+      if (spec.name === name && kind === 'agent') continue;
+      const uses =
+        spec.tools.some(isIt) || (kind === 'agent' && spec.team.includes(name)) || (kind === 'skill' && Array.isArray(spec.skills) && spec.skills.includes(name));
+      if (uses) users.push(`agent ${spec.name}`);
     }
-    if (kind !== 'workflow') {
-      const prefix = kind === 'http-tool' ? `http:${name}` : `mcp:${name}/`;
-      for (const agent of await this.list('agent')) {
-        const uses = kind === 'agent' ? agent.spec.team.includes(name) : agent.spec.tools.some((tool) => tool === prefix || (kind === 'mcp-server' && tool.startsWith(prefix)));
-        if (uses) users.push(`agent ${agent.name}`);
-      }
-    }
-    for (const workflow of await this.list('workflow')) {
-      if (kind === 'workflow' && workflow.name === name) continue;
-      const nodes = Object.values(toGraph(workflow.spec.pattern).nodes);
-      const uses = nodes.some((node) => {
-        if (kind === 'agent') return ((node.type === 'agent' || node.type === 'map') && node.agent === name) || (node.type === 'agent' && node.team?.includes(name));
-        if (kind === 'workflow') return node.type === 'workflow' && node.workflow === name;
-        if (node.type !== 'tool') return false;
-        return kind === 'http-tool' ? node.tool === `http:${name}` : node.tool.startsWith(`mcp:${name}/`);
-      });
-      if (uses) users.push(`workflow ${workflow.name}`);
+    for (const { spec } of await this.list('workflow')) {
+      if (spec.name === name && kind === 'workflow') continue;
+      const uses = Object.values(toGraph(spec.pattern).nodes).some(
+        (node) =>
+          (kind === 'agent' && agentsOf(node).includes(name)) ||
+          (kind === 'workflow' && node.type === 'workflow' && node.workflow === name) ||
+          (node.type === 'tool' && isIt(node.tool)),
+      );
+      if (uses) users.push(`workflow ${spec.name}`);
     }
     return users;
   }
 
   /** Freezes a workflow (or one agent on its own) with everything it can reach. */
   async bundle(target: { workflow: string } | { agent: string }): Promise<{ hash: string; bundle: Bundle; version: number | null }> {
-    const [agents, workflows, http, mcp, skills] = await Promise.all([
+    const [agents, workflows, apis, abilities, mcp, skills] = await Promise.all([
       this.list('agent'),
       this.list('workflow'),
-      this.list('http-tool'),
+      this.list('api'),
+      this.list('ability'),
       this.list('mcp-server'),
       this.list('skill'),
     ]);
     const byName = <T extends { name: string }>(items: T[]) => new Map(items.map((item) => [item.name, item]));
-    const all = { agents: byName(agents), workflows: byName(workflows), http: byName(http), mcp: byName(mcp) };
+    const all = { agents: byName(agents), workflows: byName(workflows), apis: byName(apis), abilities: byName(abilities), mcp: byName(mcp) };
+    const need = <T>(found: T | undefined, what: string): T => {
+      if (!found) throw invalid(`There is no ${what}`);
+      return found;
+    };
 
     let root: Workflow;
     let version: number | null = null;
@@ -269,37 +283,33 @@ export class DefinitionStore {
       root = DEFINITIONS.workflow.parse({ name: target.agent, pattern: { type: 'single', agent: target.agent }, exposeAsModel: false });
     }
 
-    const bundle: Bundle = { workflow: root, agents: {}, workflows: {}, httpTools: {}, mcpServers: {}, skills: {} };
+    const bundle: Bundle = { workflow: root, agents: {}, workflows: {}, apis: {}, abilities: {}, mcpServers: {}, skills: {} };
     const addTool = (tool: string) => {
-      if (tool.startsWith('http:')) {
-        const found = all.http.get(tool.slice(5));
-        if (!found) throw invalid(`There is no tool "${tool}"`);
-        bundle.httpTools[found.name] = found.spec;
-      } else if (tool.startsWith('mcp:')) {
-        const found = all.mcp.get(tool.slice(4).split('/')[0]!);
-        if (!found) throw invalid(`There is no tool "${tool}"`);
-        bundle.mcpServers[found.name] = found.spec;
+      const { source, owner } = parseToolName(tool);
+      if (source === 'api') bundle.apis[owner] = need(all.apis.get(owner), `API "${owner}"`).spec;
+      else if (source === 'mcp') bundle.mcpServers[owner] = need(all.mcp.get(owner), `MCP server "${owner}"`).spec;
+      else if (source === 'workflow') addInner(owner);
+      else if (source === 'ability' && !bundle.abilities[owner]) {
+        bundle.abilities[owner] = need(all.abilities.get(owner), `ability "${owner}"`).spec;
+        bundle.abilities[owner].providers.forEach((provider) => addTool(provider.tool));
       }
     };
     const addAgent = (name: string) => {
       if (bundle.agents[name]) return;
-      const found = all.agents.get(name);
-      if (!found) throw invalid(`There is no agent "${name}"`);
-      bundle.agents[name] = found.spec;
-      found.spec.tools.forEach(addTool);
-      found.spec.team.forEach(addAgent);
+      bundle.agents[name] = need(all.agents.get(name), `agent "${name}"`).spec;
+      bundle.agents[name].tools.forEach(addTool);
+      bundle.agents[name].team.forEach(addAgent);
+    };
+    const addInner = (name: string) => {
+      if (bundle.workflows[name]) return;
+      bundle.workflows[name] = need(all.workflows.get(name), `workflow "${name}"`).spec;
+      addWorkflow(bundle.workflows[name]);
     };
     const addWorkflow = (workflow: Workflow) => {
       for (const node of Object.values(toGraph(workflow.pattern).nodes)) {
-        if (node.type === 'agent' || node.type === 'map') addAgent(node.agent);
-        if (node.type === 'agent') node.team?.forEach(addAgent);
+        agentsOf(node).forEach(addAgent);
         if (node.type === 'tool') addTool(node.tool);
-        if (node.type === 'workflow' && !bundle.workflows[node.workflow]) {
-          const found = all.workflows.get(node.workflow);
-          if (!found) throw invalid(`There is no workflow "${node.workflow}"`);
-          bundle.workflows[node.workflow] = found.spec;
-          addWorkflow(found.spec);
-        }
+        if (node.type === 'workflow') addInner(node.workflow);
       }
     };
     addWorkflow(root);
@@ -314,6 +324,13 @@ export class DefinitionStore {
 function problemError(kind: string, spec: unknown, problems: Problem[]): AppError {
   const name = (spec as { name?: string } | null)?.name ?? '?';
   return invalid(`The ${kind} "${name}" is not valid: ${problems.map((problem) => `${problem.at}: ${problem.message}`).join('; ')}`, problems);
+}
+
+/** Splits `api:weather/forecast` into its parts. Built-in tools have no colon. */
+export function parseToolName(name: string): { source: 'builtin' | 'api' | 'ability' | 'mcp' | 'workflow'; owner: string; item: string } {
+  const match = /^(api|ability|mcp|workflow):([^/]+)(?:\/(.+))?$/.exec(name);
+  if (!match) return { source: 'builtin', owner: '', item: name };
+  return { source: match[1] as 'api', owner: match[2]!, item: match[3] ?? '' };
 }
 
 /** JSON with sorted keys, so equal content always gives equal text. */

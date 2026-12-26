@@ -2,7 +2,7 @@
 
 A platform that runs AI agents and connects them to models, APIs, apps and each other. You tell it what you want done or what to watch. It decides, acts and reports, and it rarely stops to ask. Every model call goes through AnyGPT.
 
-*Third version, December 26, 2026. New in this one: APIs plug in as shared resources, the engine repairs and improves itself, and what Gemini 4 Neon's orchestration taught this design.*
+*Fourth version, December 26, 2026. New in this one: automatic protection from outside text, a safety net, model choice by test results, and easier ways to build. The third version added shared APIs, self-repair and the lessons from Gemini 4 Neon.*
 
 ## What you can do with it
 
@@ -24,6 +24,9 @@ A platform that runs AI agents and connects them to models, APIs, apps and each 
 | Webhooks and schedules | Monitors too: they watch an app, notice a change and respond |
 | HTTP tools, each on its own | APIs as shared resources, with limits, cost and health |
 | A repair template for your repos | The same loop also repairs and improves the engine |
+| Agents told not to obey what they read | Code keeps keys and deleting out of reach once a run has read outside text |
+| Limits per run | Also one daily cap for everything, a stop-all button and backups |
+| You pick each agent's model | The cheapest model that passes your tests, if you like |
 
 ## How Gemini 4 Neon orchestrates agents, and what I take from it
 
@@ -45,7 +48,7 @@ The orchestration sits in Google Antigravity, the app around the model. It works
 
 - **Google says it itself:** both descriptions above come from its own docs and blog.
 - **The numbers are for another pair:** Google reports about 24% less quota and 19% more speed for Gemini 4 Carbon with Hydrogen. I found no such figures for Neon as the planner.
-- **Google hasn't published** how the planner's thinking reaches the builder. Bloggers say hidden notes carry it over, and that switching right after planning keeps the cost low. That is their reading. Here, the written plan carries it, so it works with any two models in AnyGPT.
+- **Google hasn't published** how the planner's thinking reaches the builder. One independent write-up says hidden notes carry it over, and that switching right after planning keeps the cost low. That is its reading, not Google's. Here, the written plan carries it, so it works with any two models in AnyGPT.
 
 **Sources:** [Introducing Gemini 4 Neon](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/), [Orchestrator docs](https://antigravity.google/docs/models#orchestrator), [Swarm docs](https://antigravity.google/docs/swarm/), [Subagent docs](https://antigravity.google/docs/subagents/), [Swarm and Orchestrator as a team](https://cloud.google.com/blog/topics/developers-practitioners/run-swarm-and-orchestrator-in-antigravity-as-a-team), all Google. Independent: [The Batch](https://www.deeplearning.ai/the-batch/carbon-hydrogen-neon-oh-my), [yage.ai](https://yage.ai/share/gemini-4-neon-orchestrator-en-20261119.html).
 
@@ -160,6 +163,29 @@ Runs go start to finish by default.
 
 Every decision is on the run's page with its reason.
 
+## Protection from outside text
+
+Web pages, webhooks and app messages can hold orders written to fool a model. So the engine doesn't rely on the model to notice. It works by itself and never asks you.
+
+**How it works**
+
+1. **The engine marks outside text.** Anything from the web, a webhook, a monitor or an app carries the mark, and so does everything an agent writes after reading it.
+2. **Deleting is off for a marked agent.** Code refuses the step. The deciding model isn't asked, because it could be fooled the same way.
+3. **Keys stay out of reach.** No model ever sees a key. A marked agent can only use a key to read, or for the exact actions you listed for it by name.
+4. **No key leaves by accident.** A call that has one of your keys in its text is always stopped.
+
+**How watching and responding still works**
+
+- **Name the action:** give the agent "post to Slack" or "restart the web service" by name, and it works after reading outside text. Only broad grants, such as "all of GitHub", shrink to reading.
+- **Allow a risky one on purpose:** a workflow can list a destructive step that it may still take, such as "delete the spam message".
+- **Or pass on a form:** a first agent reads the message and fills in fixed choices and numbers, such as "severe" and "web server". A form can't carry an order, so the next agent acts with all its tools.
+
+## Safety net
+
+- **One daily cap:** all models and APIs together stop at an amount you set. Runs pause where they are and go on the next day, or when you raise it.
+- **Stop all:** one button pauses every run, monitor and schedule, and the self-repair loop. Another lets them go on from the same point.
+- **Backups:** a copy of everything the platform keeps, made each day to a folder you choose, with the last 14 kept. One command puts it back. Saved keys stay encrypted in it.
+
 ## Watch and respond
 
 A **monitor** looks at something on a timer and starts a workflow when it matters.
@@ -205,6 +231,19 @@ A **monitor** looks at something on a timer and starts a workflow when it matter
 - Cost comes from AnyGPT's own `pricing.json`.
 - **Workflows appear as models,** so LibreChat can talk to one by picking it from the list.
 
+### The right model for each step
+
+- **Set an agent's model to `auto`** and list the models you'd accept.
+- **It tests them:** the platform runs your test set with the cheapest first, and takes the first one that passes.
+- **It stays right:** it tests again when the agent, the test set or the prices change.
+- **When a cheap model fails a real run,** the next one up takes over that step.
+- **No test set yet?** It uses your default model.
+
+### Easier building
+
+- **Plain words:** say what you want, such as "watch my site and tell me on Discord when it's down". A builder agent writes the agents, workflow and monitor, checks them, and saves them.
+- **From your code editor:** the platform is an MCP server, so Claude Code, Cursor and VS Code can list, build, run and follow workflows.
+
 ### Seeing what happened
 
 - **OpenTelemetry:** one trace per run, with every workflow, agent, model call, tool call and decision, plus metrics and logs.
@@ -218,7 +257,7 @@ Works on a phone. Runs with live progress, decisions, agents, workflows drawn as
 ### Security
 
 - API keys with three roles, stored only as hashes. Tool secrets encrypted. A log of who changed what.
-- Text from web pages, webhooks and apps is marked as outside content, and agents are told never to take orders from it.
+- Outside text is marked, and code limits what an agent can do after reading it. See Protection from outside text.
 
 ## Is Incus needed?
 
@@ -274,18 +313,20 @@ The versions shown are releases I confirmed on December 26, 2026. Where it says 
 ## Build order
 
 1. Dragonfly storage, definitions, queue. *Done.*
-2. Agents and workflows on LangGraph, with AnyGPT.
-3. The shared API pool, since every later part calls through it.
-4. Decisions, limits, resume.
+2. The shared API pool, since every later part calls through it. *Done.*
+3. Agents and workflows on LangGraph, with AnyGPT.
+4. Decisions, limits, resume, and protection from outside text.
 5. Search, research, code, MCP and Incus.
 6. Planner and builder, and the team pattern.
-7. Monitors, webhooks, schedules and ready-made connections.
-8. OpenTelemetry and the trace page.
-9. Workflows as models, and test sets.
-10. The self-repair loop.
-11. Web page.
-12. Tests end to end: agents through a real AnyGPT gateway, crash and resume, decisions, API sharing under load, monitors, sandboxes, a planted fault that the engine must fix, and a bad fix that it must undo.
-13. Docker Compose, service files, guide.
+7. The daily cap, stop all, and backups.
+8. Monitors, webhooks, schedules and ready-made connections.
+9. OpenTelemetry and the trace page.
+10. Workflows as models, test sets, and model choice.
+11. The self-repair loop.
+12. Building from plain words, and the MCP server.
+13. Web page.
+14. Tests end to end: agents through a real AnyGPT gateway, crash and resume, decisions, a web page that tries to give orders, API sharing under load, monitors, sandboxes, a restored backup, a planted fault that the engine must fix, and a bad fix that it must undo.
+15. Docker Compose, service files, guide.
 
 **Done means:** a fresh checkout starts with one command, every pattern runs through the AnyGPT gateway on real Dragonfly, a killed worker's run finishes on another, shared limits hold with many workers, the engine fixes a planted fault, and the tests for all of it pass.
 

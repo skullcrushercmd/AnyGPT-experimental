@@ -53,6 +53,13 @@ export function toGraph(pattern: Pattern): Graph {
       edges.push({ from: START, to: only }, { from: only, to: END });
       return { type: 'graph', nodes, edges };
     }
+    case 'relay':
+    case 'team': {
+      const only = pattern.type === 'relay' ? 'relay' : 'team';
+      nodes[only] = { ...pattern, prompt: '{{input}}', join: 'all' };
+      edges.push({ from: START, to: only }, { from: only, to: END });
+      return { type: 'graph', nodes, edges };
+    }
     case 'supervisor': {
       const lead = id(pattern.supervisor);
       nodes[lead] = agentNode(pattern.supervisor, '{{input}}', { team: pattern.team });
@@ -130,5 +137,21 @@ export function toGraph(pattern: Pattern): Graph {
       );
       return { type: 'graph', nodes, edges, output: `{{nodes.${writer}.text}}` };
     }
+  }
+}
+
+/** Every agent a step works with directly. */
+export function agentsOf(node: WorkflowNode): string[] {
+  switch (node.type) {
+    case 'agent':
+      return [node.agent, ...(node.team ?? [])];
+    case 'map':
+      return [node.agent];
+    case 'relay':
+      return [node.planner, node.builder, ...(node.checker ? [node.checker] : [])];
+    case 'team':
+      return [node.coordinator, ...node.workers, ...(node.checker ? [node.checker] : [])];
+    default:
+      return [];
   }
 }

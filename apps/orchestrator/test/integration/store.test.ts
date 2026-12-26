@@ -20,7 +20,7 @@ async function newRun(overrides: Partial<NewRun> = {}): Promise<NewRun> {
     workflow: 'flow',
     workflowVersion: 1,
     bundleHash: 'h',
-    bundle: { workflow: {} as never, agents: {}, workflows: {}, httpTools: {}, mcpServers: {}, skills: {} },
+    bundle: { workflow: {} as never, agents: {}, workflows: {}, apis: {}, abilities: {}, mcpServers: {}, skills: {} },
     input: 'hi',
     limits: {},
     trigger: 'api',

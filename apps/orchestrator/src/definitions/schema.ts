@@ -97,7 +97,7 @@ export const AgentSchema = z
     fallbackModels: z.array(z.string().min(1).max(200)).max(5).default([]),
     temperature: z.number().min(0).max(2).optional(),
     maxOutputTokens: z.number().int().min(1).optional(),
-    /** Built-in (`web.fetch`), HTTP (`http:weather`) or MCP (`mcp:github/search_issues`, `mcp:github/*`). */
+    /** Built-in (`web.search`), `api:weather/forecast`, `ability:geocoding`, `mcp:github/*` or `workflow:report`. */
     tools: z.array(z.string().min(1).max(200)).max(100).default([]),
     /** Agents this one can hand work to. */
     team: z.array(NameSchema).max(20).default([]),
@@ -121,6 +121,30 @@ const base = {
   label: z.string().max(120).optional(),
   /** `all` waits for every branch that leads here. `any` runs on the first. */
   join: z.enum(['all', 'any']).default('all'),
+};
+
+/** A planner that only reads, and a cheaper builder that does the work and hands back when it gets stuck. */
+const relay = {
+  planner: NameSchema,
+  builder: NameSchema,
+  /** Reads the result with fresh eyes. It can use another model. */
+  checker: NameSchema.optional(),
+  /** Commands that must succeed in the sandbox before the work counts as done. */
+  checks: z.array(z.string().min(1).max(2_000)).max(20).default([]),
+  /** Failed checks in a row before the planner takes over again. */
+  failuresBeforeReplan: z.number().int().min(1).max(10).default(2),
+  /** Times the planner may send the builder out. */
+  maxHandoffs: z.number().int().min(1).max(20).default(4),
+};
+
+/** A coordinator that only assigns and judges, workers with a brief each, one shared board, and a checker. */
+const team = {
+  coordinator: NameSchema,
+  workers: z.array(NameSchema).min(1).max(20),
+  checker: NameSchema.optional(),
+  checks: z.array(z.string().min(1).max(2_000)).max(20).default([]),
+  /** Times a worker may correct one piece of work. */
+  maxCorrections: z.number().int().min(0).max(10).default(2),
 };
 
 export const NodeSchema = z.discriminatedUnion('type', [
@@ -184,6 +208,8 @@ export const NodeSchema = z.discriminatedUnion('type', [
     })
     .strict(),
   z.object({ type: z.literal('set'), values: z.record(NodeIdSchema, z.unknown()), ...base }).strict(),
+  z.object({ type: z.literal('relay'), ...relay, prompt: TemplateSchema.default('{{input}}'), ...base }).strict(),
+  z.object({ type: z.literal('team'), ...team, prompt: TemplateSchema.default('{{input}}'), ...base }).strict(),
 ]);
 export type WorkflowNode = z.output<typeof NodeSchema>;
 
@@ -237,6 +263,8 @@ export const PatternSchema = z.discriminatedUnion('type', [
       maxRounds: z.number().int().min(1).max(20).default(3),
     })
     .strict(),
+  z.object({ type: z.literal('relay'), ...relay }).strict(),
+  z.object({ type: z.literal('team'), ...team }).strict(),
   GraphSchema,
 ]);
 export type Pattern = z.output<typeof PatternSchema>;
@@ -262,24 +290,117 @@ export const WorkflowSchema = z
 export type Workflow = z.output<typeof WorkflowSchema>;
 export type WorkflowInput = z.input<typeof WorkflowSchema>;
 
-export const HttpToolSchema = z
+const HeadersSchema = z.record(z.string().regex(/^[A-Za-z0-9-]+$/), z.string().max(4_000)).default({});
+
+/** How much a shared resource can take. Every worker counts against the same numbers. */
+export const ResourceLimitsSchema = z
+  .object({
+    perSecond: z.number().int().min(1).max(100_000).optional(),
+    perMinute: z.number().int().min(1).max(1_000_000).optional(),
+    /** Counted per calendar day and month, in UTC. */
+    perDay: z.number().int().min(1).optional(),
+    perMonth: z.number().int().min(1).optional(),
+    /** Calls at the same time. */
+    concurrent: z.number().int().min(1).max(100_000).optional(),
+    /** For models. */
+    tokensPerMinute: z.number().int().min(1).optional(),
+    dailyUsd: z.number().positive().optional(),
+    monthlyUsd: z.number().positive().optional(),
+  })
+  .strict();
+export type ResourceLimits = z.output<typeof ResourceLimitsSchema>;
+
+/** The most one run may take of a shared resource. */
+export const ShareSchema = z
+  .object({
+    concurrentPerRun: z.number().int().min(1).optional(),
+    callsPerRun: z.number().int().min(1).optional(),
+  })
+  .strict();
+
+export const BreakerSchema = z
+  .object({
+    /** Failures in a row before the resource gets a rest. */
+    failures: z.number().int().min(1).max(1_000).default(5),
+    /** The first rest. It doubles each time, up to 64 times. */
+    restMs: z.number().int().min(100).max(3_600_000).default(30_000),
+  })
+  .strict();
+
+export const OperationSchema = z
+  .object({
+    description: z.string().min(1).max(4_000),
+    method: z.enum(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']).default('GET'),
+    /** Added to the base address. `{name}` takes the argument with that name. */
+    path: z.string().max(2_000).regex(/^\//, 'Start with /'),
+    parameters: JsonSchemaSchema.default({ type: 'object', properties: {} }),
+    /** Where an argument goes. Default: the path if it is named there, else the query for GET, HEAD and DELETE, else the body. */
+    in: z.record(z.string(), z.enum(['path', 'query', 'header', 'body'])).default({}),
+    bodyType: z.enum(['json', 'form']).default('json'),
+    /** Destructive calls go to the deciding model first. Default: DELETE. */
+    destructive: z.boolean().optional(),
+    /** Safe to send twice. Default: every method but POST and PATCH. */
+    repeatable: z.boolean().optional(),
+    costUsd: z.number().min(0).optional(),
+    /** Keep an answer this long and give it to everyone who asks the same. */
+    cacheSeconds: z.number().int().min(0).max(30 * 86_400).optional(),
+  })
+  .strict();
+export type Operation = z.output<typeof OperationSchema>;
+
+/** The model gateway counts as an API too. Save one with this name to set its limits. */
+export const GATEWAY_API = 'anygpt';
+
+/** An API that is plugged in once and shared by everything the engine runs. */
+export const ApiSchema = z
+  .object({
+    name: NameSchema,
+    description: z.string().max(2_000).default(''),
+    baseUrl: z.string().url().max(2_000).optional(),
+    /** Values can hold {{secrets.NAME}}. No model ever sees them. */
+    headers: HeadersSchema,
+    query: z.record(z.string(), z.string().max(4_000)).default({}),
+    operations: z.record(z.string().regex(/^[A-Za-z][\w-]{0,63}$/), OperationSchema).default({}),
+    limits: ResourceLimitsSchema.default({}),
+    share: ShareSchema.default({}),
+    breaker: BreakerSchema.default({ failures: 5, restMs: 30_000 }),
+    costUsd: z.number().min(0).default(0),
+    cacheSeconds: z.number().int().min(0).max(30 * 86_400).default(0),
+    /** An address that shows whether it is up. Checked on a timer while the API rests. */
+    health: z.object({ path: z.string().regex(/^\//), everySeconds: z.number().int().min(5).max(86_400).default(60) }).strict().optional(),
+    timeoutMs: z.number().int().min(100).max(600_000).default(30_000),
+    maxResponseBytes: z.number().int().min(1).max(5_000_000).default(200_000),
+  })
+  .strict()
+  .superRefine((api, ctx) => {
+    if (!api.baseUrl && api.name !== GATEWAY_API) ctx.addIssue({ code: 'custom', path: ['baseUrl'], message: 'Give the address of the API' });
+  });
+export type Api = z.output<typeof ApiSchema>;
+export type ApiInput = z.input<typeof ApiSchema>;
+
+/** Something several tools can do. The engine picks the best one that is free, and moves on when it fails. */
+export const AbilitySchema = z
   .object({
     name: NameSchema,
     description: z.string().min(1).max(2_000),
-    method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).default('GET'),
-    /** Templates can use {{args.name}}. Values placed in the address are encoded. */
-    url: z.string().min(1).max(2_000),
-    /** Header values can hold {{secrets.NAME}}. The model never sees them. */
-    headers: z.record(z.string().regex(/^[A-Za-z0-9-]+$/), z.string().max(4_000)).default({}),
-    query: z.record(z.string(), z.string()).default({}),
-    /** Sent as JSON. Default for methods with a body: all arguments. */
-    body: z.unknown().optional(),
     parameters: JsonSchemaSchema.default({ type: 'object', properties: {} }),
-    timeoutMs: z.number().int().min(100).max(300_000).default(30_000),
-    maxResponseBytes: z.number().int().min(1).max(5_000_000).default(200_000),
+    providers: z
+      .array(
+        z
+          .object({
+            tool: z.string().min(1).max(200),
+            /** Turns the ability's arguments into the tool's own, for example `{"q": "{{args.address}}"}`. */
+            args: z.record(z.string(), z.unknown()).optional(),
+            /** Higher goes first when two are equally good. */
+            prefer: z.number().min(0).max(100).default(0),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(20),
   })
   .strict();
-export type HttpTool = z.output<typeof HttpToolSchema>;
+export type Ability = z.output<typeof AbilitySchema>;
 
 export const McpServerSchema = z
   .object({
@@ -298,6 +419,9 @@ export const McpServerSchema = z
         })
         .strict(),
     ]),
+    limits: ResourceLimitsSchema.default({}),
+    share: ShareSchema.default({}),
+    breaker: BreakerSchema.default({ failures: 5, restMs: 30_000 }),
     timeoutMs: z.number().int().min(1_000).max(600_000).default(60_000),
   })
   .strict();
@@ -377,7 +501,8 @@ export type Monitor = z.output<typeof MonitorSchema>;
 export const DEFINITIONS = {
   agent: AgentSchema,
   workflow: WorkflowSchema,
-  'http-tool': HttpToolSchema,
+  api: ApiSchema,
+  ability: AbilitySchema,
   'mcp-server': McpServerSchema,
   skill: SkillSchema,
   monitor: MonitorSchema,

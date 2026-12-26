@@ -31,8 +31,11 @@ const EnvSchema = z.object({
   /** Creates (or keeps) an admin key with this value at start-up. */
   ORCH_ADMIN_KEY: z.string().min(24).optional(),
 
-  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
-  ORCH_DB_POOL: int(10, 2),
+  DRAGONFLY_URL: z.string().min(1).default('redis://127.0.0.1:6380'),
+  /** Put in front of every key, so AnyGPT and the platform can share one Dragonfly. */
+  ORCH_KEY_PREFIX: z.string().regex(/^[\w:.-]{1,40}$/).default('orch:'),
+  /** Finished runs, with their traces, disappear after this many days. */
+  ORCH_RETENTION_DAYS: int(14, 1),
 
   ANYGPT_BASE_URL: z.string().url().default('http://127.0.0.1:3000/v1'),
   ANYGPT_API_KEY: z.string().min(1, 'ANYGPT_API_KEY is required'),
@@ -42,6 +45,13 @@ const EnvSchema = z.object({
   ORCH_EMBEDDING_MODEL: z.string().optional(),
   ORCH_MODEL_TIMEOUT_MS: int(180_000, 1_000),
   ORCH_MODEL_RETRIES: int(2, 0),
+  /** Settles risky steps and decision steps. Default: the default model. */
+  ORCH_DECIDER_MODEL: z.string().optional(),
+  /** Model calls at the same time, over all workers. Save an API named "anygpt" for finer limits. */
+  ORCH_MODEL_CONCURRENCY: int(64, 1),
+
+  /** A SearXNG server with JSON output on. Without it, search uses DuckDuckGo. */
+  SEARXNG_URL: z.string().url().optional(),
 
   ORCH_WORKER_CONCURRENCY: int(4, 1),
   ORCH_WORKER_ID: z.string().default(`${hostname()}-${process.pid}`),
@@ -70,8 +80,20 @@ const EnvSchema = z.object({
 
   /** Puts prompts and answers into traces. Off by default because they can be private. */
   ORCH_CAPTURE_CONTENT: bool(false),
-  ORCH_TRACE_RETENTION_DAYS: int(14, 1),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.string().optional(),
+
+  /** The loop that repairs and improves the engine: `off`, `suggest` or `auto` (takes up proven changes). */
+  ORCH_CARE: z.enum(['off', 'suggest', 'auto']).default('off'),
+  /** A git checkout of this code. The loop works on copies of it. */
+  ORCH_CARE_REPO: z.string().optional(),
+  ORCH_CARE_DAILY_USD: z
+    .string()
+    .optional()
+    .transform((value) => (value ? Number(value) : 5))
+    .pipe(z.number().positive()),
+  ORCH_CARE_PLANNER_MODEL: z.string().optional(),
+  ORCH_CARE_BUILDER_MODEL: z.string().optional(),
+  ORCH_CARE_REVIEWER_MODEL: z.string().optional(),
   OTEL_SERVICE_NAME: z.string().default('anygpt-orchestrator'),
 });
 
@@ -87,6 +109,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (config.production && config.ORCH_SANDBOX === 'process') {
     throw new Error('ORCH_SANDBOX=process runs agent commands directly on this machine and is refused in production. Use incus.');
   }
+  if (config.ORCH_CARE !== 'off' && !config.ORCH_CARE_REPO) throw new Error('ORCH_CARE needs ORCH_CARE_REPO, a git checkout of this code');
   return config;
 }
 

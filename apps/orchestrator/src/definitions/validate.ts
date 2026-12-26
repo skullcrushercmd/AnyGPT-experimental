@@ -1,5 +1,5 @@
 import { parseExpression, pathsOf } from './expression.ts';
-import { END, RESERVED_IDS, START, toGraph } from './patterns.ts';
+import { agentsOf, END, RESERVED_IDS, START, toGraph } from './patterns.ts';
 import type { Agent, Graph, Workflow } from './schema.ts';
 import { templatePaths } from './template.ts';
 
@@ -96,7 +96,7 @@ export function validateGraph(graph: Graph, known?: Known): Problem[] {
   for (const [id, node] of Object.entries(graph.nodes)) {
     const at = `nodes.${id}`;
     const texts: Array<[string, string[]]> = [];
-    if (node.type === 'agent') texts.push([node.prompt, []]);
+    if (node.type === 'agent' || node.type === 'relay' || node.type === 'team') texts.push([node.prompt, []]);
     if (node.type === 'decision') texts.push([node.question, []], [node.context, []]);
     if (node.type === 'map') {
       texts.push([node.prompt, ['item', 'index']]);
@@ -111,10 +111,7 @@ export function validateGraph(graph: Graph, known?: Known): Problem[] {
       if (node.fallback && !options.has(node.fallback)) add(at, `The fallback "${node.fallback}" is not one of the options`);
     }
     if (!known) continue;
-    if ((node.type === 'agent' || node.type === 'map') && !known.agents.has(node.agent)) add(at, `There is no agent "${node.agent}"`);
-    if (node.type === 'agent') {
-      for (const member of node.team ?? []) if (!known.agents.has(member)) add(at, `There is no agent "${member}"`);
-    }
+    for (const name of agentsOf(node)) if (!known.agents.has(name)) add(at, `There is no agent "${name}"`);
     if (node.type === 'tool' && !known.hasTool(node.tool)) add(at, `There is no tool "${node.tool}"`);
     if (node.type === 'workflow' && !known.workflows.has(node.workflow)) add(at, `There is no workflow "${node.workflow}"`);
   }
