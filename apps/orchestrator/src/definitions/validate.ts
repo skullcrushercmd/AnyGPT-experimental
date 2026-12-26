@@ -96,19 +96,19 @@ export function validateGraph(graph: Graph, known?: Known): Problem[] {
   for (const [id, node] of Object.entries(graph.nodes)) {
     const at = `nodes.${id}`;
     const texts: Array<[string, string[]]> = [];
-    if (node.type === 'agent' || node.type === 'router') texts.push([node.prompt, []]);
+    if (node.type === 'agent') texts.push([node.prompt, []]);
+    if (node.type === 'decision') texts.push([node.question, []], [node.context, []]);
     if (node.type === 'map') {
       texts.push([node.prompt, ['item', 'index']]);
       checkPaths(at, [node.items.replace(/\[(\d+)\]/g, '.$1').split('.')]);
     }
-    if (node.type === 'approval') texts.push([node.title, []], ...(node.details ? [[node.details, []] as [string, string[]]] : []));
     if (node.type === 'workflow' && typeof node.input === 'string') texts.push([node.input, []]);
     for (const [text, extra] of texts) checkPaths(at, templatePaths(text), extra);
 
-    if (node.type === 'router') {
-      const choices = new Set(node.choices.map((choice) => choice.id));
-      if (choices.size !== node.choices.length) add(at, 'Two choices have the same id');
-      if (node.fallback && !choices.has(node.fallback)) add(at, `The fallback "${node.fallback}" is not one of the choices`);
+    if (node.type === 'decision') {
+      const options = new Set(node.options.map((option) => option.id));
+      if (options.size !== node.options.length) add(at, 'Two options have the same id');
+      if (node.fallback && !options.has(node.fallback)) add(at, `The fallback "${node.fallback}" is not one of the options`);
     }
     if (!known) continue;
     if ((node.type === 'agent' || node.type === 'map') && !known.agents.has(node.agent)) add(at, `There is no agent "${node.agent}"`);

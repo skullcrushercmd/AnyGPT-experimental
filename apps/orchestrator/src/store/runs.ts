@@ -1,14 +1,17 @@
-import type { Database, Queryable } from '../db/pool.ts';
+import type { Limits } from '../definitions/schema.ts';
 import { AppError, conflict, notFound } from '../errors.ts';
 import { newId } from '../ids.ts';
-import type { Limits } from '../definitions/schema.ts';
+import { pairs, parse, script, type Arg, type Kv } from '../kv/client.ts';
 import type { Bundle } from './definitions.ts';
 
 export type RunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled';
-export type Trigger = 'api' | 'web' | 'chat' | 'schedule' | 'webhook' | 'eval' | 'fork';
+export const RUN_STATUSES: RunStatus[] = ['queued', 'running', 'waiting', 'succeeded', 'failed', 'cancelled'];
+export const isFinished = (status: RunStatus) => status === 'succeeded' || status === 'failed' || status === 'cancelled';
 
-/** How a worker should enter the graph when it picks the run up. */
-export type Resume = { type: 'decisions' } | { type: 'retry' };
+export type Trigger = 'api' | 'web' | 'chat' | 'schedule' | 'webhook' | 'monitor' | 'eval' | 'fork';
+
+/** How a worker enters the graph when it picks the run up again. */
+export type Resume = 'answers' | 'retry';
 
 export interface Usage {
   modelCalls: number;
@@ -23,300 +26,492 @@ export interface ChatTurn {
   content: string;
 }
 
-export interface Run extends Usage {
+export interface RunError {
+  code: string;
+  message: string;
+  node?: string;
+}
+
+/** Set when the run is created, never changed. */
+export interface RunSpec {
   id: string;
   workflow: string;
   workflowVersion: number | null;
   bundleHash: string;
-  status: RunStatus;
   input: unknown;
   history: ChatTurn[];
-  output: { text: string; data?: unknown } | null;
-  error: { code: string; message: string; node?: string } | null;
   limits: Limits;
   trigger: Trigger;
   triggerRef: string | null;
   parentRunId: string | null;
   metadata: Record<string, unknown>;
-  attempt: number;
+  priority: 0 | 1 | 2;
   maxAttempts: number;
-  cancelRequested: boolean;
-  resume: Resume | null;
   traceparent: string;
-  activeMs: number;
-  lastSeq: number;
   createdBy: string;
-  createdAt: Date;
-  startedAt: Date | null;
-  finishedAt: Date | null;
+  createdAt: number;
 }
 
-export interface NewRun {
+export interface Run extends RunSpec, Usage {
+  status: RunStatus;
+  attempt: number;
+  cancelRequested: boolean;
+  resume: Resume | null;
+  output: { text: string; data?: unknown } | null;
+  error: RunError | null;
+  activeMs: number;
+  startedAt: number | null;
+  finishedAt: number | null;
+  updatedAt: number;
+}
+
+export interface NewRun extends Partial<Pick<RunSpec, 'history' | 'triggerRef' | 'parentRunId' | 'metadata' | 'priority'>> {
   workflow: string;
   workflowVersion: number | null;
   bundleHash: string;
   bundle: Bundle;
   input: unknown;
-  history?: ChatTurn[];
   limits: Limits;
   trigger: Trigger;
-  triggerRef?: string;
-  parentRunId?: string;
-  metadata?: Record<string, unknown>;
-  priority?: number;
   maxAttempts: number;
   maxConcurrent?: number;
   traceparent: string;
   createdBy: string;
   idempotencyKey?: string;
-  /** Keep the run out of the queue until its saved state is in place. */
+  /** Keep it out of the queue until `release` is called. */
   hold?: boolean;
 }
 
 export interface RunEvent {
-  runId: string;
-  seq: number;
-  at: Date;
+  id: string;
+  at: number;
   type: string;
   node: string | null;
   data: Record<string, unknown>;
 }
 
-const COLUMNS = `id, workflow, workflow_version as "workflowVersion", bundle_hash as "bundleHash", status, input, coalesce(history, '[]') as history,
-  output, error, limits, trigger, trigger_ref as "triggerRef", parent_run_id as "parentRunId", metadata, attempt,
-  max_attempts as "maxAttempts", cancel_requested as "cancelRequested", resume, traceparent, model_calls as "modelCalls",
-  tool_calls as "toolCalls", input_tokens as "inputTokens", output_tokens as "outputTokens", cost_usd as "costUsd",
-  active_ms as "activeMs", last_seq as "lastSeq", created_by as "createdBy", created_at as "createdAt",
-  started_at as "startedAt", finished_at as "finishedAt"`;
+const NANO = 1e9;
+const IDEMPOTENCY_TTL_S = 7 * 86_400;
 
-const json = (value: unknown) => (value === undefined ? null : JSON.stringify(value));
+// Moving a run between states keeps three things in step: the status, the index per status, and the queue.
+const MOVE = `
+local function move(run, id, prefix, status)
+  local old = redis.call('HGET', run, 'status')
+  local created = redis.call('HGET', run, 'createdAt')
+  if old then redis.call('ZREM', prefix .. 'runs:s:' .. old, id) end
+  redis.call('ZADD', prefix .. 'runs:s:' .. status, created, id)
+  redis.call('HSET', run, 'status', status)
+end
+`;
+
+const CREATE = script(
+  `${MOVE}
+if ARGV[5] ~= '' then
+  local existing = redis.call('GET', ARGV[5])
+  if existing then return {0, existing} end
+  redis.call('SET', ARGV[5], ARGV[1], 'EX', ${IDEMPOTENCY_TTL_S})
+end
+local prefix, id, created = ARGV[2], ARGV[1], ARGV[3]
+redis.call('HSET', KEYS[1], 'spec', ARGV[4], 'createdAt', created, 'updatedAt', created, 'workflow', ARGV[6], 'maxConcurrent', ARGV[7], 'priority', ARGV[8], 'attempt', 0)
+move(KEYS[1], id, prefix, 'queued')
+redis.call('ZADD', prefix .. 'runs', created, id)
+redis.call('ZADD', prefix .. 'runs:w:' .. ARGV[6], created, id)
+if ARGV[9] ~= '' then redis.call('ZADD', prefix .. 'runs:t:' .. ARGV[9], created, id) end
+if ARGV[10] ~= '1' then
+  redis.call('ZADD', prefix .. 'queue:' .. ARGV[8], created, id)
+  redis.call('PUBLISH', prefix .. 'queue', id)
+end
+return {1, id}
+`,
+  { dynamic: true },
+);
+
+/** Takes a run whose worker died, or else the next one that is due and within its workflow's limit. */
+const CLAIM = script(
+  `${MOVE}
+local prefix, now, owner, lease = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
+local function take(id, workflow)
+  local run = prefix .. 'run:' .. id
+  redis.call('SADD', prefix .. 'active:' .. workflow, id)
+  redis.call('ZADD', prefix .. 'leases', lease, id)
+  move(run, id, prefix, 'running')
+  redis.call('HSETNX', run, 'startedAt', now)
+  redis.call('HINCRBY', run, 'attempt', 1)
+  redis.call('HSET', run, 'owner', owner, 'updatedAt', now)
+  return id
+end
+for _, id in ipairs(redis.call('ZRANGEBYSCORE', prefix .. 'leases', '-inf', now, 'LIMIT', 0, 20)) do
+  local workflow = redis.call('HGET', prefix .. 'run:' .. id, 'workflow')
+  if workflow then return take(id, workflow) end
+  redis.call('ZREM', prefix .. 'leases', id)
+end
+for priority = 2, 0, -1 do
+  local queue = prefix .. 'queue:' .. priority
+  for _, id in ipairs(redis.call('ZRANGEBYSCORE', queue, '-inf', now, 'LIMIT', 0, 100)) do
+    local fields = redis.call('HMGET', prefix .. 'run:' .. id, 'workflow', 'maxConcurrent')
+    if not fields[1] then
+      redis.call('ZREM', queue, id)
+    else
+      local limit = tonumber(fields[2] or '0') or 0
+      if limit == 0 or redis.call('SCARD', prefix .. 'active:' .. fields[1]) < limit then
+        redis.call('ZREM', queue, id)
+        return take(id, fields[1])
+      end
+    end
+  end
+end
+return false
+`,
+  { dynamic: true },
+);
+
+const HEARTBEAT = script(`
+if redis.call('HGET', KEYS[1], 'owner') ~= ARGV[2] then return -1 end
+redis.call('ZADD', KEYS[2], ARGV[3], ARGV[1])
+redis.call('HINCRBY', KEYS[1], 'activeMs', ARGV[4])
+return tonumber(redis.call('HGET', KEYS[1], 'cancel') or '0')
+`);
+
+const SETTLE = script(
+  `${MOVE}
+local run, prefix, id, owner, status, now = KEYS[1], ARGV[1], ARGV[2], ARGV[3], ARGV[4], ARGV[5]
+if redis.call('HGET', run, 'owner') ~= owner then return 0 end
+redis.call('HDEL', run, 'owner', 'resume', 'error')
+redis.call('ZREM', prefix .. 'leases', id)
+redis.call('SREM', prefix .. 'active:' .. redis.call('HGET', run, 'workflow'), id)
+redis.call('HINCRBY', run, 'activeMs', ARGV[6])
+if ARGV[7] ~= '' then redis.call('HSET', run, 'output', ARGV[7]) end
+if ARGV[8] ~= '' then redis.call('HSET', run, 'error', ARGV[8]) end
+if status == 'queued' then
+  redis.call('HSET', run, 'resume', 'retry')
+  redis.call('ZADD', prefix .. 'queue:' .. redis.call('HGET', run, 'priority'), ARGV[9], id)
+elseif status == 'waiting' then
+  redis.call('HSET', run, 'attempt', 0)
+else
+  redis.call('HSET', run, 'finishedAt', now)
+end
+redis.call('HSET', run, 'updatedAt', now)
+move(run, id, prefix, status)
+redis.call('PUBLISH', prefix .. 'queue', '')
+return 1
+`,
+  { dynamic: true },
+);
+
+const REQUEUE = script(
+  `${MOVE}
+local run, prefix, id, resume, now = KEYS[1], ARGV[1], ARGV[2], ARGV[3], ARGV[4]
+local status = redis.call('HGET', run, 'status')
+local allowed = false
+for i = 5, #ARGV do if ARGV[i] == status then allowed = true end end
+if not allowed then return status end
+redis.call('HDEL', run, 'error', 'cancel', 'finishedAt')
+redis.call('HSET', run, 'resume', resume, 'attempt', 0, 'updatedAt', now)
+move(run, id, prefix, 'queued')
+redis.call('ZADD', prefix .. 'queue:' .. redis.call('HGET', run, 'priority'), now, id)
+redis.call('PUBLISH', prefix .. 'queue', id)
+return 'queued'
+`,
+  { dynamic: true },
+);
+
+const CANCEL = script(
+  `${MOVE}
+local run, prefix, id, now = KEYS[1], ARGV[1], ARGV[2], ARGV[3]
+local status = redis.call('HGET', run, 'status')
+if status == 'running' then
+  redis.call('HSET', run, 'cancel', 1, 'updatedAt', now)
+  redis.call('PUBLISH', prefix .. 'cancel', id)
+  return 'running'
+end
+if status == 'queued' or status == 'waiting' then
+  redis.call('ZREM', prefix .. 'queue:' .. redis.call('HGET', run, 'priority'), id)
+  redis.call('HSET', run, 'finishedAt', now, 'updatedAt', now, 'error', ARGV[4])
+  move(run, id, prefix, 'cancelled')
+  return 'cancelled'
+end
+if status then return 'finished' end
+return 'missing'
+`,
+  { dynamic: true },
+);
+
+const EVENT = script(`
+local id = redis.call('XADD', KEYS[1], 'MAXLEN', '~', 20000, '*', 'e', ARGV[1])
+redis.call('PUBLISH', ARGV[2], id .. ' ' .. ARGV[1])
+return id
+`);
 
 export class RunStore {
-  private readonly db: Database;
+  private readonly kv: Kv;
 
-  constructor(db: Database) {
-    this.db = db;
+  constructor(kv: Kv) {
+    this.kv = kv;
   }
 
-  async create(run: NewRun, client: Queryable = this.db): Promise<{ run: Run; created: boolean }> {
-    await client.query('insert into bundles (hash, bundle) values ($1, $2) on conflict (hash) do nothing', [run.bundleHash, JSON.stringify(run.bundle)]);
-    const { rows } = await client.query<Run>(
-      `insert into runs (id, workflow, workflow_version, bundle_hash, status, input, history, limits, trigger, trigger_ref, parent_run_id,
-         metadata, priority, max_attempts, max_concurrent, traceparent, created_by, idempotency_key, run_after)
-       values ($1, $2, $3, $4, 'queued', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-         case when $18 then 'infinity'::timestamptz else now() end)
-       on conflict (idempotency_key) do nothing returning ${COLUMNS}`,
+  private runKey = (id: string) => this.kv.key('run', id);
+
+  async create(run: NewRun): Promise<{ run: Run; created: boolean }> {
+    await this.kv.cmd('SET', this.kv.key('bundle', run.bundleHash), JSON.stringify(run.bundle), 'NX');
+    const id = newId('run');
+    const spec: RunSpec = {
+      id,
+      workflow: run.workflow,
+      workflowVersion: run.workflowVersion,
+      bundleHash: run.bundleHash,
+      input: run.input ?? null,
+      history: run.history ?? [],
+      limits: run.limits,
+      trigger: run.trigger,
+      triggerRef: run.triggerRef ?? null,
+      parentRunId: run.parentRunId ?? null,
+      metadata: run.metadata ?? {},
+      priority: run.priority ?? 1,
+      maxAttempts: run.maxAttempts,
+      traceparent: run.traceparent,
+      createdBy: run.createdBy,
+      createdAt: Date.now(),
+    };
+    const [created, stored] = await this.kv.run<[number, string]>(
+      CREATE,
+      [this.runKey(id)],
       [
-        newId('run'),
+        id,
+        this.kv.prefix,
+        spec.createdAt,
+        JSON.stringify(spec),
+        run.idempotencyKey ? this.kv.key('idem', run.idempotencyKey) : '',
         run.workflow,
-        run.workflowVersion,
-        run.bundleHash,
-        json(run.input),
-        json(run.history ?? []),
-        json(run.limits),
-        run.trigger,
-        run.triggerRef ?? null,
-        run.parentRunId ?? null,
-        json(run.metadata ?? {}),
-        run.priority ?? 0,
-        run.maxAttempts,
-        run.maxConcurrent ?? null,
-        run.traceparent,
-        run.createdBy,
-        run.idempotencyKey ?? null,
-        run.hold ?? false,
+        run.maxConcurrent ?? 0,
+        spec.priority,
+        run.triggerRef ? `${run.trigger}:${run.triggerRef}` : '',
+        run.hold ? '1' : '0',
       ],
     );
-    if (rows[0]) {
-      if (!run.hold) await client.query(`select pg_notify('orch_queue', '')`);
-      return { run: rows[0], created: true };
-    }
-    const existing = await client.query<Run>(`select ${COLUMNS} from runs where idempotency_key = $1`, [run.idempotencyKey]);
-    if (!existing.rows[0]) throw conflict('The run could not be created. Try again');
-    return { run: existing.rows[0], created: false };
+    return { run: await this.get(stored), created: created === 1 };
   }
 
+  /** Puts a held run in the queue. */
   async release(id: string): Promise<void> {
-    await this.db.query(`update runs set run_after = now() where id = $1 and status = 'queued'`, [id]);
-    await this.db.query(`select pg_notify('orch_queue', '')`);
+    const run = await this.get(id);
+    await this.kv.cmd('ZADD', this.kv.key('queue', String(run.priority)), Date.now(), id);
+    await this.kv.publish('queue', id);
+  }
+
+  async find(id: string): Promise<Run | undefined> {
+    const fields = pairs(await this.kv.cmd('HGETALL', this.runKey(id)));
+    return fields.spec ? toRun(fields) : undefined;
   }
 
   async get(id: string): Promise<Run> {
-    const { rows } = await this.db.query<Run>(`select ${COLUMNS} from runs where id = $1`, [id]);
-    if (!rows[0]) throw notFound('The run');
-    return rows[0];
+    const run = await this.find(id);
+    if (!run) throw notFound('The run');
+    return run;
   }
 
   async bundle(hash: string): Promise<Bundle> {
-    const { rows } = await this.db.query<{ bundle: Bundle }>('select bundle from bundles where hash = $1', [hash]);
-    if (!rows[0]) throw new AppError('internal_error', 'The definitions this run started with are missing', 500);
-    return rows[0].bundle;
+    const text = await this.kv.cmd<string | null>('GET', this.kv.key('bundle', hash));
+    if (!text) throw new AppError('internal_error', 'The definitions this run started with are missing', 500);
+    return JSON.parse(text) as Bundle;
   }
 
-  async list(filter: { status?: RunStatus[]; workflow?: string; trigger?: string; triggerRef?: string; before?: string; limit: number }): Promise<Run[]> {
-    const { rows } = await this.db.query<Run>(
-      `select ${COLUMNS} from runs
-       where ($1::text[] is null or status = any($1)) and ($2::text is null or workflow = $2)
-         and ($3::text is null or trigger = $3) and ($4::text is null or trigger_ref = $4)
-         and ($5::text is null or (created_at, id) < (select created_at, id from runs where id = $5))
-       order by created_at desc, id desc limit $6`,
-      [filter.status?.length ? filter.status : null, filter.workflow ?? null, filter.trigger ?? null, filter.triggerRef ?? null, filter.before ?? null, filter.limit],
-    );
-    return rows;
+  /** Newest first. `before` is the last id of the page before. */
+  async list(filter: { status?: RunStatus[]; workflow?: string; trigger?: string; before?: string; limit: number }): Promise<Run[]> {
+    const before = filter.before ? await this.find(filter.before) : undefined;
+    const max = before ? `(${before.createdAt}` : '+inf';
+    const wanted = (run: Run) =>
+      (!filter.status?.length || filter.status.includes(run.status)) &&
+      (!filter.workflow || run.workflow === filter.workflow) &&
+      (!filter.trigger || run.trigger === filter.trigger || `${run.trigger}:${run.triggerRef}` === filter.trigger);
+    // Read the narrowest index that covers the filter, then check the rest row by row.
+    const indexes = filter.trigger?.includes(':')
+      ? [`runs:t:${filter.trigger}`]
+      : filter.status?.length
+        ? filter.status.map((status) => `runs:s:${status}`)
+        : [filter.workflow ? `runs:w:${filter.workflow}` : 'runs'];
+    const found: Run[] = [];
+    for (const index of indexes) {
+      let cursor = max;
+      let kept = 0;
+      for (let page = 0; page < 20 && kept < filter.limit; page++) {
+        const rows = await this.kv.cmd<string[]>('ZREVRANGEBYSCORE', this.kv.key(index), cursor, '-inf', 'WITHSCORES', 'LIMIT', 0, Math.max(filter.limit, 50));
+        if (!rows.length) break;
+        const ids = rows.filter((_, position) => position % 2 === 0);
+        cursor = `(${rows.at(-1)}`;
+        for (const run of await Promise.all(ids.map((id) => this.find(id)))) {
+          if (run && wanted(run)) {
+            found.push(run);
+            kept++;
+          }
+        }
+      }
+    }
+    return found.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1)).slice(0, filter.limit);
   }
 
-  /**
-   * Takes the next run that is due: new ones first by priority, and runs whose worker died.
-   * Claims are taken one at a time, so the per-workflow limit is never passed.
-   */
-  async claim(worker: string, leaseMs: number): Promise<Run | undefined> {
-    return this.db.tx(async (client) => {
-      await client.query('select pg_advisory_xact_lock(727274002)');
-      const { rows } = await client.query<Run>(
-        `update runs set status = 'running', lease_owner = $1, lease_expires_at = now() + $2 * interval '1 millisecond',
-           attempt = attempt + 1, started_at = coalesce(started_at, now()), updated_at = now()
-         where id = (
-           select r.id from runs r
-           where ((r.status = 'queued' and r.run_after <= now()) or (r.status = 'running' and r.lease_expires_at < now()))
-             and (r.max_concurrent is null or r.status = 'running' or (
-               select count(*) from runs o where o.workflow = r.workflow and o.status = 'running') < r.max_concurrent)
-           order by (r.status = 'running') desc, r.priority desc, r.run_after, r.id
-           for update skip locked limit 1)
-         returning ${COLUMNS}`,
-        [worker, leaseMs],
-      );
-      return rows[0];
-    });
+  async claim(owner: string, leaseMs: number): Promise<Run | undefined> {
+    const now = Date.now();
+    const id = await this.kv.run<string | null>(CLAIM, [this.kv.key('leases')], [this.kv.prefix, now, owner, now + leaseMs]);
+    return id ? this.get(id) : undefined;
   }
 
-  /** Extends the lease. `false` means another worker has the run now. */
-  async heartbeat(id: string, worker: string, leaseMs: number, activeMs: number): Promise<{ owned: boolean; cancel: boolean }> {
-    const { rows } = await this.db.query<{ cancel: boolean }>(
-      `update runs set lease_expires_at = now() + $3 * interval '1 millisecond', active_ms = active_ms + $4, updated_at = now()
-       where id = $1 and lease_owner = $2 and status = 'running' returning cancel_requested as cancel`,
-      [id, worker, leaseMs, activeMs],
-    );
-    return { owned: rows.length > 0, cancel: rows[0]?.cancel ?? false };
+  async heartbeat(id: string, owner: string, leaseMs: number, activeMs: number): Promise<{ owned: boolean; cancel: boolean }> {
+    const reply = await this.kv.run<number>(HEARTBEAT, [this.runKey(id), this.kv.key('leases')], [id, owner, Date.now() + leaseMs, Math.round(activeMs)]);
+    return { owned: reply !== -1, cancel: reply === 1 };
   }
 
   /** Adds usage and returns the run's totals. */
   async addUsage(id: string, usage: Partial<Usage>): Promise<Usage> {
-    const { rows } = await this.db.query<Usage>(
-      `update runs set model_calls = model_calls + $2, tool_calls = tool_calls + $3, input_tokens = input_tokens + $4,
-         output_tokens = output_tokens + $5, cost_usd = cost_usd + $6, updated_at = now() where id = $1
-       returning model_calls as "modelCalls", tool_calls as "toolCalls", input_tokens as "inputTokens", output_tokens as "outputTokens", cost_usd as "costUsd"`,
-      [id, usage.modelCalls ?? 0, usage.toolCalls ?? 0, usage.inputTokens ?? 0, usage.outputTokens ?? 0, usage.costUsd ?? 0],
-    );
-    if (!rows[0]) throw notFound('The run');
-    return rows[0];
+    const key = this.runKey(id);
+    const [modelCalls, toolCalls, inputTokens, outputTokens, costNano] = await Promise.all([
+      this.kv.cmd<number>('HINCRBY', key, 'modelCalls', usage.modelCalls ?? 0),
+      this.kv.cmd<number>('HINCRBY', key, 'toolCalls', usage.toolCalls ?? 0),
+      this.kv.cmd<number>('HINCRBY', key, 'inputTokens', usage.inputTokens ?? 0),
+      this.kv.cmd<number>('HINCRBY', key, 'outputTokens', usage.outputTokens ?? 0),
+      this.kv.cmd<number>('HINCRBY', key, 'costNano', Math.round((usage.costUsd ?? 0) * NANO)),
+    ]);
+    return { modelCalls, toolCalls, inputTokens, outputTokens, costUsd: costNano / NANO };
   }
 
-  /** Ends this worker's turn on the run. Does nothing when the lease was lost. */
+  /** Ends this worker's turn on the run. `undefined` means another worker has it now. */
   async settle(
     id: string,
-    worker: string,
-    result:
-      | { status: 'succeeded'; output: Run['output']; activeMs: number }
-      | { status: 'failed' | 'cancelled'; error: NonNullable<Run['error']>; activeMs: number }
-      | { status: 'waiting'; activeMs: number }
-      | { status: 'queued'; error: NonNullable<Run['error']>; delayMs: number; activeMs: number },
-    client: Queryable = this.db,
+    owner: string,
+    result: { status: RunStatus; activeMs: number; output?: Run['output']; error?: RunError; delayMs?: number },
   ): Promise<Run | undefined> {
-    const finished = result.status !== 'waiting' && result.status !== 'queued';
-    const { rows } = await client.query<Run>(
-      `update runs set status = $3, output = coalesce($4, output), error = $5, active_ms = active_ms + $6, lease_owner = null, lease_expires_at = null,
-         resume = case when $3 = 'queued' then '{"type":"retry"}'::jsonb else null end,
-         run_after = case when $3 = 'queued' then now() + $7 * interval '1 millisecond' else run_after end,
-         attempt = case when $3 = 'waiting' then 0 else attempt end,
-         finished_at = case when $8 then now() else null end, updated_at = now()
-       where id = $1 and lease_owner = $2 and status = 'running' returning ${COLUMNS}`,
+    const now = Date.now();
+    const done = await this.kv.run<number>(
+      SETTLE,
+      [this.runKey(id)],
       [
+        this.kv.prefix,
         id,
-        worker,
+        owner,
         result.status,
-        'output' in result ? json(result.output) : null,
-        'error' in result ? json(result.error) : null,
-        result.activeMs,
-        'delayMs' in result ? result.delayMs : 0,
-        finished,
+        now,
+        Math.round(result.activeMs),
+        result.output ? JSON.stringify(result.output) : '',
+        result.error ? JSON.stringify(result.error) : '',
+        now + (result.delayMs ?? 0),
       ],
     );
-    return rows[0];
+    return done ? this.get(id) : undefined;
   }
 
   /** Puts a waiting or finished run back in the queue. */
-  async requeue(id: string, from: RunStatus[], resume: Resume, client: Queryable = this.db): Promise<Run | undefined> {
-    const { rows } = await client.query<Run>(
-      `update runs set status = 'queued', resume = $3, run_after = now(), attempt = 0, cancel_requested = false, error = null,
-         finished_at = null, updated_at = now()
-       where id = $1 and status = any($2) returning ${COLUMNS}`,
-      [id, from, json(resume)],
-    );
-    if (rows[0]) await client.query(`select pg_notify('orch_queue', '')`);
-    return rows[0];
+  async requeue(id: string, from: RunStatus[], resume: Resume): Promise<Run> {
+    const reply = await this.kv.run<string | null>(REQUEUE, [this.runKey(id)], [this.kv.prefix, id, resume, Date.now(), ...from]);
+    if (reply === null) throw notFound('The run');
+    if (reply !== 'queued') throw conflict(`The run is ${reply}`);
+    await this.kv.cmd('PERSIST', this.runKey(id));
+    return this.get(id);
   }
 
-  /** Cancels at once when nobody is working on it, otherwise asks the worker to stop. */
+  /** Cancels at once when nobody works on it, otherwise asks the worker to stop. */
   async cancel(id: string): Promise<Run> {
-    const { rows } = await this.db.query<Run>(
-      `update runs set cancel_requested = true, updated_at = now(),
-         status = case when status = 'running' then status else 'cancelled' end,
-         finished_at = case when status = 'running' then null else now() end,
-         error = case when status = 'running' then error else '{"code":"cancelled","message":"The run was cancelled"}'::jsonb end
-       where id = $1 and status in ('queued', 'waiting', 'running') returning ${COLUMNS}`,
-      [id],
-    );
-    if (!rows[0]) {
-      const run = await this.get(id);
-      throw conflict(`The run has already ${run.status === 'cancelled' ? 'been cancelled' : 'finished'}`);
-    }
-    await this.db.query(`select pg_notify('orch_cancel', $1)`, [id]);
-    return rows[0];
+    const error: RunError = { code: 'cancelled', message: 'The run was cancelled' };
+    const reply = await this.kv.run<string>(CANCEL, [this.runKey(id)], [this.kv.prefix, id, Date.now(), JSON.stringify(error)]);
+    if (reply === 'missing') throw notFound('The run');
+    if (reply === 'finished') throw conflict('The run has already finished');
+    return this.get(id);
   }
 
-  /** Saves an event with the run's next number and tells everyone who follows the run. */
-  async addEvent(runId: string, type: string, data: Record<string, unknown> = {}, node: string | null = null, client: Queryable = this.db): Promise<RunEvent> {
-    const { rows } = await client.query<RunEvent>(
-      `with next as (update runs set last_seq = last_seq + 1 where id = $1 returning last_seq)
-       insert into run_events (run_id, seq, type, node, data) select $1, last_seq, $2, $3, $4 from next
-       returning run_id as "runId", seq, at, type, node, data`,
-      [runId, type, node, JSON.stringify(data)],
-    );
-    if (!rows[0]) throw notFound('The run');
-    await client.query(`select pg_notify('orch_events', $1)`, [`${runId} ${rows[0].seq}`]);
-    return rows[0];
+  /** Saves an event and tells everyone who follows the run. */
+  async addEvent(runId: string, type: string, data: Record<string, unknown> = {}, node: string | null = null): Promise<RunEvent> {
+    const event = { at: Date.now(), type, node, data };
+    const id = await this.kv.run<string>(EVENT, [this.kv.key('events', runId)], [JSON.stringify(event), this.kv.key('ev', runId)]);
+    return { id, ...event };
   }
 
-  async events(runId: string, after = 0, limit = 1_000): Promise<RunEvent[]> {
-    const { rows } = await this.db.query<RunEvent>(
-      `select run_id as "runId", seq, at, type, node, data from run_events where run_id = $1 and seq > $2 order by seq limit $3`,
-      [runId, after, limit],
-    );
-    return rows;
+  async events(runId: string, after = '0', limit = 1_000): Promise<RunEvent[]> {
+    const rows = await this.kv.cmd<Array<[string, string[]]>>('XRANGE', this.kv.key('events', runId), after === '0' ? '-' : `(${after}`, '+', 'COUNT', limit);
+    return rows.map(([id, fields]) => ({ id, ...(JSON.parse(fields[1]!) as Omit<RunEvent, 'id'>) }));
   }
 
-  async stats(): Promise<Record<string, unknown>> {
-    const [status, day, spend, slow] = await Promise.all([
-      this.db.query<{ status: string; count: number }>('select status, count(*)::int as count from runs group by status'),
-      this.db.query(
-        `select date_trunc('day', created_at) as day, count(*)::int as runs, count(*) filter (where status = 'failed')::int as failed,
-           sum(cost_usd) as "costUsd", sum(input_tokens + output_tokens)::float8 as tokens
-         from runs where created_at > now() - interval '14 days' group by 1 order by 1`,
-      ),
-      this.db.query(
-        `select workflow, count(*)::int as runs, sum(cost_usd) as "costUsd", sum(input_tokens + output_tokens)::float8 as tokens,
-           percentile_cont(0.5) within group (order by active_ms)::float8 as "medianMs"
-         from runs where created_at > now() - interval '14 days' group by workflow order by 3 desc, 2 desc limit 20`,
-      ),
-      this.db.query<{ age: number | null }>(
-        `select extract(epoch from now() - min(run_after))::float8 as age from runs where status = 'queued' and run_after <= now()`,
-      ),
-    ]);
-    return {
-      byStatus: Object.fromEntries(status.rows.map((row) => [row.status, row.count])),
-      days: day.rows,
-      workflows: spend.rows,
-      oldestQueuedSeconds: slow.rows[0]?.age ?? 0,
-    };
+  /** Follows a run live. Text that is still being written arrives as `delta` and is not saved. */
+  async follow(runId: string, onEvent: (event: RunEvent) => void): Promise<() => Promise<void>> {
+    return this.kv.subscribe(`ev:${runId}`, (message) => {
+      const split = message.indexOf(' ');
+      onEvent({ id: message.slice(0, split), ...(JSON.parse(message.slice(split + 1)) as Omit<RunEvent, 'id'>) });
+    });
+  }
+
+  async publishDelta(runId: string, node: string | null, data: Record<string, unknown>): Promise<void> {
+    await this.kv.publish(`ev:${runId}`, `- ${JSON.stringify({ at: Date.now(), type: 'delta', node, data })}`);
+  }
+
+  async counts(): Promise<Record<RunStatus, number>> {
+    const sizes = await Promise.all(RUN_STATUSES.map((status) => this.kv.cmd<number>('ZCARD', this.kv.key('runs:s', status))));
+    return Object.fromEntries(RUN_STATUSES.map((status, index) => [status, sizes[index]!])) as Record<RunStatus, number>;
+  }
+
+  /** Runs that are due and not yet taken, and how long the oldest has waited. */
+  async queueState(): Promise<{ depth: number; oldestMs: number }> {
+    const now = Date.now();
+    const queues = ['0', '1', '2'].map((priority) => this.kv.key('queue', priority));
+    const depth = await Promise.all(queues.map((queue) => this.kv.cmd<number>('ZCOUNT', queue, '-inf', now)));
+    const oldest = await Promise.all(queues.map((queue) => this.kv.cmd<string[]>('ZRANGE', queue, 0, 0, 'WITHSCORES')));
+    const ages = oldest.filter((row) => row.length).map((row) => now - Number(row[1]));
+    return { depth: depth.reduce((sum, value) => sum + value, 0), oldestMs: Math.max(0, ...ages) };
+  }
+
+  /** Everything saved about a run disappears this long from now. */
+  async expire(id: string, extraKeys: string[], seconds: number): Promise<void> {
+    const keys = [this.runKey(id), this.kv.key('events', id), this.kv.key('tools', id), ...extraKeys];
+    await Promise.all(keys.map((key) => this.kv.cmd('EXPIRE', key, seconds)));
+  }
+
+  async keep(id: string, extraKeys: string[]): Promise<void> {
+    const keys = [this.runKey(id), this.kv.key('events', id), this.kv.key('tools', id), ...extraKeys];
+    await Promise.all(keys.map((key) => this.kv.cmd('PERSIST', key)));
+  }
+
+  /** Clears index entries whose run has expired. Returns how many were cleared. */
+  async sweep(olderThan: number, batch = 500): Promise<number> {
+    const ids = await this.kv.cmd<string[]>('ZRANGEBYSCORE', this.kv.key('runs'), '-inf', olderThan, 'LIMIT', 0, batch);
+    const gone: string[] = [];
+    await Promise.all(ids.map(async (id) => ((await this.kv.cmd<number>('EXISTS', this.runKey(id))) ? undefined : gone.push(id))));
+    if (!gone.length) return 0;
+    const fixed = ['runs', ...RUN_STATUSES.map((status) => `runs:s:${status}`)].map((name) => this.kv.key(name));
+    const other = await scan(this.kv, this.kv.key('runs:w:*'));
+    const triggers = await scan(this.kv, this.kv.key('runs:t:*'));
+    await Promise.all([...fixed, ...other, ...triggers].map((key) => this.kv.cmd('ZREM', key, ...gone)));
+    return gone.length;
   }
 }
+
+/** Every key that fits a pattern, without blocking the server. */
+export async function scan(kv: Kv, pattern: string): Promise<string[]> {
+  const keys: string[] = [];
+  let cursor = '0';
+  do {
+    const [next, found] = await kv.cmd<[string, string[]]>('SCAN', cursor, 'MATCH', pattern, 'COUNT', 500);
+    keys.push(...found);
+    cursor = String(next);
+  } while (cursor !== '0');
+  return keys;
+}
+
+function toRun(fields: Record<string, string>): Run {
+  const number = (name: string) => Number(fields[name] ?? 0);
+  return {
+    ...(JSON.parse(fields.spec!) as RunSpec),
+    status: fields.status as RunStatus,
+    attempt: number('attempt'),
+    cancelRequested: fields.cancel === '1',
+    resume: (fields.resume as Resume | undefined) ?? null,
+    output: parse<NonNullable<Run['output']>>(fields.output) ?? null,
+    error: parse<RunError>(fields.error) ?? null,
+    activeMs: number('activeMs'),
+    startedAt: fields.startedAt ? number('startedAt') : null,
+    finishedAt: fields.finishedAt ? number('finishedAt') : null,
+    updatedAt: number('updatedAt'),
+    modelCalls: number('modelCalls'),
+    toolCalls: number('toolCalls'),
+    inputTokens: number('inputTokens'),
+    outputTokens: number('outputTokens'),
+    costUsd: number('costNano') / NANO,
+  };
+}
+
+export type { Arg };

@@ -33,16 +33,35 @@ export const LimitsSchema = z
   .strict();
 export type Limits = z.output<typeof LimitsSchema>;
 
-export const ApprovalRuleSchema = z
+/**
+ * What happens before a tool runs. Without a matching rule, ordinary tools just run
+ * and destructive ones go to the deciding model.
+ */
+export const RuleSchema = z
   .object({
     /** Tool name, with * as a wildcard: `sandbox.*`, `mcp:github/*`. */
     tool: z.string().min(1).max(200),
-    action: z.enum(['ask', 'allow', 'deny']),
+    /** `allow`, `deny`, `decide` (a model decides) or `ask` (a person decides). */
+    action: z.enum(['allow', 'deny', 'decide', 'ask']),
     /** Optional condition on the call, for example `args.command contains "rm "`. */
     when: ExpressionSchema.optional(),
+    /** With `ask`: after this long without an answer, the model decides. */
+    timeoutMs: z.number().int().min(1_000).optional(),
   })
   .strict();
-export type ApprovalRule = z.output<typeof ApprovalRuleSchema>;
+export type Rule = z.output<typeof RuleSchema>;
+
+/** The model that settles risky steps and decision steps. */
+export const DeciderSchema = z
+  .object({
+    model: z.string().max(200).optional(),
+    /** Extra guidance, such as "never touch production on a Friday". */
+    guidance: z.string().max(10_000).optional(),
+    /** Let it search the web before it decides. */
+    research: z.boolean().default(false),
+  })
+  .strict();
+export type Decider = z.output<typeof DeciderSchema>;
 
 export const SandboxProfileSchema = z
   .object({
@@ -82,7 +101,9 @@ export const AgentSchema = z
     tools: z.array(z.string().min(1).max(200)).max(100).default([]),
     /** Agents this one can hand work to. */
     team: z.array(NameSchema).max(20).default([]),
-    approvals: z.array(ApprovalRuleSchema).max(50).default([]),
+    rules: z.array(RuleSchema).max(50).default([]),
+    /** Skills by name, or `auto` to pick the ones that match the task. */
+    skills: z.union([z.literal('auto'), z.array(NameSchema).max(20)]).default('auto'),
     sandbox: SandboxProfileSchema.optional(),
     /** Notes saved here are visible to every agent with the same namespace. */
     memory: z.string().regex(/^[\w./:-]{1,100}$/).optional(),
@@ -118,25 +139,31 @@ export const NodeSchema = z.discriminatedUnion('type', [
       type: z.literal('tool'),
       tool: z.string().min(1).max(200),
       args: z.record(z.string(), z.unknown()).default({}),
-      approval: z.enum(['ask', 'allow']).optional(),
+      rule: z.enum(['allow', 'decide', 'ask']).optional(),
       sandbox: SandboxProfileSchema.optional(),
       ...base,
     })
     .strict(),
   z
     .object({
-      type: z.literal('router'),
-      model: z.string().max(200).optional(),
-      prompt: TemplateSchema.default('{{input}}'),
-      choices: z
+      type: z.literal('decision'),
+      question: TemplateSchema,
+      /** What to know before deciding. */
+      context: TemplateSchema.default('{{input}}'),
+      options: z
         .array(z.object({ id: NodeIdSchema, description: z.string().min(1).max(1_000) }).strict())
         .min(2)
         .max(30),
+      by: z.enum(['model', 'person']).default('model'),
+      model: z.string().max(200).optional(),
+      research: z.boolean().optional(),
+      /** With `person`: after this long without an answer, the model decides. */
+      timeoutMs: z.number().int().min(1_000).optional(),
+      /** Used when the model gives no usable answer. */
       fallback: NodeIdSchema.optional(),
       ...base,
     })
     .strict(),
-  z.object({ type: z.literal('approval'), title: TemplateSchema, details: TemplateSchema.optional(), ...base }).strict(),
   z
     .object({
       type: z.literal('map'),
@@ -223,7 +250,10 @@ export const WorkflowSchema = z
     /** Runs of this workflow that may work at the same time. */
     maxConcurrentRuns: z.number().int().min(1).max(1_000).optional(),
     sandbox: SandboxProfileSchema.optional(),
-    /** Called when a run finishes or waits for an approval. */
+    /** Checked before each agent's own rules. */
+    rules: z.array(RuleSchema).max(50).default([]),
+    decider: DeciderSchema.default({ research: false }),
+    /** Called when a run finishes or waits for an answer. */
     notifyUrl: z.string().url().max(2_000).optional(),
     /** Show this workflow in /v1/models. */
     exposeAsModel: z.boolean().default(true),
@@ -273,6 +303,84 @@ export const McpServerSchema = z
   .strict();
 export type McpServer = z.output<typeof McpServerSchema>;
 
-export const DEFINITIONS = { agent: AgentSchema, workflow: WorkflowSchema, 'http-tool': HttpToolSchema, 'mcp-server': McpServerSchema } as const;
+/** Guidance an agent gets when the task matches. */
+export const SkillSchema = z
+  .object({
+    name: NameSchema,
+    description: z.string().min(1).max(2_000),
+    guidance: z.array(z.string().min(1).max(4_000)).min(1).max(50),
+    /** Words or phrases that show the skill fits the task. */
+    match: z.array(z.string().min(2).max(200)).max(100).default([]),
+    /** What must hold before the work counts as done. */
+    checks: z.array(z.string().min(1).max(2_000)).max(30).default([]),
+    /** Load it for every agent that uses `auto`. */
+    always: z.boolean().default(false),
+  })
+  .strict();
+export type Skill = z.output<typeof SkillSchema>;
+
+export const MonitorSchema = z
+  .object({
+    name: NameSchema,
+    description: z.string().max(2_000).default(''),
+    enabled: z.boolean().default(true),
+    source: z.discriminatedUnion('type', [
+      z
+        .object({
+          type: z.literal('http'),
+          url: z.string().url().max(2_000),
+          method: z.enum(['GET', 'HEAD', 'POST']).default('GET'),
+          headers: z.record(z.string().regex(/^[A-Za-z0-9-]+$/), z.string().max(4_000)).default({}),
+          body: z.string().max(100_000).optional(),
+          timeoutMs: z.number().int().min(100).max(120_000).default(15_000),
+          /** Statuses that count as healthy. Default: 200 to 399. */
+          expectStatus: z.array(z.number().int().min(100).max(599)).max(20).default([]),
+          /** The page must hold this text to count as healthy. */
+          expectText: z.string().max(1_000).optional(),
+        })
+        .strict(),
+      z.object({ type: z.literal('feed'), url: z.string().url().max(2_000), timeoutMs: z.number().int().min(100).max(120_000).default(15_000) }).strict(),
+      z.object({ type: z.literal('tool'), tool: z.string().min(1).max(200), args: z.record(z.string(), z.unknown()).default({}) }).strict(),
+    ]),
+    /** Seconds between checks, or a cron line. */
+    every: z.union([z.number().int().min(5).max(31 * 86_400), z.string().min(9).max(100)]),
+    timezone: z.string().max(100).default('UTC'),
+    /** Path to the part to watch, for example `data.items`. Default: everything. */
+    select: z
+      .string()
+      .regex(/^[A-Za-z_][\w]*(\.[\w-]+|\[\d+\])*$/)
+      .optional(),
+    /** `new`: items not seen before. `change`: the value differs. `condition`: `when` becomes true. `failure`: checks fail in a row. */
+    on: z.enum(['new', 'change', 'condition', 'failure']),
+    /** For `new`: the field that tells items apart. Default: id, guid, url or the whole item. */
+    itemKey: z.string().max(200).optional(),
+    /** Reads `value`, `previous`, `ok`, `status`, `latencyMs`, and `item` for `new`. */
+    when: ExpressionSchema.optional(),
+    /** For `failure`: how many bad checks in a row. */
+    failures: z.number().int().min(1).max(100).default(3),
+    /** For `failure`: also respond once it works again. */
+    onRecovery: z.boolean().default(false),
+    /** Shortest time between two responses. */
+    cooldownMs: z.number().int().min(0).default(300_000),
+    maxPerCheck: z.number().int().min(1).max(50).default(5),
+    respond: z.object({ workflow: NameSchema.optional(), agent: NameSchema.optional(), input: TemplateSchema.default('{{event | json}}') }).strict(),
+  })
+  .strict()
+  .superRefine((monitor, ctx) => {
+    if (Boolean(monitor.respond.workflow) === Boolean(monitor.respond.agent)) {
+      ctx.addIssue({ code: 'custom', path: ['respond'], message: 'Name one workflow or one agent to respond with' });
+    }
+    if (monitor.on === 'condition' && !monitor.when) ctx.addIssue({ code: 'custom', path: ['when'], message: 'Say which condition to wait for' });
+  });
+export type Monitor = z.output<typeof MonitorSchema>;
+
+export const DEFINITIONS = {
+  agent: AgentSchema,
+  workflow: WorkflowSchema,
+  'http-tool': HttpToolSchema,
+  'mcp-server': McpServerSchema,
+  skill: SkillSchema,
+  monitor: MonitorSchema,
+} as const;
 export type DefinitionKind = keyof typeof DEFINITIONS;
 export type DefinitionOf<K extends DefinitionKind> = z.output<(typeof DEFINITIONS)[K]>;

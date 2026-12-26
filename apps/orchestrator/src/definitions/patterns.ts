@@ -92,10 +92,12 @@ export function toGraph(pattern: Pattern): Graph {
     case 'router': {
       const route = id('route');
       nodes[route] = {
-        type: 'router',
+        type: 'decision',
+        question: 'Which of these should handle the request?',
+        context: '{{input}}',
+        options: pattern.routes.map(({ id: choice, description }) => ({ id: choice, description })),
+        by: 'model',
         model: pattern.model,
-        prompt: '{{input}}',
-        choices: pattern.routes.map(({ id: choice, description }) => ({ id: choice, description })),
         fallback: pattern.fallback,
         join: 'all',
       };
