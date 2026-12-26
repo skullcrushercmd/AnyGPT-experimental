@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import type { Tool } from '../../src/engine/tool.ts';
 import { StopWork } from '../../src/engine/executor.ts';
+import { AppError } from '../../src/errors.ts';
 import type { AgentInput, WorkflowInput } from '../../src/definitions/schema.ts';
 import { lastText, systemText, type WireRequest } from '../support/model.ts';
 import { testPlatform, type TestPlatform } from '../support/platform.ts';
@@ -135,6 +136,21 @@ describe('agents', () => {
     assert.equal(run.output?.text, 'Read it all', JSON.stringify(run.error));
     assert.equal(refused, 1);
     assert.equal(t.model.requests.at(-1)!.messages[1]!.content, 'Remember this task');
+  });
+
+  it('notices when an agent does the same thing in vain, over and over', async () => {
+    fresh();
+    onCall = () => {
+      throw new AppError('invalid_request', 'There is no such door', 400);
+    };
+    await t.save(agent('stubborn', { tools: ['test.look'], maxSteps: 40, fallbackModels: ['bigger'] }), flow('knock', { type: 'single', agent: 'stubborn' }));
+    t.say((request, count) => (request.tools ? { tools: [['test_look', { what: `door ${count}` }]] } : 'I could not open it'));
+    const run = await t.work(await t.start('knock'));
+    assert.equal(run.output?.text, 'I could not open it', JSON.stringify(run.error));
+    assert.equal(run.modelCalls, 9);
+    assert.match(t.model.requests[3]!.messages.at(-1)!.content!, /same failure 3 times in a row/);
+    // From then on the next model up has a go.
+    assert.deepEqual([t.model.requests[2]!.model, t.model.requests[3]!.model], ['big', 'bigger']);
   });
 
   it('stops at its limits', async () => {

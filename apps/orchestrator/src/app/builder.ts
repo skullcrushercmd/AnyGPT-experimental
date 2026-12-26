@@ -36,7 +36,7 @@ const PARAMETERS = {
     drop: { type: 'array', description: 'What you handed in before and don\'t want any more, such as "agent writer" or "schedule daily"', items: { type: 'string' } },
     needs: { type: 'array', description: 'Keys that a person still has to save', items: { type: 'object', properties: { secret: { type: 'string' }, why: { type: 'string' } }, required: ['secret', 'why'] } },
   },
-  required: ['summary', 'starts'],
+  required: ['summary', 'starts', 'items'],
   additionalProperties: false,
 };
 
@@ -113,7 +113,7 @@ export function gather(parts: unknown[]): { all: Record<string, unknown>; kept: 
   let last: Record<string, unknown> = {};
   for (const part of parts as Array<Record<string, unknown>>) {
     last = part;
-    for (const name of Array.isArray(part.drop) ? part.drop : []) for (const map of [items, schedules]) map.delete(String(name));
+    for (const name of Array.isArray(part.drop) ? part.drop : []) for (const map of [items, schedules]) for (const key of map.keys()) if (key === name || key.split(' ')[1] === name) map.delete(key);
     for (const item of (part.items ?? []) as Array<{ kind: string; spec?: { name?: unknown } }>) items.set(`${item.kind} ${String(item.spec?.name)}`, item);
     for (const schedule of (part.schedules ?? []) as Array<{ name: string }>) schedules.set(`schedule ${schedule.name}`, schedule);
     for (const need of (part.needs ?? []) as Array<{ secret: string }>) needs.set(need.secret, need);
@@ -205,7 +205,7 @@ export async function checkPlan(platform: Platform, input: unknown): Promise<Pla
   }
   const workflows = new Set([...(await definitions.list('workflow')).map(({ name }) => name), ...plan.items.filter(({ kind }) => kind === 'workflow').map(({ spec }) => String(spec.name))]);
   for (const schedule of plan.schedules) {
-    if (!workflows.has(schedule.workflow)) problems.push(`schedule "${schedule.name}": there is no workflow "${schedule.workflow}"`);
+    if (!workflows.has(schedule.workflow)) problems.push(`schedule "${schedule.name}": there is no workflow "${schedule.workflow}". Put it into "items", together with its agents`);
     try {
       nextTimes(schedule.cron, schedule.timezone);
     } catch (error) {

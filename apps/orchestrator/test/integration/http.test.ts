@@ -279,6 +279,14 @@ describe('building from plain words', () => {
     assert.equal((await t.platform.store.definitions.get('api', 'desk')).version, 1);
   });
 
+  it('fails when nothing was handed in', async () => {
+    t.say(() => 'I would make a workflow.');
+    const { run } = (await call('POST', '/api/build', { wish: 'Do something' })).data;
+    const ended = await t.platform.runs.wait(run.id, { timeoutMs: 5_000 });
+    assert.equal(ended.status, 'failed');
+    assert.match(ended.error!.message, /ended without handing anything in. Its last words: I would make a workflow/);
+  });
+
   it('says what is still missing when it can\'t get any further', async () => {
     t.say((request) => {
       if (!request.tools) return '{"missing":["It never says goodbye"]}';

@@ -66,6 +66,9 @@ const MAX_DEPTH = 6;
 const MAX_REPAIRS = 2;
 /** Times a finished text may be sent back. */
 const MAX_OBJECTIONS = 2;
+/** The same failure this many times in a row gets a word about it, and later an end. */
+const SAME_AGAIN = 3;
+const STUCK = 8;
 
 /**
  * Runs an agent until it answers.
@@ -116,6 +119,8 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
   let objections = 0;
   let mustAct = false;
   let better = 0;
+  let trouble = '';
+  let again = 0;
   // What the tools take up isn't there for the conversation, and the answer needs a place too.
   const most = ctx.services.config.contextTokens;
   let room = most ? Math.max(1_500, Math.min(agent.contextTokens, most - estimateTokens(specs) - Math.min(agent.maxOutputTokens ?? 4_000, most / 4))) : agent.contextTokens;
@@ -126,7 +131,7 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
       outside ||= news.outside;
     }
     messages = await fit(ctx, frame, agent, room, messages, models, `${step}`);
-    const last = step >= agent.maxSteps;
+    const last = step >= agent.maxSteps || again >= STUCK;
     if (last && specs.length) messages.push({ role: 'user', content: 'You have no steps left. Answer now with what you have, and say plainly what is not done.' });
     let reply: Awaited<ReturnType<typeof ask>> | undefined;
     for (let tries = 1; !reply; tries++) {
@@ -159,6 +164,14 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
         outside ||= result.outside;
         messages.push({ role: 'tool', toolCallId: call.id, content: result.outside ? wrapOutside(result.text, call.name) : result.text || '(no output)' });
       });
+      // Some models do the same thing over and over, and every time costs money.
+      const now = results.every((result) => result.failed) ? results.map((result) => result.text).join('\n') : '';
+      again = now && now === trouble ? again + 1 : now ? 1 : 0;
+      trouble = now;
+      if (again >= SAME_AGAIN) {
+        better = Math.min(better + 1, models.length - 1);
+        messages.push({ role: 'user', content: `That was the same failure ${again} times in a row. Doing it once more won't help. Read what is wrong, then do something else about it, or go on without it.` });
+      }
       const ending = reply.toolCalls.find((call, index) => byName.get(call.name)?.ends && !results[index]!.failed);
       if (ending) {
         const args = (parseJsonAnswer(ending.arguments)?.value ?? {}) as Record<string, unknown>;
@@ -184,6 +197,7 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
         continue;
       }
     }
+    if (due) throw new AppError('not_done', `"${agent.name}" ended without handing anything in. Its last words: ${truncate(reply.text || '(none)', 1_000)}`, 422);
     if (output.type === 'text') return { text: reply.text, outside, conversation: { messages, outside }, outOfSteps: last && reply.toolCalls.length > 0 };
     const parsed = parseJsonAnswer(reply.text);
     const problems = parsed ? schemaProblems(output.schema, parsed.value) : ['the answer is not valid JSON'];
