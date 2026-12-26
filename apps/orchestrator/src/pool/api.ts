@@ -7,7 +7,7 @@ import { script, type Kv } from '../kv/client.ts';
 import type { NetGuard } from '../net/guard.ts';
 import { http, type HttpReply } from '../net/http.ts';
 import { stable } from '../store/definitions.ts';
-import { restFromHeaders, type Policy, type Pool } from './pool.ts';
+import { ResourceRefused, restFromHeaders, type Lease, type Policy, type Pool } from './pool.ts';
 
 export interface CallContext {
   owner: string;
@@ -34,6 +34,9 @@ export const policyOf = (api: Pick<Api, 'limits' | 'share' | 'breaker'>): Policy
 export const resourceOf = (api: Pick<Api, 'name'>) => `api:${api.name}`;
 
 const ATTEMPTS = 3;
+/** Longest wait for a turn. After that the caller hears that the API is busy and can do something else. */
+const MAX_WAIT_MS = 180_000;
+const RETRY_WAIT_MS = 20_000;
 const FLIGHT_MS = 5_000;
 const DROP_FLIGHT = script(`if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0`);
 
@@ -109,17 +112,25 @@ export class ApiCaller {
     const request = buildRequest(api, operation, args, await this.secrets());
     const costUsd = operation.costUsd ?? api.costUsd;
     let waitedMs = 0;
+    /** How the last try ended, for when there is no point in another one. */
+    let last: (() => CallResult) | undefined;
     for (let attempt = 1; ; attempt++) {
-      const lease = await this.pool.acquire({
-        resource: resourceOf(api),
-        policy: policyOf(api),
-        owner: context.owner,
-        priority: context.priority,
-        leaseMs: api.timeoutMs + 10_000,
-        costUsd,
-        signal: context.signal,
-        maxWaitMs: context.maxWaitMs,
-      });
+      let lease: Lease;
+      try {
+        lease = await this.pool.acquire({
+          resource: resourceOf(api),
+          policy: policyOf(api),
+          owner: context.owner,
+          priority: context.priority,
+          leaseMs: api.timeoutMs + 10_000,
+          costUsd,
+          signal: context.signal,
+          maxWaitMs: last ? RETRY_WAIT_MS : (context.maxWaitMs ?? MAX_WAIT_MS),
+        });
+      } catch (error) {
+        if (last && error instanceof ResourceRefused) return last();
+        throw error;
+      }
       waitedMs += lease.waitedMs;
       const started = Date.now();
       let reply: HttpReply;
@@ -129,6 +140,9 @@ export class ApiCaller {
         const stopped = context.signal?.aborted;
         await lease.release({ result: stopped || (error instanceof AppError && error.status < 500) ? 'neutral' : 'failed', latencyMs: Date.now() - started, error: errorMessage(error) });
         if (stopped || !(error instanceof AppError) || error.status < 500 || !isRepeatable(operation) || attempt >= ATTEMPTS) throw error;
+        last = () => {
+          throw error;
+        };
         await sleep(200 * 2 ** attempt, undefined, { signal: context.signal });
         continue;
       }
@@ -141,12 +155,11 @@ export class ApiCaller {
         restUntil: restFromHeaders(reply.status, reply.headers) ?? (limited ? Date.now() + 1_000 * 2 ** (attempt - 1) : undefined),
         error: broken ? `HTTP ${reply.status}` : undefined,
       });
+      const result: CallResult = { ...readReply(reply), waitedMs, from: 'call' };
       // A 429 was not carried out, so it is always safe to send again.
-      if ((limited || (broken && isRepeatable(operation))) && attempt < ATTEMPTS) {
-        if (broken) await sleep(200 * 2 ** attempt, undefined, { signal: context.signal });
-        continue;
-      }
-      return { ...readReply(reply), waitedMs, from: 'call' };
+      if (!(limited || (broken && isRepeatable(operation))) || attempt >= ATTEMPTS) return result;
+      last = () => result;
+      if (broken) await sleep(200 * 2 ** attempt, undefined, { signal: context.signal });
     }
   }
 

@@ -12,9 +12,9 @@
     "start": "node dist/main.js",
     "dev": "node --watch src/main.ts",
     "typecheck": "tsc --project tsconfig.json",
-    "test": "node --test 'test/unit/*.test.ts' 'test/integration/*.test.ts'",
-    "test:unit": "node --test 'test/unit/*.test.ts'",
-    "test:e2e": "node --test 'test/e2e/*.test.ts'"
+    "test": "node --test --test-timeout=60000 'test/unit/*.test.ts' 'test/integration/*.test.ts'",
+    "test:unit": "node --test --test-timeout=60000 'test/unit/*.test.ts'",
+    "test:e2e": "node --test --test-timeout=60000 'test/e2e/*.test.ts'"
   },
   "dependencies": {
     "@hono/node-server": "^2.0.0",

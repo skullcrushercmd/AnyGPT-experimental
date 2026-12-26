@@ -9,6 +9,8 @@ import type { Tool } from './tool.ts';
 type Team = Extract<WorkflowNode, { type: 'team' }>;
 
 interface Post {
+  /** Briefs, reports and corrections reach the one they are for by themselves. Only notes are news. */
+  kind: 'note' | 'brief' | 'report' | 'correction';
   from: string;
   to: string;
   text: string;
@@ -68,7 +70,7 @@ export async function runTeam(ctx: RunContext, frame: Frame, node: Team, task: s
     reads: true,
     composite: true,
     run: async (args, call) => {
-      await board.post(`${call.frame.path}/post`, { from, to: String(args.to), text: String(args.text), outside: call.outside }, frame.node);
+      await board.post(`${call.frame.path}/post`, { kind: 'note', from, to: String(args.to), text: String(args.text), outside: call.outside }, frame.node);
       return { text: 'Posted.' };
     },
   });
@@ -79,7 +81,7 @@ export async function runTeam(ctx: RunContext, frame: Frame, node: Team, task: s
     return (step: number) =>
       ctx
         .once(`${path}/inbox${step}`, async () => {
-          const fresh = (await board.read()).filter((post) => post.at > seen && post.from !== name && (post.to === name || post.to === 'all'));
+          const fresh = (await board.read()).filter((post) => post.kind === 'note' && post.at > seen && post.from !== name && (post.to === name || post.to === 'all'));
           return { text: show(fresh), outside: fresh.some((post) => post.outside), until: fresh.at(-1)?.at ?? seen };
         })
         .then((news) => {
@@ -116,7 +118,7 @@ export async function runTeam(ctx: RunContext, frame: Frame, node: Team, task: s
         .join('\n\n');
       const at = call.frame;
       const since = await ctx.once(`${at.path}/since`, async () => Date.now());
-      await board.post(`${at.path}/assigned`, { from: 'coordinator', to: worker, text: brief, outside: call.outside }, frame.node);
+      await board.post(`${at.path}/assigned`, { kind: 'brief', from: 'coordinator', to: worker, text: brief, outside: call.outside }, frame.node);
       let marked = call.outside;
       let conversation: Conversation | undefined;
       let prompt = marked ? wrapOutside(brief, 'the coordinator, after reading outside text') : brief;
@@ -143,10 +145,10 @@ export async function runTeam(ctx: RunContext, frame: Frame, node: Team, task: s
         }
         if (verdict.passed || round >= node.maxCorrections) {
           const text = verdict.passed ? result.text : `NOT DONE. ${worker} could not get it to pass.\n${verdict.report}\n\nIts last report:\n${result.text}`;
-          await board.post(`${at.path}/reported`, { from: worker, to: 'coordinator', text, outside: marked }, frame.node);
+          await board.post(`${at.path}/reported`, { kind: 'report', from: worker, to: 'coordinator', text, outside: marked }, frame.node);
           return { text, outside: marked, failed: !verdict.passed };
         }
-        await board.post(`${spot.path}/sentback`, { from: node.checker ?? 'checks', to: worker, text: verdict.report, outside: marked }, frame.node);
+        await board.post(`${spot.path}/sentback`, { kind: 'correction', from: node.checker ?? 'checks', to: worker, text: verdict.report, outside: marked }, frame.node);
         prompt = `Your work did not pass yet:\n${verdict.report}\n\nFix it and report again.`;
       }
     },
