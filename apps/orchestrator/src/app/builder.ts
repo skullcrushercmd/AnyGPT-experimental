@@ -243,8 +243,23 @@ async function compare(ctx: RunContext, frame: Frame, builder: Agent | null, pla
   }
 }
 
+/**
+ * Models often write a form's "required" into its "properties". A list can't be a property, so what
+ * was meant is certain, and it is put where it belongs instead of being sent back again and again.
+ */
+export function mended(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(mended);
+  if (!value || typeof value !== 'object') return value;
+  const all = Object.fromEntries(Object.entries(value).map(([key, part]) => [key, mended(part)]));
+  const { properties } = all;
+  if (!properties || typeof properties !== 'object' || !Array.isArray((properties as { required?: unknown }).required)) return all;
+  const { required, ...rest } = properties as Record<string, unknown>;
+  const names = [...(Array.isArray(all.required) ? all.required : []), ...(required as unknown[])];
+  return { ...all, properties: rest, required: [...new Set(names)].filter((name) => typeof name === 'string' && Object.hasOwn(rest, name)) };
+}
+
 export async function checkPlan(platform: Platform, input: unknown): Promise<Plan> {
-  const parsed = PlanSchema.safeParse(input);
+  const parsed = PlanSchema.safeParse(mended(input));
   if (!parsed.success) throw invalid(parsed.error.issues.slice(0, 10).map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; '));
   const plan = parsed.data;
   const { definitions, secrets } = platform.store;

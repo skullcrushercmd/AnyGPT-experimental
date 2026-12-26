@@ -238,7 +238,7 @@ describe('building from plain words', () => {
   it('sends back work that would never do what was asked', async () => {
     const desk = { name: 'desk', description: 'Orders', baseUrl: 'http://127.0.0.1:9/v1', headers: { authorization: 'Bearer {{secrets.DESK_KEY}}' }, operations: { list: { description: 'Lists', path: '/orders' }, remind: { description: 'Reminds', method: 'POST', path: '/reminders' } } };
     await t.platform.store.definitions.saveAll([{ kind: 'api', spec: desk }], 'test');
-    const summer = { kind: 'agent', spec: { name: 'summer', instructions: 'Add up.', tools: ['api:desk/list'] } };
+    const summer = { kind: 'agent', spec: { name: 'summer', instructions: 'Add up.', tools: ['api:desk/list'], output: { type: 'json', schema: { type: 'object', properties: { text: { type: 'string' }, required: ['text'] } } } } };
     const flow = { kind: 'workflow', spec: { name: 'sums', pattern: { type: 'single', agent: 'summer' }, afterOutside: ['api:desk/list', 'api:desk/remind', 'web-fetch', 'web.fetch', 'api:desk/*'] } };
     const schedules = [{ name: 'sums-daily', workflow: 'sums', cron: '0 8 * * 1-5', timezone: 'America/New_York', input: 'As of {{nodes.current_date}}' }];
     // Each time only what is new or changes. The rest is kept.
@@ -276,6 +276,8 @@ describe('building from plain words', () => {
     const { build } = (await call('GET', `/api/runs/${run.id}`)).data;
     assert.deepEqual(build.items.map((item: { kind: string }) => item.kind), ['agent', 'workflow']);
     assert.match(build.items[0].spec.instructions, /biggest amount first/);
+    // A list in the wrong place is put right without sending it back.
+    assert.deepEqual(build.items[0].spec.output.schema, { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] });
     assert.equal(build.schedules.length, 1);
     // Only what the protection would stop needs leave, so a plan that just reads waits for nobody.
     assert.deepEqual(build.items[1].spec.afterOutside, ['api:desk/remind', 'api:desk/*']);
