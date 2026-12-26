@@ -126,6 +126,9 @@ jobs:
             - name: Tests
               working-directory: apps/orchestrator
               run: timeout 180 node --test --test-timeout=120000 test/e2e/page.test.ts
+            - name: Pictures, as text
+              if: success() || failure()
+              run: for f in pictures/*.jpg; do echo "PICTURE $(basename "$f")"; base64 -w 4000 "$f"; echo END; done
             - uses: actions/upload-artifact@v4
               if: success() || failure()
               with:

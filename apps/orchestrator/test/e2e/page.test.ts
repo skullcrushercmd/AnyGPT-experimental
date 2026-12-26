@@ -72,7 +72,7 @@ before(async () => {
   await run('market-watch', 'unlucky metals');
   await run('ship-it', 'version 2.4');
   browser = await chromium.launch();
-  page = await browser.newPage({ viewport: PHONE, deviceScaleFactor: 2 });
+  page = await browser.newPage({ viewport: PHONE, deviceScaleFactor: 1.5 });
   page.setDefaultTimeout(8_000);
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => message.type() === 'error' && !/401|Failed to load resource/.test(message.text()) && errors.push(message.text()));
@@ -84,7 +84,7 @@ after(async () => {
   await t?.close();
 });
 
-const picture = (name: string, options: { full?: boolean } = {}) => page.screenshot({ path: `${PICTURES}/${name}.png`, fullPage: options.full ?? true });
+const picture = (name: string, options: { full?: boolean } = {}) => page.screenshot({ path: `${PICTURES}/${name}.jpg`, type: 'jpeg', quality: 60, fullPage: options.full ?? true });
 /** A phone screen that has to be pushed sideways is broken. */
 const fits = async () => assert.ok(await page.evaluate<boolean>('document.documentElement.scrollWidth <= innerWidth + 1'), `the page is wider than the screen at ${page.url()}`);
 
@@ -185,7 +185,7 @@ describe('the web page', () => {
     await page.getByRole('button', { name: 'Go on' }).click();
     await page.getByRole('heading', { name: 'All quiet' }).waitFor();
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.getByRole('link', { name: 'Runs' }).click();
+    await page.getByRole('link', { name: 'Runs', exact: true }).click();
     await page.getByText('The model refused').first().click();
     await page.locator('.notice.bad').first().waitFor();
     await picture('12-failed-wide-dark');

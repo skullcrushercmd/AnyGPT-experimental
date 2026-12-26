@@ -71,10 +71,10 @@ export function RunPage({ id, overview }: { id: string; overview: Overview }) {
       }
       setEvents((now) => merge(now, [item]));
       if (item.type === 'model.answered') setLive((now) => Object.fromEntries(Object.entries(now).filter(([path]) => path !== item.data.path)));
-      if (/^(run|step|question|builder)\./.test(item.type)) setTimeout(() => void reload.current(), 120);
+      if (/^(run|step|question|builder)\./.test(item.type)) setTimeout(() => void reload.current?.(), 120);
     };
     for (const type of ['delta', ...Object.keys(STORY)]) source.addEventListener(type, seen as EventListener);
-    source.addEventListener('end', () => { source.close(); void reload.current(); });
+    source.addEventListener('end', () => { source.close(); void reload.current?.(); });
     return () => source.close();
   }, [id, listening]);
 
