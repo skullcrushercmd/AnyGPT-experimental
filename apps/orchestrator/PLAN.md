@@ -2,7 +2,7 @@
 
 A platform that runs AI agents and connects them to models, APIs, apps and each other. You tell it what you want done or what to watch. It decides, acts and reports, and it rarely stops to ask. Every model call goes through AnyGPT.
 
-*Second version, December 26, 2026. It follows your message: DragonflyDB, more of the control plane reused, anything orchestrated with anything, little human input, and web search built in.*
+*Third version, December 26, 2026. New in this one: APIs plug in as shared resources, the engine repairs and improves itself, and what Gemini 4 Neon's orchestration taught this design.*
 
 ## What you can do with it
 
@@ -11,16 +11,97 @@ A platform that runs AI agents and connects them to models, APIs, apps and each 
 - **Connect apps:** GitHub, Discord, Slack, Telegram, or anything with an API, a webhook or an MCP server. It watches them and responds.
 - **Research:** agents search the web, read the pages and answer with their sources.
 - **Mix all of it:** one workflow can use several models, call APIs, run other workflows and hand results on.
+- **Share your APIs:** plug one in once, and every agent, workflow and app uses it within the same limits.
+- **Let it look after itself:** it finds faults in its own code, fixes them, proves the fix, and takes it up.
 
-## What changed from the first plan
+## What changed along the way
 
 | Before | Now |
 |---|---|
-| Postgres held everything | DragonflyDB holds everything, and Postgres is gone |
-| New code, with the control plane left alone | Its best parts are lifted into the new app |
+| Postgres held everything | DragonflyDB holds everything |
+| The control plane left alone | Its best parts are lifted into the new app |
 | Risky steps wait for you | A deciding model settles them. You are asked only where you say so |
-| Page fetching only | Web search and full research, built in |
 | Webhooks and schedules | Monitors too: they watch an app, notice a change and respond |
+| HTTP tools, each on its own | APIs as shared resources, with limits, cost and health |
+| A repair template for your repos | The same loop also repairs and improves the engine |
+
+## How Gemini 4 Neon orchestrates agents, and what I take from it
+
+The orchestration sits in Google Antigravity, the app around the model. It works in two ways.
+
+**Orchestrator: two models, one conversation.** A strong model (Neon by default) reads the code without editing and writes a plan that says when to come back to it. A cheaper model then edits, runs tests and checks the result against the plan. Control goes back to the planner when checks fail twice, when something behaves unexpectedly, or when a design choice is still open.
+
+**Swarm: many agents, one goal.** A coordinator splits the work and does none of it. Each worker starts with a clean context and a brief: what it owns, what it must not touch, and what done means. They talk on one shared board, sleep at no cost until someone mentions them, and a separate checker reads the changes and runs the tests.
+
+| Taken from it | What it becomes here |
+|---|---|
+| A planner and a cheaper builder in one conversation | A new pattern, **planner and builder**, with the same three reasons to go back |
+| Workers with briefs and a shared board | A new pattern, **team**, with a coordinator that only assigns and judges |
+| A separate checker | Every code pattern has one, and it can use a different model from the builder |
+| Sleeping workers cost nothing | Waiting agents hold no model, no worker and no sandbox time |
+| Shared quota with a cap for each person | The shared API pool below, with a cap for each run |
+
+**How sure this is**
+
+- **Google says it itself:** both descriptions above come from its own docs and blog.
+- **The numbers are for another pair:** Google reports about 24% less quota and 19% more speed for Gemini 4 Carbon with Hydrogen. I found no such figures for Neon as the planner.
+- **Google hasn't published** how the planner's thinking reaches the builder. Bloggers say hidden notes carry it over, and that switching right after planning keeps the cost low. That is their reading. Here, the written plan carries it, so it works with any two models in AnyGPT.
+
+**Sources:** [Introducing Gemini 4 Neon](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/), [Orchestrator docs](https://antigravity.google/docs/models#orchestrator), [Swarm docs](https://antigravity.google/docs/swarm/), [Subagent docs](https://antigravity.google/docs/subagents/), [Swarm and Orchestrator as a team](https://cloud.google.com/blog/topics/developers-practitioners/run-swarm-and-orchestrator-in-antigravity-as-a-team), all Google. Independent: [The Batch](https://www.deeplearning.ai/the-batch/carbon-hydrogen-neon-oh-my), [yage.ai](https://yage.ai/share/gemini-4-neon-orchestrator-en-20261119.html).
+
+## APIs as shared resources
+
+Plug an API in once. The engine then knows what it can do, what it allows, what it costs and whether it is healthy, and shares it out.
+
+**Plugging one in**
+
+- **From its OpenAPI file:** every operation becomes something an agent can call. You can also list the calls by hand.
+- **What you can set:** key, calls per second, minute or day, calls at once, price per call, and a budget per day or month.
+- **What it learns:** when an API answers "slow down" or says how much is left, the engine adjusts by itself.
+- **AnyGPT is one of them,** so models and other APIs share the same system.
+
+**Sharing it out**
+
+1. **One gate for every call.** All workers ask the same counter in Dragonfly before they call, so ten agents together never go over a limit that one would respect.
+2. **Fair turns.** When calls have to wait, runs take turns. A run with a thousand calls can't block one with two.
+3. **Priorities.** A chat or an alert goes ahead of background work. Background work still gets a share.
+4. **Caps.** One run or workflow can use only so much of an API.
+5. **No repeats.** Two agents asking the same question at the same moment make one call, and answers can be kept for a while.
+
+**Choosing well**
+
+- **By ability:** an agent can ask for "geocoding" or "web search". The engine picks the plugged-in API with room left, good health and the lowest cost.
+- **When one fails:** it moves to the next that can do the same job, rests the broken one, and tries it again later.
+- **Before a big fan-out:** the engine looks at what is free and sizes the work to fit.
+- **For your other apps too:** they can call a plugged-in API through the platform with one key, under the same limits.
+
+## The engine repairs and improves itself
+
+This is the control plane's edit, check, judge, keep-or-undo loop, pointed at the platform's own code.
+
+**What starts it**
+
+- **Repair:** an error in the engine, a run that fails through the engine's fault, a stuck queue, or a failing test. The same fault counts once.
+- **Improve:** the slowest step, the most expensive habit, or the weakest test-set score, looked at on a schedule.
+
+**What it does**
+
+1. Collects the evidence: the error, the trace and the code around it.
+2. Works on a copy of the code in a sandbox, never on the running one.
+3. Writes a test that fails because of the fault.
+4. A planner and a builder fix it, searching the web when they need to.
+5. Runs every test and the test sets, and a different model reads the change.
+6. Keeps it only if the new test passes, nothing else broke and no score fell. An improvement must also show a measured gain.
+7. Starts one worker on the new version, gives it a small share of the runs, and compares.
+8. Moves the rest over if it does as well or better. Otherwise it goes back to the old version by itself.
+
+**What keeps it safe**
+
+- **It can't loosen its own checks.** The tests that guard it, the limits, the secret store, the sandbox walls and the switch-over program are outside what it may edit.
+- **It has a daily budget** and works on one change at a time.
+- **Every change is a commit** with its evidence, and one press undoes it.
+- **You choose how far it goes:** off, suggest only, or take up by itself. I suggest the last, since you want few questions.
+- **It needs a sandbox.** Without Incus it writes up what it found and stops there, because code written by a model must not run on your server unchecked.
 
 ## DragonflyDB
 
@@ -51,7 +132,7 @@ I went through all of `apps/langgraph-control-plane`. The new app is still separ
 | Part | What changes |
 |---|---|
 | Research scout | Works for any topic. The scores tuned to AnyGPT's own subjects are gone |
-| Repair loop: edit, check, judge, keep or undo | A template any repo or service can use |
+| Repair loop: edit, check, judge, keep or undo | A template any repo or service can use, and the engine's own repair loop |
 | Skills: guidance picked by matching the task | You can write your own |
 | MCP connections | Remote servers as well as local ones |
 | Approval gate | Decides by itself first, asks a person only by rule |
@@ -75,7 +156,7 @@ Runs go start to finish by default.
 1. **Ordinary steps just happen:** reading, searching, writing files in the sandbox, calling your APIs.
 2. **Risky steps go to a deciding model:** deleting, or a tool marked destructive. It sees the goal and the step, can search the web first, then allows it, refuses it or changes it, and writes down why.
 3. **You are asked only by rule:** if you want a say on something, add a rule for it. A question can have a time limit, after which the model decides, so nothing hangs.
-4. **Some things are never up to a model:** spending limits, blocked tools, private network addresses and the sandbox walls.
+4. **Some things are never up to a model:** spending limits, API limits, blocked tools, private network addresses and the sandbox walls.
 
 Every decision is on the run's page with its reason.
 
@@ -94,7 +175,7 @@ A **monitor** looks at something on a timer and starts a workflow when it matter
 ### Agents and workflows
 
 - **Agents:** instructions, model, backup models, tools, skills, memory, sandbox, output format, limits.
-- **Ready-made patterns:** single agent, supervisor with a team, pipeline, parallel with a merge, router, and writer with a reviewer.
+- **Ready-made patterns:** single agent, planner and builder, team with a shared board, supervisor, pipeline, parallel with a merge, router, and writer with a reviewer.
 - **Custom graphs:** agent, tool, decision, fan-out, nested-workflow and set-value steps, joined with conditions.
 - **Versions:** every save is a new version. A run keeps the one it started with.
 
@@ -113,7 +194,7 @@ A **monitor** looks at something on a timer and starts a workflow when it matter
 - **Code:** clone, read, search, edit, run and undo, inside the sandbox.
 - **Sandbox:** commands and files.
 - **Memory:** save and search notes.
-- **HTTP tools:** describe any API once. Keys stay encrypted, and the model never sees them.
+- **APIs:** anything you plug in. Keys stay encrypted, and the model never sees them.
 - **MCP:** any MCP server.
 - **Ready-made connections:** GitHub, Discord, Slack and Telegram.
 
@@ -132,7 +213,7 @@ A **monitor** looks at something on a timer and starts a workflow when it matter
 
 ### Web page
 
-Works on a phone. Runs with live progress, decisions, agents, workflows drawn as a graph, monitors, schedules, test sets and costs.
+Works on a phone. Runs with live progress, decisions, agents, workflows drawn as a graph, APIs with their use and health, monitors, schedules, the engine's own changes, test sets and costs.
 
 ### Security
 
@@ -179,7 +260,7 @@ The versions shown are releases I confirmed on December 26, 2026. Where it says 
 2. The record of tool calls that stops double actions.
 3. Hard spending limits per run.
 4. A trace page that needs no Grafana.
-5. Test sets, to check a workflow still works after you change it or its model.
+5. Test sets, to check a workflow still works after you change it or its model. The self-repair loop relies on them.
 
 **Suggested next, not in this build**
 
@@ -188,23 +269,28 @@ The versions shown are releases I confirmed on December 26, 2026. Where it says 
 3. **Warm sandboxes:** a few machines kept ready, so code agents start at once.
 4. **Image, audio and video tools:** AnyGPT already serves those models.
 5. **Teams and single sign-on,** if more people will use it.
+6. **Let the repair loop fix AnyGPT too,** once it has a good record on its own code.
 
 ## Build order
 
-1. Dragonfly storage, definitions, queue.
+1. Dragonfly storage, definitions, queue. *Done.*
 2. Agents and workflows on LangGraph, with AnyGPT.
-3. Decisions, limits, resume.
-4. Search, research, code, MCP, HTTP and Incus.
-5. Monitors, webhooks, schedules and ready-made connections.
-6. OpenTelemetry and the trace page.
-7. Workflows as models, and test sets.
-8. Web page.
-9. Tests end to end: agents through a real AnyGPT gateway, crash and resume, decisions, monitors, sandboxes, load.
-10. Docker Compose, service files, guide.
+3. The shared API pool, since every later part calls through it.
+4. Decisions, limits, resume.
+5. Search, research, code, MCP and Incus.
+6. Planner and builder, and the team pattern.
+7. Monitors, webhooks, schedules and ready-made connections.
+8. OpenTelemetry and the trace page.
+9. Workflows as models, and test sets.
+10. The self-repair loop.
+11. Web page.
+12. Tests end to end: agents through a real AnyGPT gateway, crash and resume, decisions, API sharing under load, monitors, sandboxes, a planted fault that the engine must fix, and a bad fix that it must undo.
+13. Docker Compose, service files, guide.
 
-**Done means:** a fresh checkout starts with one command, every pattern runs through the AnyGPT gateway on real Dragonfly, a killed worker's run finishes on another, and the tests for all of it pass.
+**Done means:** a fresh checkout starts with one command, every pattern runs through the AnyGPT gateway on real Dragonfly, a killed worker's run finishes on another, shared limits hold with many workers, the engine fixes a planted fault, and the tests for all of it pass.
 
 ## What only you can settle
 
 1. **An Incus host:** one address for a machine with Incus 7.0.
 2. **A key for real models:** tests use a stand-in provider behind AnyGPT.
+3. **How far self-repair may go:** I'm building it to take up proven fixes by itself. One setting changes that.
