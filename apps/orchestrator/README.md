@@ -17,6 +17,8 @@ node src/main.ts start                   # http://127.0.0.1:3400
 
 The first start shows your key once. Sign in with it on the web page.
 
+Start DragonflyDB with `--aof --dir=<folder>`, so that a crash costs a second of work at most. It may be the one AnyGPT uses, since everything here is saved under names that begin with `orch:`.
+
 With Docker, which brings DragonflyDB and a search engine along:
 
 ```bash

@@ -132,7 +132,8 @@ const EnvSchema = z.object({
 export type Config = z.output<typeof EnvSchema> & { production: boolean };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const parsed = EnvSchema.safeParse(env);
+  // A line like "SEARXNG_URL=" means that it isn't set. For the lists of commands it means: none.
+  const parsed = EnvSchema.safeParse(Object.fromEntries(Object.entries(env).filter(([name, value]) => value !== '' || /^ORCH_CARE_(SETUP|INSTALL|CHECKS)$/.test(name))));
   if (!parsed.success) {
     const lines = parsed.error.issues.map((issue) => `  ${issue.path.join('.')}: ${issue.message}`);
     throw new Error(`The configuration is not valid:\n${lines.join('\n')}`);

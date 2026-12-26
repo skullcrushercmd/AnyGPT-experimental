@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+import { loadConfig } from '../../src/config.ts';
 import { describe, it } from 'node:test';
 import { evaluate, parseExpression, test as check } from '../../src/definitions/expression.ts';
 import { toGraph } from '../../src/definitions/patterns.ts';
@@ -124,5 +127,16 @@ describe('validation', () => {
   it('refuses unknown fields and bad names', () => {
     assert.equal(AgentSchema.safeParse({ name: 'Bad Name', instructions: 'x' }).success, false);
     assert.equal(AgentSchema.safeParse({ name: 'ok', instructions: 'x', tols: [] }).success, false);
+  });
+});
+
+describe('settings', () => {
+  it('takes the example file once its first three lines are filled in', () => {
+    const example = parseEnv(readFileSync(new URL('../../.env.example', import.meta.url), 'utf8'));
+    assert.throws(() => loadConfig(example as NodeJS.ProcessEnv), /ORCH_SECRET[\s\S]*ANYGPT_API_KEY/);
+    const config = loadConfig({ ...example, ORCH_SECRET: 'x'.repeat(32), ANYGPT_API_KEY: 'key' });
+    assert.equal(config.ORCH_PUBLIC_URL, undefined);
+    assert.equal(config.ORCH_DAILY_USD, 10);
+    assert.equal(config.ORCH_SANDBOX, 'none');
   });
 });
