@@ -246,8 +246,9 @@ describe('building from plain words', () => {
       { items: [summer], starts: 'by hand' },
       { items: [flow], starts: 'schedule' },
       { items: [{ ...summer, spec: { ...summer.spec, instructions: 'Get the orders from the desk API and add up.', tools: [] } }], starts: 'schedule', schedules },
-      { items: [summer, { kind: 'api', spec: { ...desk, operations: { list: desk.operations.list } } }], starts: 'schedule' },
-      { drop: ['api desk'], items: [{ kind: 'api', spec: desk }], starts: 'schedule' },
+      // Written down again without anything new, it is left alone. With a change, it has to be all of it.
+      { items: [summer, { kind: 'api', spec: { ...desk, limits: { perMinute: 5 }, operations: { list: desk.operations.list } } }], starts: 'schedule' },
+      { items: [{ kind: 'api', spec: { name: 'desk', description: 'The desk', operations: { list: { description: 'Orders' } } } }], starts: 'schedule' },
       { items: [{ ...summer, spec: { ...summer.spec, instructions: 'Add up, the biggest amount first.' } }], starts: 'schedule' },
     ];
     const heard: string[] = [];

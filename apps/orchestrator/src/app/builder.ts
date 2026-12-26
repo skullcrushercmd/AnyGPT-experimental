@@ -65,7 +65,7 @@ export function platformTools(platform: () => Platform): Tool[] {
       timeoutMs: 1_800_000,
       run: async (args, { ctx, frame, agent }) => {
         const earlier = (await ctx.services.store.tools.list(ctx.run.id)).filter((call) => call.tool === 'platform.submit' && call.status === 'failed');
-        const { all, kept } = gather([...earlier.map((call) => call.args), args]);
+        const { all, repeats } = await withoutRepeats(platform(), gather([...earlier.map((call) => call.args), args]));
         try {
           const plan = await complete(platform(), await checkPlan(platform(), all));
           if (ctx.run.trigger !== 'builder') return { text: plan.summary, data: plan };
@@ -78,7 +78,7 @@ export function platformTools(platform: () => Platform): Tool[] {
           return { text: summary, data: { ...plan, summary } };
         } catch (error) {
           if (!(error instanceof AppError) || error.code !== 'invalid_request') throw error;
-          throw invalid(`${error.message}\n\nKept from what you handed in: ${kept.join(', ') || 'nothing'}. Now hand in what is new or has to change, and name in "drop" what should go.`);
+          throw invalid(`${error.message}\n\nKept from what you handed in: ${[...all.items.map(keyOf), ...all.schedules.map(({ name }) => `schedule ${name}`)].join(', ') || 'nothing'}.${repeats.length ? ` Left alone, because it is there already: ${repeats.join(', ')}.` : ''} Now hand in what is new or has to change, and name in "drop" what should go.`);
         }
       },
     },
@@ -105,21 +105,48 @@ async function overview(platform: Platform, only?: DefinitionKind): Promise<stri
   return parts.join('\n\n');
 }
 
+type Part = { kind: string; spec?: Record<string, unknown> };
+interface Gathered {
+  items: Part[];
+  schedules: Array<{ name: string }>;
+  [name: string]: unknown;
+}
+const keyOf = (item: Part) => `${item.kind} ${String(item.spec?.name)}`;
+
 /** Puts together what was handed in bit by bit. The newest of each name counts. */
-export function gather(parts: unknown[]): { all: Record<string, unknown>; kept: string[] } {
-  const items = new Map<string, unknown>();
-  const schedules = new Map<string, unknown>();
+export function gather(parts: unknown[]): Gathered {
+  const items = new Map<string, Part>();
+  const schedules = new Map<string, { name: string }>();
   const needs = new Map<string, unknown>();
   let last: Record<string, unknown> = {};
   for (const part of parts as Array<Record<string, unknown>>) {
     last = part;
     for (const name of Array.isArray(part.drop) ? part.drop : []) for (const map of [items, schedules]) for (const key of map.keys()) if (key === name || key.split(' ')[1] === name) map.delete(key);
-    for (const item of (part.items ?? []) as Array<{ kind: string; spec?: { name?: unknown } }>) items.set(`${item.kind} ${String(item.spec?.name)}`, item);
+    for (const item of (part.items ?? []) as Part[]) items.set(keyOf(item), item);
     for (const schedule of (part.schedules ?? []) as Array<{ name: string }>) schedules.set(`schedule ${schedule.name}`, schedule);
     for (const need of (part.needs ?? []) as Array<{ secret: string }>) needs.set(need.secret, need);
   }
   const { drop: _drop, ...rest } = last;
-  return { all: { ...rest, items: [...items.values()], schedules: [...schedules.values()], needs: [...needs.values()] }, kept: [...items.keys(), ...schedules.keys()] };
+  return { ...rest, items: [...items.values()], schedules: [...schedules.values()], needs: [...needs.values()] };
+}
+
+/** Models like to write down an API again that they only use, and rarely all of it. When nothing about it is new, the saved one stays as it is. */
+async function withoutRepeats(platform: Platform, all: Gathered): Promise<{ all: Gathered; repeats: string[] }> {
+  const repeats: string[] = [];
+  const items: Part[] = [];
+  for (const item of all.items) {
+    const old = item.kind === 'api' ? ((await platform.store.definitions.find('api', String(item.spec?.name)))?.spec as Record<string, unknown> | undefined) : undefined;
+    const same = (key: string, value: unknown) => stable(value) === stable(old![key]) || (value !== null && typeof value === 'object' && !Object.keys(value).length);
+    const known = ([name, now]: [string, unknown]) => {
+      const was = (old!.operations as Record<string, Record<string, unknown>>)[name];
+      const { path, method } = (now ?? {}) as { path?: unknown; method?: unknown };
+      return was && (path === undefined || path === was.path) && (method === undefined || method === was.method);
+    };
+    const repeated = old && Object.entries(item.spec!).every(([key, value]) => key === 'name' || key === 'description' || (key === 'operations' ? Object.entries((value ?? {}) as object).every(known) : same(key, value)));
+    if (repeated) repeats.push(keyOf(item));
+    else items.push(item);
+  }
+  return { all: { ...all, items }, repeats };
 }
 
 const everything = async (platform: Platform): Promise<Plan['items']> =>
