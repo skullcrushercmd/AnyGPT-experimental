@@ -167,6 +167,16 @@ const JOBS: Record<string, () => Promise<void>> = {
   async words() {
     const { run } = await platform.call('POST', '/api/build', { save: true, wish: 'Every weekday at 8 in the morning New York time, go through the open orders in our desk API that are past their due day, add up what each customer owes, and write a short summary for our team with the biggest amount first.' });
     const built = await follow(run.id);
+    if (built.run.status === 'succeeded') {
+      const end = await until('the plan to be saved', async () => {
+        const { events } = await platform.call('GET', `/api/runs/${run.id}/events?format=json`);
+        return events.find(({ type }: { type: string }) => type === 'builder.saved' || type === 'builder.waits');
+      }, 30_000);
+      if (end.type === 'builder.waits') {
+        say(`IT ASKED FOR A YES, AND GOT IT: ${JSON.stringify(end.data)}`);
+        await platform.call('POST', `/api/build/${run.id}/save`);
+      }
+    }
     const { schedules } = await platform.call('GET', '/api/schedules');
     const plan = (await platform.call('GET', `/api/runs/${run.id}`)).build;
     say(`BUILT: ${JSON.stringify(plan, null, 1)}\nSCHEDULES: ${JSON.stringify(schedules)}`);

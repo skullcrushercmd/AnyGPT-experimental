@@ -5,7 +5,7 @@ import type { StepOutput } from '../engine/plan.ts';
 import type { Tool, ToolOutput } from '../engine/tool.ts';
 import { callTool } from '../engine/toolcall.ts';
 import { AppError, invalid } from '../errors.ts';
-import { isDestructive, isRepeatable, policyOf, resourceOf, type ApiCaller } from '../pool/api.ts';
+import { isDestructive, isRead, isRepeatable, policyOf, resourceOf, type ApiCaller } from '../pool/api.ts';
 import type { Pool } from '../pool/pool.ts';
 import { parseToolName } from '../store/definitions.ts';
 import { tokenize } from '../store/memory.ts';
@@ -77,13 +77,12 @@ export class Registry implements ToolSource {
     const operation = api.operations[id];
     if (!operation) throw invalid(`The API "${api.name}" has no operation "${id}"`);
     const { apis } = this.options;
-    const reads = operation.method === 'GET' || operation.method === 'HEAD';
     return {
       name: `api:${api.name}/${id}`,
       description: operation.description,
       parameters: operation.parameters,
       destructive: isDestructive(operation),
-      reads,
+      reads: isRead(operation),
       repeatable: isRepeatable(operation),
       outside: !api.trusted,
       usesKey: /\{\{\s*secrets\./.test(JSON.stringify([api.headers, api.query, operation.path])),

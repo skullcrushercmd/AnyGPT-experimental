@@ -29,6 +29,7 @@ export interface CallResult {
 }
 
 export const isRepeatable = (operation: Operation) => operation.repeatable ?? !['POST', 'PATCH'].includes(operation.method);
+export const isRead = (operation: Operation) => ['GET', 'HEAD'].includes(operation.method);
 export const isDestructive = (operation: Operation) => operation.destructive ?? operation.method === 'DELETE';
 export const policyOf = (api: Pick<Api, 'limits' | 'share' | 'breaker'>): Policy => ({ limits: api.limits, share: api.share, breaker: api.breaker });
 export const resourceOf = (api: Pick<Api, 'name'>) => `api:${api.name}`;

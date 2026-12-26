@@ -6,6 +6,7 @@ import type { Tool } from '../engine/tool.ts';
 import { AppError, conflict, errorMessage, invalid } from '../errors.ts';
 import { sha256 } from '../ids.ts';
 import type { Platform } from '../platform.ts';
+import { isDestructive, isRead } from '../pool/api.ts';
 import { truncate } from '../redact.ts';
 import { stable, type Bundle, type Draft } from '../store/definitions.ts';
 import type { Run } from '../store/runs.ts';
@@ -156,13 +157,29 @@ async function withoutRepeats(platform: Platform, all: Gathered): Promise<{ all:
 const everything = async (platform: Platform): Promise<Plan['items']> =>
   (await Promise.all(KINDS.map(async (kind) => (await platform.store.definitions.list(kind)).map(({ spec }) => ({ kind, spec: spec as unknown as Record<string, unknown> }))))).flat();
 
+/** Reading is allowed after outside text anyway. Asking a person about it would only hold up the work. */
+function needsLeave(platform: Platform, items: Plan['items'], name: string): boolean {
+  const [, api, id] = /^api:([^/*]+)\/([^*]+)$/.exec(name) ?? [];
+  if (api) {
+    const found = items.find(({ kind, spec }) => kind === 'api' && spec.name === api);
+    const operation = found && (DEFINITIONS.api.parse(found.spec) as Api).operations[id!];
+    return !operation || isDestructive(operation) || !isRead(operation);
+  }
+  if (/[:*]/.test(name)) return true;
+  const tool = platform.tools.describe().find((each) => each.name === name);
+  return Boolean(tool && (tool.destructive || !tool.reads));
+}
+
 /** Definitions can be right one by one and still not do what was asked. Says what is missing, and drops what changes nothing. */
 async function complete(platform: Platform, plan: Plan): Promise<Plan> {
   const { definitions } = platform.store;
   const problems: string[] = [];
   const items: Plan['items'] = [];
-  for (const item of plan.items) {
-    const { kind, spec } = item;
+  const saved = await everything(platform);
+  for (const given of plan.items) {
+    const { kind } = given;
+    const spec = kind === 'workflow' && Array.isArray(given.spec.afterOutside) ? { ...given.spec, afterOutside: given.spec.afterOutside.filter((name) => needsLeave(platform, [...plan.items, ...saved], String(name))) } : given.spec;
+    const item = { kind, spec };
     const old = await definitions.find(kind, String(spec.name));
     if (old && stable(old.spec) === stable(DEFINITIONS[kind].parse(spec))) continue;
     if (old && kind === 'api') {
@@ -171,14 +188,13 @@ async function complete(platform: Platform, plan: Plan): Promise<Plan> {
     }
     items.push(item);
   }
-  const saved = await everything(platform);
   for (const { kind, spec } of items) {
     if (kind !== 'agent') continue;
     const name = JSON.stringify(String(spec.name));
     const users = [...items.filter((other) => other.spec !== spec), ...saved.filter((other) => other.kind !== 'agent' || other.spec.name !== spec.name)];
     for (const api of new Set([...saved, ...items].filter((other) => other.kind === 'api').map((other) => String(other.spec.name)))) {
       const speaks = new RegExp(`\\b${api}["']? api\\b|\\bapi:? ["']?${api}\\b`, 'i').test(String(spec.instructions));
-      if (speaks && !JSON.stringify([spec.tools, items.filter((other) => other.kind === 'workflow')]).includes(`"api:${api}/`)) problems.push(`The agent ${name} is told to use the API "${api}", but has no tool from it. Add what it needs to its "tools", such as "api:${api}/*"`);
+      if (speaks && !JSON.stringify([spec.tools, items.filter((other) => other.kind === 'workflow').map((other) => ({ ...other.spec, afterOutside: [] }))]).includes(`"api:${api}/`)) problems.push(`The agent ${name} is told to use the API "${api}", but has no tool from it. Add what it needs to its "tools", such as "api:${api}/*"`);
     }
     if (!users.some((other) => JSON.stringify(other.spec).includes(name))) problems.push(`Nothing uses the agent ${name}, so it would never start. Add a workflow, such as {"kind":"workflow","spec":{"name":${JSON.stringify(`${String(spec.name)}-run`.slice(0, 63))},"pattern":{"type":"single","agent":${name}}}}`);
   }
