@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, readdir } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -55,37 +55,43 @@ describe('the platform as a program', () => {
     assert.equal(code, BINARY ? 0 : 1);
   });
 
-  it('runs an agent with tools through the gateway, and counts what it cost', async () => {
-    const platform = await startPlatform({ env });
-    try {
-      await save(platform, [{ kind: 'agent', spec: { name: 'keeper', instructions: 'Keep notes.', tools: ['memory.save', 'memory.search'], model: 'gpt-5.4', output: { type: 'json', schema: { type: 'object', properties: { color: { type: 'string' } }, required: ['color'], additionalProperties: false } } } }]);
-      script = (request) => {
-        const results = request.messages.filter((message) => message.role === 'tool').length;
-        if (results === 0) return { tools: [['memory_save', { text: 'The door is green' }], ['memory_search', { query: 'door' }]], usage: [1_000, 100] };
-        return { text: '{"color":"green"}', usage: [2_000, 50] };
-      };
-      const before = provider.requests.length;
-      const ended = await run(platform, { agent: 'keeper', input: 'Remember that the door is green' });
-      assert.equal(ended.status, 'succeeded', JSON.stringify(ended.error));
-      assert.deepEqual(ended.output.data, { color: 'green' });
-      assert.equal(ended.inputTokens, 3_000);
-      assert.equal(ended.outputTokens, 150);
-      const price = await import('../../../api/pricing.json', { with: { type: 'json' } }).then((file) => (file.default.models as unknown as Record<string, { input: number; output: number }>)['gpt-5.4']!);
-      assert.ok(Math.abs(ended.costUsd - (3_000 * price.input + 150 * price.output) / 1e6) < 1e-9, `${ended.costUsd}`);
-      const sent = provider.requests.slice(before);
-      assert.equal(sent.length, 2);
-      assert.deepEqual(sent[1]!.messages.filter((message) => message.role === 'tool').map((message) => Boolean(message.tool_call_id)), [true, true]);
-      assert.ok(sent[0]!.tools!.some((tool) => tool.function.name === 'memory_save' && (tool.function.parameters.required as string[]).includes('text')));
+  // AnyGPT speaks to the first one's maker in the older way, and to the second one's in the newer way.
+  for (const model of ['gpt-4o-mini', 'gpt-5.4']) {
+    it(`runs an agent with tools on ${model} through the gateway, and counts what it cost`, async () => {
+      const platform = await startPlatform({ env });
+      const output = { type: 'json', schema: { type: 'object', properties: { color: { type: 'string' } }, required: ['color'], additionalProperties: false } };
+      try {
+        await save(platform, [
+          { kind: 'agent', spec: { name: 'keeper', instructions: 'Keep notes.', tools: ['memory.save', 'memory.search'], model, output } },
+          { kind: 'agent', spec: { name: 'former', instructions: 'Fill in the form.', model, output } },
+        ]);
+        script = (request) => {
+          const results = request.messages.filter((message) => message.role === 'tool').length;
+          if (results === 0) return { tools: [['memory_save', { text: 'The door is green' }], ['memory_search', { query: 'door' }]], usage: [1_000, 100] };
+          return { text: '{"color":"green"}', usage: [2_000, 50] };
+        };
+        const before = provider.requests.length;
+        const ended = await run(platform, { agent: 'keeper', input: 'Remember that the door is green' });
+        assert.equal(ended.status, 'succeeded', `${JSON.stringify(ended.error)}\n${gateway.log?.().slice(-6_000)}`);
+        assert.deepEqual(ended.output.data, { color: 'green' });
+        assert.equal(ended.inputTokens, 3_000);
+        assert.equal(ended.outputTokens, 150);
+        const price = await import('../../../api/pricing.json', { with: { type: 'json' } }).then((file) => (file.default.models as unknown as Record<string, { input: number; output: number }>)[model]!);
+        assert.ok(Math.abs(ended.costUsd - (3_000 * price.input + 150 * price.output) / 1e6) < 1e-9, `${ended.costUsd}`);
+        const sent = provider.requests.slice(before);
+        assert.equal(sent.length, 2);
+        assert.equal(sent[1]!.messages.filter((message) => message.role === 'tool' && message.tool_call_id).length, 2);
+        assert.ok(sent[0]!.tools!.some((tool) => tool.function.name === 'memory_save' && (tool.function.parameters.required as string[]).includes('text')));
 
-      await save(platform, [{ kind: 'agent', spec: { name: 'former', instructions: 'Fill in the form.', output: { type: 'json', schema: { type: 'object', properties: { color: { type: 'string' } }, required: ['color'], additionalProperties: false } } } }]);
-      script = () => '{"color":"red"}';
-      assert.deepEqual((await run(platform, { agent: 'former', input: 'Red' })).output.data, { color: 'red' });
-      assert.deepEqual(provider.requests.at(-1)!.response_format?.json_schema.schema.required, ['color']);
-    } finally {
-      await platform.end();
-    }
-    assert.equal(platform.child.exitCode, 0, platform.log().slice(-1_000));
-  });
+        script = () => '{"color":"red"}';
+        assert.deepEqual((await run(platform, { agent: 'former', input: 'Red' })).output.data, { color: 'red' });
+        assert.deepEqual(provider.requests.at(-1)!.response_format?.json_schema.schema.required, ['color']);
+      } finally {
+        await platform.end();
+      }
+      assert.equal(platform.child.exitCode, 0, platform.log().slice(-1_000));
+    });
+  }
 
   it('is a model for other apps, streamed or not', async () => {
     const platform = await startPlatform({ env });
@@ -112,6 +118,15 @@ describe('the platform as a program', () => {
     } finally {
       await platform.end();
     }
+  });
+
+  it('takes the example from the README', async () => {
+    const [, example] = /```yaml\n([\s\S]*?)```/.exec(await readFile(new URL('../../README.md', import.meta.url), 'utf8'))!;
+    const file = join(await mkdtemp(join(tmpdir(), 'orch-apply-')), 'example.yaml');
+    await writeFile(file, example!);
+    const { code, text } = await command('apply', [file], env);
+    assert.equal(code, 0, text);
+    assert.match(text, /workflow brief is at version 1/);
   });
 
   it('goes on after a crash without doing anything twice', async () => {

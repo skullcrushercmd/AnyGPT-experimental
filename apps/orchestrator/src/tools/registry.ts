@@ -92,12 +92,14 @@ export class Registry implements ToolSource {
         try {
           const result = await apis.call(api, id, args, { owner: ctx.run.id, priority: ctx.run.priority, signal });
           ctx.services.telemetry.poolWait.record(result.waitedMs / 1000, { resource: resourceOf(api) });
+          const costUsd = result.from === 'call' ? (operation.costUsd ?? api.costUsd) : 0;
+          if (costUsd) ctx.services.telemetry.cost.add(costUsd, { api: api.name });
           return {
             text: `${result.ok ? '' : `HTTP ${result.status}\n`}${result.text || '(empty answer)'}${result.truncated ? '\n[The answer was cut]' : ''}`,
             data: result.data ?? result.text,
             failed: !result.ok,
             maybeDone: result.status >= 500,
-            costUsd: result.from === 'call' ? (operation.costUsd ?? api.costUsd) : 0,
+            costUsd,
           };
         } catch (error) {
           if (error instanceof AppError && !signal.aborted) return { text: error.message, failed: true, outside: false, maybeDone: error.code === 'timeout' || (error.code === 'unreachable' && !/ECONNREFUSED|ENOTFOUND|EAI_AGAIN/.test(error.message)) };

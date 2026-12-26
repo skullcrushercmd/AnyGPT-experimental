@@ -1,0 +1,43 @@
+# The platform as a system service, next to AnyGPT and without Docker.
+#
+#   sudo useradd --system --home /var/lib/anygpt-orchestrator --create-home orchestrator
+#   sudo git clone <this repository> /opt/anygpt && cd /opt/anygpt && bun install && (cd apps/orchestrator && node scripts/build.mjs)
+#   sudo install -m 600 -o orchestrator apps/orchestrator/.env.example /etc/anygpt-orchestrator.env   (then fill it in)
+#   sudo cp apps/orchestrator/deploy/orchestrator.service /etc/systemd/system/ && sudo systemctl enable --now orchestrator
+#
+# "supervise" starts the platform and can switch it to a better version of itself. With ORCH_CARE=off it only restarts it.
+[Unit]
+Description=AnyGPT Orchestrator
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+User=orchestrator
+WorkingDirectory=/var/lib/anygpt-orchestrator
+EnvironmentFile=/etc/anygpt-orchestrator.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /opt/anygpt/apps/orchestrator/src/main.ts supervise
+Restart=always
+RestartSec=3
+TimeoutStopSec=45
+LimitNOFILE=65536
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/anygpt-orchestrator
+# For the loop that repairs the engine, ORCH_CARE_REPO has to be a checkout this user may write to,
+# for example a clone in /var/lib/anygpt-orchestrator. For Incus through its socket:
+# SupplementaryGroups=incus-admin
+
+[Install]
+WantedBy=multi-user.target

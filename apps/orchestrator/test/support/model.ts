@@ -32,10 +32,12 @@ export async function modelServer(script: (request: WireRequest, count: number) 
       const { input } = JSON.parse(request.body) as { input: string[] };
       return json(response, { data: input.map((text, index) => ({ index, embedding: [text.length, 1, 0] })) });
     }
-    const body = JSON.parse(request.body) as WireRequest;
+    const newer = request.path.endsWith('/responses');
+    const body = newer ? fromResponses(JSON.parse(request.body)) : (JSON.parse(request.body) as WireRequest);
     requests.push(body);
     const turn = await script(body, requests.length);
     if (typeof turn === 'object' && 'status' in turn) return json(response, { error: { message: turn.error } }, turn.status, turn.headers);
+    if (newer && !('cutOff' in Object(turn))) return answerResponses(response, body, turn as Exclude<Turn, { status: number } | { cutOff: string }>, requests.length);
     const head = { id: `chatcmpl-${requests.length}`, created: Math.floor(Date.now() / 1_000), model: body.model };
     if (!body.stream && !('cutOff' in Object(turn))) return json(response, { ...head, object: 'chat.completion', ...whole(turn as Exclude<Turn, { status: number } | { cutOff: string }>, requests.length) });
     response.writeHead(200, { 'content-type': 'text/event-stream', 'x-request-id': `req-${requests.length}` });
@@ -72,4 +74,56 @@ function whole(turn: Exclude<Turn, { status: number } | { cutOff: string }>, cou
     choices: [{ index: 0, message: { role: 'assistant', content: answer.text ?? null, ...(calls ? { tool_calls: calls } : {}) }, finish_reason: calls ? 'tool_calls' : 'stop' }],
     usage: { prompt_tokens: input, completion_tokens: output, total_tokens: input + output },
   };
+}
+
+// AnyGPT asks OpenAI for its newer models through the Responses API, so a pretend OpenAI has to speak that too.
+
+type Item = { type?: string; role?: string; content?: string | Array<{ text?: string }>; call_id?: string; name?: string; arguments?: string; output?: string };
+
+function fromResponses(body: { model: string; input: string | Item[]; instructions?: string; stream?: boolean; tools?: Array<{ name: string; description: string; parameters: Record<string, unknown> }>; text?: { format?: { type: string; schema?: Record<string, unknown> } } }): WireRequest {
+  const textOf = (content: Item['content']) => (typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('\n'));
+  const messages: WireMessage[] = body.instructions ? [{ role: 'system', content: body.instructions }] : [];
+  for (const item of typeof body.input === 'string' ? [{ role: 'user', content: body.input } as Item] : body.input) {
+    if (item.type === 'function_call') messages.push({ role: 'assistant', content: null, tool_calls: [{ id: item.call_id!, function: { name: item.name!, arguments: item.arguments! } }] });
+    else if (item.type === 'function_call_output') messages.push({ role: 'tool', content: typeof item.output === 'string' ? item.output : JSON.stringify(item.output), tool_call_id: item.call_id! });
+    else messages.push({ role: item.role!, content: textOf(item.content) });
+  }
+  return {
+    model: body.model,
+    messages,
+    stream: body.stream,
+    ...(body.tools?.length ? { tools: body.tools.map(({ name, description, parameters }) => ({ function: { name, description, parameters } })) } : {}),
+    ...(body.text?.format?.schema ? { response_format: { json_schema: { schema: body.text.format.schema } } } : {}),
+  };
+}
+
+function answerResponses(response: ServerResponse, request: WireRequest, turn: Exclude<Turn, { status: number } | { cutOff: string }>, count: number) {
+  const { choices, usage } = whole(turn, count);
+  const { content, tool_calls: calls } = choices[0]!.message as { content: string | null; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> };
+  const output = [
+    ...(content ? [{ id: `msg_${count}`, type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: content, annotations: [] }] }] : []),
+    ...(calls ?? []).map((call) => ({ id: `fc_${call.id}`, type: 'function_call', status: 'completed', call_id: call.id, name: call.function.name, arguments: call.function.arguments })),
+  ];
+  const base = { id: `resp_${count}`, object: 'response', created_at: Math.floor(Date.now() / 1_000), model: request.model };
+  const done = { ...base, status: 'completed', output, usage: { input_tokens: usage.prompt_tokens, output_tokens: usage.completion_tokens, total_tokens: usage.total_tokens } };
+  if (!request.stream) return json(response, done);
+  response.writeHead(200, { 'content-type': 'text/event-stream' });
+  let number = 0;
+  const send = (type: string, data: object) => response.write(`event: ${type}\ndata: ${JSON.stringify({ type, sequence_number: number++, ...data })}\n\n`);
+  send('response.created', { response: { ...base, status: 'in_progress', output: [] } });
+  output.forEach((item, index) => {
+    const at = { output_index: index, item_id: item.id };
+    if ('content' in item) {
+      send('response.output_item.added', { output_index: index, item: { ...item, status: 'in_progress', content: [] } });
+      for (const piece of content!.match(/[\s\S]{1,12}/g) ?? []) send('response.output_text.delta', { ...at, content_index: 0, delta: piece });
+      send('response.output_text.done', { ...at, content_index: 0, text: content });
+    } else {
+      send('response.output_item.added', { output_index: index, item: { ...item, status: 'in_progress', arguments: '' } });
+      for (const piece of item.arguments.match(/[\s\S]{1,9}/g) ?? []) send('response.function_call_arguments.delta', { ...at, delta: piece });
+      send('response.function_call_arguments.done', { ...at, arguments: item.arguments });
+    }
+    send('response.output_item.done', { output_index: index, item });
+  });
+  send('response.completed', { response: done });
+  response.end();
 }

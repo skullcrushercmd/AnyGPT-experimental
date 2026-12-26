@@ -19,7 +19,7 @@ export function Runs() {
     <div class="stack">
       <h1>Runs</h1>
       <div class="tabs" role="tablist">
-        {choices.map(([value, label]) => <button role="tab" aria-selected={status === value} onClick={() => setStatus(value)}>{label}</button>)}
+        {choices.map(([value, label]) => <button role="tab" aria-selected={status === value ? 'true' : 'false'} onClick={() => setStatus(value)}>{label}</button>)}
       </div>
       {!data ? <Loading error={error} /> : (
         <div class="panel flush list">
@@ -127,7 +127,7 @@ export function RunPage({ id, overview }: { id: string; overview: Overview }) {
       {Object.entries(live).map(([path, text]) => <section key={path} class="panel"><p class="faint">Writing now</p><div class="text">{text}</div></section>)}
       <div class="stack">
         <div class="tabs" role="tablist">
-          {([['story', 'What happened'], ['tools', 'Tool calls'], ['time', 'Time'], ['input', 'Input']] as const).map(([value, label]) => <button role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}
+          {([['story', 'What happened'], ['tools', 'Tool calls'], ['time', 'Time'], ['input', 'Input']] as const).map(([value, label]) => <button role="tab" aria-selected={tab === value ? 'true' : 'false'} onClick={() => setTab(value)}>{label}</button>)}
         </div>
         {tab === 'story' && <Story events={events} />}
         {tab === 'tools' && <Tools id={id} live={listening} />}

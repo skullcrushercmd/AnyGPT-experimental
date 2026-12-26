@@ -38,12 +38,47 @@ export class IncusDriver implements SandboxDriver {
   private readonly client: IncusClient;
   private readonly options: IncusOptions;
   private readonly owner: string;
+  private project: Promise<void> | undefined;
   private network: Promise<void> | undefined;
 
   constructor(options: IncusOptions) {
     this.options = options;
     this.client = new IncusClient(options);
     this.owner = sha256(options.owner).slice(0, 16);
+  }
+
+  /** Sandboxes live in a project of their own on the server, apart from whatever else runs there. */
+  private prepareProject(): Promise<void> {
+    this.project ??= this.makeProject().catch((error: unknown) => {
+      this.project = undefined;
+      throw error;
+    });
+    return this.project;
+  }
+
+  private async makeProject(): Promise<void> {
+    const { project } = this.options;
+    if (!(await this.missing(`/1.0/projects/${project}`))) return;
+    try {
+      await this.client.call('POST', '/1.0/projects', {
+        name: project,
+        description: 'Sandboxes of the AnyGPT orchestrator',
+        config: { 'features.images': 'false', 'features.profiles': 'false', 'features.networks': 'false', 'features.storage.volumes': 'true' },
+      });
+    } catch (error) {
+      if (!(await this.missing(`/1.0/projects/${project}`))) return; // Another worker was faster.
+      throw new AppError('sandbox_project', `Incus has no project "${project}" and doesn't let the platform make one: ${error instanceof Error ? error.message : String(error)}`, 503);
+    }
+  }
+
+  private async missing(path: string): Promise<boolean> {
+    try {
+      await this.client.get(path);
+      return false;
+    } catch (error) {
+      if (error instanceof IncusError && error.status === 404) return true;
+      throw error;
+    }
   }
 
   /** Makes the network that sandboxes with internet share: out to public addresses only, and not to each other. */
@@ -57,16 +92,7 @@ export class IncusDriver implements SandboxDriver {
 
   private async makeNetwork(): Promise<void> {
     const { network } = this.options;
-    const missing = async (path: string) => {
-      try {
-        await this.client.get(path);
-        return false;
-      } catch (error) {
-        if (error instanceof IncusError && error.status === 404) return true;
-        throw error;
-      }
-    };
-    if (await missing(`/1.0/network-acls/${ACL}`)) {
+    if (await this.missing(`/1.0/network-acls/${ACL}`)) {
       await this.client.call('POST', '/1.0/network-acls', {
         name: ACL,
         description: 'Lets sandboxes reach the public internet and nothing else',
@@ -74,7 +100,7 @@ export class IncusDriver implements SandboxDriver {
         ingress: [],
       });
     }
-    if (await missing(`/1.0/networks/${network}`)) {
+    if (await this.missing(`/1.0/networks/${network}`)) {
       await this.client.call('POST', '/1.0/networks', {
         name: network,
         type: 'bridge',
@@ -97,6 +123,7 @@ export class IncusDriver implements SandboxDriver {
   }
 
   async create(id: string, profile: SandboxProfile): Promise<void> {
+    await this.prepareProject();
     if (profile.network === 'internet') await this.prepareNetwork();
     const vm = profile.type === 'virtual-machine';
     await this.client.call(
@@ -229,7 +256,11 @@ export class IncusDriver implements SandboxDriver {
   }
 
   async list(): Promise<string[]> {
-    const all = await this.client.get<Array<{ name: string; config: Record<string, string> }>>('/1.0/instances?recursion=1');
+    const all = await this.client.get<Array<{ name: string; config: Record<string, string> }>>('/1.0/instances?recursion=1').catch((error: unknown) => {
+      // The project comes with the first sandbox.
+      if (error instanceof IncusError && error.status === 404) return [];
+      throw error;
+    });
     return all.filter(({ config }) => config['user.orchestrator'] === this.owner).map(({ name }) => name);
   }
 }

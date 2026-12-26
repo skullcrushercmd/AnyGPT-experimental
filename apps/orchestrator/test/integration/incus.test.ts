@@ -64,6 +64,7 @@ describe('sandboxes on Incus', () => {
 
   it('keeps sandboxes with internet away from the private network', async () => {
     await driver.create(`${id}-n`, profile({ network: 'internet' }));
+    if (fake) assert.equal(fake.projects.get('anygpt-agents')!.config['features.networks'], 'false');
     if (live) {
       const reach = (target: string) => driver.exec(`${id}-n`, `timeout 5 bash -c 'exec 3<>/dev/tcp/${target}'`, {}).then(({ code }) => code === 0);
       assert.equal(await reach('1.1.1.1/443'), true, 'the internet is there');

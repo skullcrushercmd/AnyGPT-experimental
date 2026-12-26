@@ -1,0 +1,17 @@
+# Takes traces and metrics from the platform (and from AnyGPT, if you point it here too) and passes them on.
+# To use another service, add its exporter and name it in the pipelines.
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: 0.0.0.0:4317 }
+      http: { endpoint: 0.0.0.0:4318 }
+processors:
+  memory_limiter: { check_interval: 1s, limit_mib: 512 }
+  batch: {}
+exporters:
+  otlp/tempo: { endpoint: tempo:4317, tls: { insecure: true } }
+  otlphttp/prometheus: { endpoint: http://prometheus:9090/api/v1/otlp }
+service:
+  pipelines:
+    traces: { receivers: [otlp], processors: [memory_limiter, batch], exporters: [otlp/tempo] }
+    metrics: { receivers: [otlp], processors: [memory_limiter, batch], exporters: [otlphttp/prometheus] }

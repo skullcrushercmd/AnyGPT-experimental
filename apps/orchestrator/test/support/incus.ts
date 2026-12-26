@@ -20,6 +20,7 @@ export async function fakeIncus() {
   const instances = new Map<string, Instance>();
   const operations = new Map<string, Promise<{ status_code: number; err?: string; metadata?: unknown }>>();
   const outputs = new Map<string, Buffer>();
+  const projects = new Map<string, { config: Record<string, string> }>();
   const networks = new Map<string, { config: Record<string, string> }>();
   const acls = new Map<string, { egress: unknown[] }>();
   const log: string[] = [];
@@ -76,7 +77,7 @@ export async function fakeIncus() {
       response.end(outputs.get(path));
       return;
     }
-    for (const [kind, table] of [['networks', networks], ['network-acls', acls]] as const) {
+    for (const [kind, table] of [['projects', projects], ['networks', networks], ['network-acls', acls]] as const) {
       if (path === `/1.0/${kind}` && method === 'POST') {
         const input = json() as { name: string };
         table.set(input.name, input as never);
@@ -134,6 +135,7 @@ export async function fakeIncus() {
     socket,
     instances,
     networks,
+    projects,
     acls,
     log,
     close: async () => {

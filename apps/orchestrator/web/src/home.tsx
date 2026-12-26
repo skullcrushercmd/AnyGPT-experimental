@@ -8,6 +8,8 @@ export function QuestionCard({ question, onDone, bare = false }: { question: Que
   const answer = (choice: string) => act(async () => {
     await post(`/api/questions/${question.id}/answer`, { choice, ...(note.trim() ? { note: note.trim() } : {}) });
     onDone();
+    // The run goes on now, and a short one is over in a moment.
+    setTimeout(onDone, 800);
   });
   const label = (id: string) => ({ allow: 'Do it', deny: 'Don\'t do it' })[id] ?? `${id.slice(0, 1).toUpperCase()}${id.slice(1).replace(/[_-]/g, ' ')}`;
   return (

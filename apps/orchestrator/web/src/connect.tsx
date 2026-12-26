@@ -60,7 +60,7 @@ function AddTemplate({ template, onClose }: { template: Template; onClose: () =>
     );
   }
   return (
-    <Sheet title={`Add ${template.name}`} onClose={onClose}>
+    <Sheet title={template.name} onClose={onClose}>
       <form class="stack" onSubmit={(event: Event) => { event.preventDefault(); void act(async () => setAdded(await post(`/api/templates/${template.id}`, { fields, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }))); }}>
         <p class="soft">{template.description}</p>
         {template.fields.map((field) => (

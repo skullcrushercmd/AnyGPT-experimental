@@ -32,6 +32,8 @@ export interface LiveSpan extends SpanRef {
 
 const NAME = 'anygpt-orchestrator';
 const DURATION = { unit: 's', advice: { explicitBucketBoundaries: [0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92] } };
+/** Runs and agents can work for hours. */
+const LONG = { unit: 's', advice: { explicitBucketBoundaries: [0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1_800, 3_600, 7_200, 21_600] } };
 
 export const newTraceparent = () => `00-${randomBytes(16).toString('hex')}-${randomBytes(8).toString('hex')}-01`;
 
@@ -51,8 +53,8 @@ export class Telemetry {
     advice: { explicitBucketBoundaries: [1, 4, 16, 64, 256, 1_024, 4_096, 16_384, 65_536, 262_144, 1_048_576] },
   });
   readonly modelTime = this.meter.createHistogram('gen_ai.client.operation.duration', { ...DURATION, description: 'Time per model call' });
-  readonly agentTime = this.meter.createHistogram('gen_ai.invoke_agent.duration', { ...DURATION, description: 'Time per agent' });
-  readonly workflowTime = this.meter.createHistogram('gen_ai.invoke_workflow.duration', { ...DURATION, description: 'Time per run' });
+  readonly agentTime = this.meter.createHistogram('gen_ai.invoke_agent.duration', { ...LONG, description: 'Time per agent' });
+  readonly workflowTime = this.meter.createHistogram('gen_ai.invoke_workflow.duration', { ...LONG, description: 'Time per run' });
   readonly toolTime = this.meter.createHistogram('gen_ai.execute_tool.duration', { ...DURATION, description: 'Time per tool call' });
   readonly cost = this.meter.createCounter('orch.cost', { unit: 'USD', description: 'Spent on models and APIs' });
   readonly runs = this.meter.createCounter('orch.runs', { unit: '{run}', description: 'Runs that ended, by result' });

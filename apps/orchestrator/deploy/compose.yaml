@@ -1,0 +1,82 @@
+# The platform with everything around it:
+#   cp .env.example deploy/.env    (fill in the first three)
+#   docker compose -f deploy/compose.yaml up -d
+# With dashboards and a trace store: add --profile watch. Grafana is then on port 3001.
+name: anygpt-orchestrator
+
+services:
+  orchestrator:
+    build:
+      context: ../../..
+      dockerfile: apps/orchestrator/deploy/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      dragonfly:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DRAGONFLY_URL: redis://dragonfly:6379
+      SEARXNG_URL: http://searxng:8080
+      # Set to http://collector:4318 in .env together with --profile watch.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      ORCH_HOST: 0.0.0.0
+      ORCH_PORT: "3400"
+      ORCH_BACKUP_DIR: /data/backups
+      ANYGPT_PRICING_FILE: /app/pricing.json
+      # An AnyGPT that runs on this machine, outside of Docker, is reached under this name.
+      ANYGPT_BASE_URL: ${ANYGPT_BASE_URL:-http://host.docker.internal:3000/v1}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    # Only this machine. Put a proxy with HTTPS in front before you open it to others.
+    ports: ["127.0.0.1:3400:3400"]
+    volumes: ["backups:/data"]
+    stop_grace_period: 35s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  dragonfly:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:v2.2.1
+    restart: unless-stopped
+    ulimits: { memlock: -1 }
+    # --aof writes every change to disk, so that a crash costs a second at most.
+    command: ["dragonfly", "--logtostderr", "--dir=/data", "--dbfilename=orchestrator", "--aof", "--snapshot_cron=0 * * * *", "--maxmemory=2gb"]
+    volumes: ["dragonfly:/data"]
+    healthcheck: { test: ["CMD-SHELL", "redis-cli -p 6379 ping | grep -q PONG"], interval: 5s, timeout: 3s, retries: 20 }
+
+  searxng:
+    image: docker.io/searxng/searxng:latest
+    restart: unless-stopped
+    volumes: ["./searxng.yml:/etc/searxng/settings.yml:ro"]
+    environment: { SEARXNG_SECRET: "${ORCH_SECRET:?Fill in ORCH_SECRET}" }
+
+  collector:
+    image: docker.io/otel/opentelemetry-collector-contrib:latest
+    profiles: [watch]
+    restart: unless-stopped
+    command: ["--config=/etc/collector.yaml"]
+    volumes: ["./observe/collector.yaml:/etc/collector.yaml:ro"]
+
+  tempo:
+    image: docker.io/grafana/tempo:latest
+    profiles: [watch]
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes: ["./observe/tempo.yaml:/etc/tempo.yaml:ro", "tempo:/var/tempo"]
+
+  prometheus:
+    image: docker.io/prom/prometheus:latest
+    profiles: [watch]
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--web.enable-otlp-receiver", "--storage.tsdb.retention.time=30d"]
+    volumes: ["./observe/prometheus.yaml:/etc/prometheus/prometheus.yml:ro", "prometheus:/prometheus"]
+
+  grafana:
+    image: docker.io/grafana/grafana:latest
+    profiles: [watch]
+    restart: unless-stopped
+    environment: { GF_AUTH_ANONYMOUS_ENABLED: "true", GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer }
+    ports: ["127.0.0.1:3001:3000"]
+    volumes: ["./observe/grafana:/etc/grafana/provisioning:ro", "grafana:/var/lib/grafana"]
+
+volumes: { dragonfly: {}, backups: {}, tempo: {}, prometheus: {}, grafana: {} }
