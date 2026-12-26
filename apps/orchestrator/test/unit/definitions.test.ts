@@ -138,5 +138,7 @@ describe('settings', () => {
     assert.equal(config.ORCH_PUBLIC_URL, undefined);
     assert.equal(config.ORCH_DAILY_USD, 10);
     assert.equal(config.ORCH_SANDBOX, 'none');
+    assert.equal(config.ORCH_CARE, 'off');
+    assert.equal(loadConfig({ ...example, ORCH_SECRET: 'x'.repeat(32), ANYGPT_API_KEY: 'key', ORCH_CARE_REPO: '/srv/anygpt' }).ORCH_CARE, 'auto');
   });
 });

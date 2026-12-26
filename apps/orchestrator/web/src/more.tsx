@@ -23,7 +23,7 @@ export function Engine({ overview }: { overview: Overview }) {
       <div class="stack">
         <div class="row between"><h2>How it repairs itself</h2><Tag tone={data.mode === 'off' ? '' : 'good'}>{{ off: 'Repairs are off', suggest: 'Suggests repairs', auto: 'Repairs itself' }[data.mode]}</Tag></div>
         <p class="soft">When the engine makes a mistake, it works out a fix on a copy of its own code, proves it with a test that fails on the old code, and tries it on a few runs before it takes it up. It can't change its own protection, limits or tests.</p>
-        {data.mode === 'off' && <p class="notice">Set ORCH_CARE to "suggest" or "auto" to switch it on.</p>}
+        {data.mode === 'off' && <p class="notice">Set ORCH_CARE_REPO to a git checkout of this code to switch it on.</p>}
         {data.mode !== 'off' && !data.sandbox && <p class="notice wait">It only writes up what goes wrong, because there is no sandbox to try a fix in.</p>}
         {data.mode === 'auto' && !data.canSwitch && <p class="notice wait">It can't switch versions by itself, because the platform was started with "start". Use "supervise" instead.</p>}
         {data.mode !== 'off' && <div><p class="faint num">{money(data.today.spentUsd)} of {money(data.today.budgetUsd)} spent on repairs today</p><Meter value={data.today.spentUsd} max={data.today.budgetUsd} label="Spent on repairs today" /></div>}

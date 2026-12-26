@@ -102,13 +102,13 @@ incus config trust add-certificate client.crt --restricted --projects anygpt-age
 
 ## The engine repairs itself
 
-With `ORCH_CARE=suggest` or `auto`, errors in the engine and slow or costly spots become work for a planner, a builder and a reviewer. They change a copy of the code in a sandbox. A change counts only when the tests pass, a new test fails on the old code and passes on the new, and nothing protected was touched, such as the protection, the limits and this loop itself. Then:
+Give it a git checkout of this code (`ORCH_CARE_REPO`) and a sandbox, and start with `supervise` instead of `start`. From then on, errors in the engine and slow or costly spots become work for a planner, a builder and a reviewer. They change a copy of the code in a sandbox. A change counts only when the tests pass, a new test fails on the old code and passes on the new, and nothing protected was touched, such as the protection, the limits and this loop itself. Then:
 
 1. It works on a tenth of the runs for a while, as a process of its own.
 2. If it does at least as well, it is taken up. If it crashes or fails more, it is taken back.
 3. If trouble starts later, the version before comes back by itself.
 
-`suggest` waits for your press before step 1. It needs `ORCH_CARE_REPO` (a git checkout), a sandbox, and `supervise` instead of `start`. Repairs have their own daily budget.
+All of that happens by itself. With `ORCH_CARE=suggest` it waits for your press before step 1, and `off` turns it off. Repairs have their own daily budget.
 
 ## Run more of it
 

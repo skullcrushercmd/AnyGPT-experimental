@@ -101,8 +101,8 @@ const EnvSchema = z.object({
   ORCH_CAPTURE_CONTENT: bool(false),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.string().optional(),
 
-  /** The loop that repairs and improves the engine: `off`, `suggest` or `auto` (takes up proven changes). */
-  ORCH_CARE: z.enum(['off', 'suggest', 'auto']).default('off'),
+  /** The loop that repairs and improves the engine: `off`, `suggest` or `auto` (takes up proven changes). Default: `auto` once ORCH_CARE_REPO is set. */
+  ORCH_CARE: z.enum(['off', 'suggest', 'auto']).optional(),
   /** A git checkout of this code. The loop works on copies of it. */
   ORCH_CARE_REPO: z.string().optional(),
   /** Where this app lives in that checkout. */
@@ -129,7 +129,7 @@ const EnvSchema = z.object({
   OTEL_SERVICE_NAME: z.string().default('anygpt-orchestrator'),
 });
 
-export type Config = z.output<typeof EnvSchema> & { production: boolean };
+export type Config = Omit<z.output<typeof EnvSchema>, 'ORCH_CARE'> & { production: boolean; ORCH_CARE: 'off' | 'suggest' | 'auto' };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   // A line like "SEARXNG_URL=" means that it isn't set. For the lists of commands it means: none.
@@ -138,7 +138,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     const lines = parsed.error.issues.map((issue) => `  ${issue.path.join('.')}: ${issue.message}`);
     throw new Error(`The configuration is not valid:\n${lines.join('\n')}`);
   }
-  const config = { ...parsed.data, production: parsed.data.NODE_ENV === 'production' };
+  const config: Config = { ...parsed.data, ORCH_CARE: parsed.data.ORCH_CARE ?? (parsed.data.ORCH_CARE_REPO ? 'auto' : 'off'), production: parsed.data.NODE_ENV === 'production' };
   if (config.production && config.ORCH_SANDBOX === 'process') {
     throw new Error('ORCH_SANDBOX=process runs agent commands directly on this machine and is refused in production. Use incus.');
   }

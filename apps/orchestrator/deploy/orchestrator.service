@@ -5,7 +5,7 @@
 #   sudo install -m 600 -o orchestrator apps/orchestrator/.env.example /etc/anygpt-orchestrator.env   (then fill it in)
 #   sudo cp apps/orchestrator/deploy/orchestrator.service /etc/systemd/system/ && sudo systemctl enable --now orchestrator
 #
-# "supervise" starts the platform and can switch it to a better version of itself. With ORCH_CARE=off it only restarts it.
+# "supervise" starts the platform and can switch it to a better version of itself. Without ORCH_CARE_REPO it only restarts it.
 [Unit]
 Description=AnyGPT Orchestrator
 After=network-online.target

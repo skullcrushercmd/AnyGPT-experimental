@@ -335,4 +335,4 @@ Everything below is built.
 
 1. **An Incus host:** one address for a machine with Incus 7.0.
 2. **A key for real models:** tests use a stand-in provider behind AnyGPT.
-3. **How far self-repair may go:** it is off until you set `ORCH_CARE` to `suggest` or `auto`.
+3. **How far self-repair may go:** it takes up proven fixes by itself once it has a sandbox and a checkout of its code. `ORCH_CARE=suggest` or `off` changes that.
