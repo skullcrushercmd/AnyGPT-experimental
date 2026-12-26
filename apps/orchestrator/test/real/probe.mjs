@@ -18,7 +18,7 @@ async function ask(name, body) {
   let finish;
   const calls = [];
   const keys = new Set();
-  const response = await fetch(`${base}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, stream: true, stream_options: { include_usage: true }, ...body }), signal: AbortSignal.timeout(420_000) });
+  const response = await fetch(`${base}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, stream: true, stream_options: { include_usage: true }, max_tokens: 700, ...body }), signal: AbortSignal.timeout(180_000) });
   if (!response.ok) return console.log(`\n## ${name}: ${response.status} ${await response.text()}`);
   let rest = '';
   const decoder = new TextDecoder();
@@ -48,9 +48,9 @@ async function ask(name, body) {
   console.log(`text: ${text.slice(0, 1200)}`);
 }
 
-await ask('warm-up', { messages: [{ role: 'user', content: 'Say hello in five words.' }] });
-await ask('a long page', { messages: [{ role: 'user', content: `${filler}\n\nHow many crates were counted on day 57, and of which type? Answer in one sentence.` }] });
-await ask('two tools at once', { messages: [{ role: 'system', content: 'You are a research assistant. Use your tools.' }, { role: 'user', content: 'Search for the newest Node.js LTS version and, separately, for the newest Bun version. Save nothing yet.' }], tools });
-await ask('no thinking', { reasoning_effort: 'none', messages: [{ role: 'user', content: 'What is 17 times 23? Just the number.' }] });
-await ask('little thinking', { reasoning_effort: 'low', messages: [{ role: 'user', content: 'What is 17 times 23? Just the number.' }] });
-await ask('a form', { messages: [{ role: 'user', content: 'The server web-1 has been answering with error 502 since 09:14, and customers complain.' }], response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: { type: 'object', properties: { urgent: { type: 'boolean' }, server: { type: 'string' }, summary: { type: 'string' } }, required: ['urgent', 'server', 'summary'], additionalProperties: false } } } });
+const one = (...args) => ask(...args).catch((error) => console.log(`\n## ${args[0]}: ${error.message}`));
+await one('warm-up', { messages: [{ role: 'user', content: 'Say hello in five words.' }] });
+await one('a long page', { messages: [{ role: 'user', content: `${filler}\n\nHow many crates were counted on day 57, and of which type? Answer in one sentence.` }] });
+await one('two tools at once', { messages: [{ role: 'system', content: 'You are a research assistant. Use your tools.' }, { role: 'user', content: 'Search for the newest Node.js LTS version and, separately, for the newest Bun version. Save nothing yet.' }], tools });
+await one('after the tools', { messages: [{ role: 'system', content: 'You are a research assistant. Use your tools. Open a page before you rely on it.' }, { role: 'user', content: 'What is the newest Node.js LTS version, and until when is it supported? Name your source.' }, { role: 'assistant', content: null, tool_calls: [{ id: 'a1', type: 'function', function: { name: 'web_search', arguments: '{"query":"Node.js LTS release schedule"}' } }] }, { role: 'tool', tool_call_id: 'a1', content: '1. Node.js Releases\n   https://nodejs.org/en/about/previous-releases\n   Release schedule of all versions\n2. Which Node to use? - DevBlog\n   https://devblog.example/node\n   Node 22 is the newest LTS' }], tools });
+await one('a form', { messages: [{ role: 'user', content: 'The server web-1 has been answering with error 502 since 09:14, and customers complain.' }], response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: { type: 'object', properties: { urgent: { type: 'boolean' }, server: { type: 'string' }, summary: { type: 'string' } }, required: ['urgent', 'server', 'summary'], additionalProperties: false } } } });

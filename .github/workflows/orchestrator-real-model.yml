@@ -20,35 +20,43 @@ concurrency:
 
 jobs:
     probe:
-        name: ${{ matrix.model }} on ${{ matrix.runner }}
+        name: ${{ matrix.name }} on ${{ matrix.runner }}
         runs-on: ${{ matrix.runner }}
-        timeout-minutes: 25
+        timeout-minutes: 15
         strategy:
             fail-fast: false
             matrix:
                 include:
-                    - { model: 'gpt-oss:20b', runner: ubuntu-latest }
-                    - { model: 'gpt-oss:20b', runner: ubuntu-24.04-arm }
-                    - { model: 'qwen3.5:9b', runner: ubuntu-latest }
-                    - { model: 'qwen3.5:9b', runner: ubuntu-24.04-arm }
-                    - { model: 'qwen3.5:4b', runner: ubuntu-24.04-arm }
+                    - { name: qwen-9b, model: 'unsloth/Qwen3.5-9B-GGUF:Q4_K_M', runner: ubuntu-latest, flags: '--reasoning off' }
+                    - { name: qwen-9b-q4_0, model: 'unsloth/Qwen3.5-9B-GGUF:Q4_0', runner: ubuntu-24.04-arm, flags: '--reasoning off' }
+                    - { name: qwen-4b, model: 'unsloth/Qwen3.5-4B-GGUF:Q4_K_M', runner: ubuntu-latest, flags: '--reasoning off' }
+                    - { name: lfm-8b-a1b, model: 'LiquidAI/LFM2.5-8B-A1B-GGUF:Q4_K_M', runner: ubuntu-latest, flags: '' }
+                    - { name: gemma-e4b, model: 'unsloth/gemma-4-E4B-it-GGUF:Q4_K_M', runner: ubuntu-latest, flags: '--reasoning off' }
         steps:
             - uses: actions/checkout@v4
             - uses: actions/setup-node@v4
               with:
                   node-version: 24
             - name: Room
-              run: nproc; free -m; df -h / /mnt | cat; lscpu | grep -iE 'model name|flags|features' | cut -c1-600
-            - name: Ollama
+              run: nproc; free -m; lscpu | grep -iE 'model name'
+            - name: llama.cpp
+              env:
+                  GH_TOKEN: ${{ github.token }}
               run: |
-                  curl -fsSL https://ollama.com/install.sh | sh 2>&1 | tail -n 3
-                  sudo systemctl stop ollama || true
-                  OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_NUM_PARALLEL=1 OLLAMA_KEEP_ALIVE=-1 nohup ollama serve > ollama.log 2>&1 &
-                  sleep 3; ollama --version
-                  time ollama pull '${{ matrix.model }}' 2>&1 | tail -c 200
-                  ollama show '${{ matrix.model }}'; ollama list; df -h / | cat
+                  ARCH=$([ "$(uname -m)" = aarch64 ] && echo arm64 || echo x64)
+                  gh release view -R ggml-org/llama.cpp --json tagName,assets --jq '.tagName, (.assets[].name|select(test("ubuntu")))'
+                  gh release download -R ggml-org/llama.cpp -p "llama-*-bin-ubuntu-$ARCH.tar.gz" -O llama.tar.gz
+                  mkdir llama && tar xzf llama.tar.gz -C llama --strip-components=1 && ls llama | head -50
+                  ./llama/llama-server --version
+                  ./llama/llama-server --help | grep -A3 -iE -- '--reasoning|--cache-ram|--parallel|--ctx-size|--swa-full' | head -60
+            - name: The model
+              run: |
+                  nohup ./llama/llama-server -hf '${{ matrix.model }}' --no-mmproj --jinja -c 32768 -np 1 --host 127.0.0.1 --port 11434 --alias local ${{ matrix.flags }} > llama.log 2>&1 &
+                  for i in $(seq 1 150); do curl -sf http://127.0.0.1:11434/health >/dev/null && break; sleep 2; done
+                  curl -sf http://127.0.0.1:11434/health || { tail -n 40 llama.log; exit 1; }
+                  du -shL ~/.cache/huggingface ~/.cache/llama.cpp 2>/dev/null || true; free -m
             - name: Try it
-              run: node apps/orchestrator/test/real/probe.mjs '${{ matrix.model }}'
+              run: node apps/orchestrator/test/real/probe.mjs local
             - name: Afterwards
               if: always()
-              run: ollama ps; free -m; grep -iE 'error|warn|offload|buffer size|context' ollama.log | tail -n 20
+              run: free -m; grep -iE 'prompt eval|  eval time|error' llama.log | tail -n 30
