@@ -41,17 +41,12 @@ describe('shared limits', () => {
 
   it('never starts more calls in a second than allowed', async () => {
     const use = policy({ perSecond: 10 });
-    const times: number[] = [];
-    await Promise.all(
-      Array.from({ length: 25 }, async (_, index) => {
-        const lease = await pools[index % 2]!.acquire(ask('api:rate', use));
-        times.push(Date.now());
-        await lease.release(ok);
-      }),
-    );
-    times.sort((a, b) => a - b);
-    // The time is noted just after the grant, so allow a little slack.
-    for (let i = 10; i < times.length; i++) assert.ok(times[i]! - times[i - 10]! >= 930, `call ${i} came ${times[i]! - times[i - 10]!} ms after the tenth before it`);
+    await Promise.all(Array.from({ length: 25 }, async (_, index) => (await pools[index % 2]!.acquire(ask('api:rate', use))).release(ok)));
+    // The database notes when each one was let through. A clock here would also measure how busy this machine is.
+    const log = (await kv.cmd<unknown[]>('ZRANGE', `${kv.key('pool', 'api:rate')}:log`, 0, -1, 'WITHSCORES')).flat();
+    const times = log.filter((_, index) => index % 2).map(Number);
+    assert.equal(times.length, 25);
+    for (let i = 10; i < times.length; i++) assert.ok(times[i]! - times[i - 10]! >= 1_000, `call ${i} came ${times[i]! - times[i - 10]!} ms after the tenth before it`);
   });
 
   it('gives runs equal turns, so a big run can not block a small one', async () => {

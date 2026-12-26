@@ -5,6 +5,7 @@ import { isForm, protect, wrapOutside } from '../../src/engine/protect.ts';
 import { pickSkills } from '../../src/engine/skills.ts';
 import { functionName, matchesTool, parseJsonAnswer, type Tool } from '../../src/engine/tool.ts';
 import { GraphSchema, SkillSchema } from '../../src/definitions/schema.ts';
+import { newId } from '../../src/ids.ts';
 import { applyEdit, checkPath } from '../../src/tools/code/edit.ts';
 import { isSignIn, readPage } from '../../src/tools/web/page.ts';
 import { parseDuckDuckGo } from '../../src/tools/web/search.ts';
@@ -180,5 +181,14 @@ describe('sources in an answer', () => {
       'https://d.test/',
     ]);
     assert.deepEqual(addresses('Nothing here'), []);
+  });
+});
+
+describe('ids', () => {
+  it('keep the order in which they were made', () => {
+    const ids = Array.from({ length: 5_000 }, () => newId('run'));
+    assert.deepEqual([...ids].sort(), ids);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.match(ids[0]!, /^run_[0-9a-z]{26}$/);
   });
 });

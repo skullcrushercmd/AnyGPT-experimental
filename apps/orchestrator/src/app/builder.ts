@@ -31,11 +31,12 @@ const PARAMETERS = {
   properties: {
     summary: { type: 'string', description: 'What it does, in a few plain sentences for the person who asked' },
     starts: { type: 'string', enum: [...STARTS], description: 'What sets it off. "schedule" when the wish names times or days, "monitor" when it says to watch something, "webhook" when another app tells us, else "by hand"' },
-    items: { type: 'array', description: 'New or changed definitions. Leave out what is there already and stays as it is', items: { type: 'object', properties: { kind: { type: 'string', enum: KINDS }, spec: { type: 'object', additionalProperties: true } }, required: ['kind', 'spec'] } },
+    items: { type: 'array', description: 'New or changed definitions. Leave out what is there already and stays as it is, and what you handed in before and doesn\'t change', items: { type: 'object', properties: { kind: { type: 'string', enum: KINDS }, spec: { type: 'object', additionalProperties: true } }, required: ['kind', 'spec'] } },
     schedules: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, workflow: { type: 'string' }, cron: { type: 'string' }, timezone: { type: 'string' }, input: {} }, required: ['name', 'workflow', 'cron'] } },
+    drop: { type: 'array', description: 'What you handed in before and don\'t want any more, such as "agent writer" or "schedule daily"', items: { type: 'string' } },
     needs: { type: 'array', description: 'Keys that a person still has to save', items: { type: 'object', properties: { secret: { type: 'string' }, why: { type: 'string' } }, required: ['secret', 'why'] } },
   },
-  required: ['summary', 'starts', 'items'],
+  required: ['summary', 'starts'],
   additionalProperties: false,
 };
 
@@ -55,7 +56,7 @@ export function platformTools(platform: () => Platform): Tool[] {
     },
     {
       name: 'platform.submit',
-      description: 'Hand in the finished definitions. They are checked first. If something is wrong you hear what, and can hand them in again.',
+      description: 'Hand in the finished definitions. They are checked first. If something is wrong you hear what, and hand in only what has to change: the rest is kept.',
       parameters: PARAMETERS,
       ends: true,
       due: true,
@@ -63,10 +64,22 @@ export function platformTools(platform: () => Platform): Tool[] {
       repeatable: true,
       timeoutMs: 1_800_000,
       run: async (args, { ctx, frame, agent }) => {
-        const plan = await complete(platform(), await checkPlan(platform(), args));
-        const missing = ctx.run.trigger === 'builder' ? await compare(ctx, frame, agent, plan) : [];
-        if (missing.length) throw invalid(`Not saved yet. ${DIFFERS}:\n${missing.map((line) => `- ${line}`).join('\n')}\nPut that right and hand in all of it again.`);
-        return { text: plan.summary, data: plan };
+        const earlier = (await ctx.services.store.tools.list(ctx.run.id)).filter((call) => call.tool === 'platform.submit' && call.status === 'failed');
+        const { all, kept } = gather([...earlier.map((call) => call.args), args]);
+        try {
+          const plan = await complete(platform(), await checkPlan(platform(), all));
+          if (ctx.run.trigger !== 'builder') return { text: plan.summary, data: plan };
+          const missing = await compare(ctx, frame, agent, plan);
+          if (!missing.length) return { text: plan.summary, data: plan };
+          const list = missing.map((line) => `- ${line}`).join('\n');
+          // After two rounds the work counts as it is, and says what it lacks.
+          if (earlier.filter((call) => call.error?.includes(DIFFERS)).length < 2) throw invalid(`Not saved yet. ${DIFFERS}:\n${list}`);
+          const summary = `${plan.summary}\n\nStill missing:\n${list}`;
+          return { text: summary, data: { ...plan, summary } };
+        } catch (error) {
+          if (!(error instanceof AppError) || error.code !== 'invalid_request') throw error;
+          throw invalid(`${error.message}\n\nKept from what you handed in: ${kept.join(', ') || 'nothing'}. Now hand in what is new or has to change, and name in "drop" what should go.`);
+        }
       },
     },
   ];
@@ -90,6 +103,23 @@ async function overview(platform: Platform, only?: DefinitionKind): Promise<stri
     parts.push(`Saved keys: ${(await secrets.names()).map(({ name }) => name).join(', ') || 'none'}`);
   }
   return parts.join('\n\n');
+}
+
+/** Puts together what was handed in bit by bit. The newest of each name counts. */
+export function gather(parts: unknown[]): { all: Record<string, unknown>; kept: string[] } {
+  const items = new Map<string, unknown>();
+  const schedules = new Map<string, unknown>();
+  const needs = new Map<string, unknown>();
+  let last: Record<string, unknown> = {};
+  for (const part of parts as Array<Record<string, unknown>>) {
+    last = part;
+    for (const name of Array.isArray(part.drop) ? part.drop : []) for (const map of [items, schedules]) map.delete(String(name));
+    for (const item of (part.items ?? []) as Array<{ kind: string; spec?: { name?: unknown } }>) items.set(`${item.kind} ${String(item.spec?.name)}`, item);
+    for (const schedule of (part.schedules ?? []) as Array<{ name: string }>) schedules.set(`schedule ${schedule.name}`, schedule);
+    for (const need of (part.needs ?? []) as Array<{ secret: string }>) needs.set(need.secret, need);
+  }
+  const { drop: _drop, ...rest } = last;
+  return { all: { ...rest, items: [...items.values()], schedules: [...schedules.values()], needs: [...needs.values()] }, kept: [...items.keys(), ...schedules.keys()] };
 }
 
 const everything = async (platform: Platform): Promise<Plan['items']> =>
@@ -146,10 +176,8 @@ Name only what was asked for and is missing or wrong, each in one sentence that 
   maxSteps: 1,
 });
 
-/** Has the wish and the work compared with fresh eyes. After two rounds the work counts as it is. */
+/** Has the wish and the work compared with fresh eyes. */
 async function compare(ctx: RunContext, frame: Frame, builder: Agent | null, plan: Plan): Promise<string[]> {
-  const earlier = (await ctx.services.store.tools.list(ctx.run.id)).filter((call) => call.tool === 'platform.submit' && call.status === 'failed' && `${call.error ?? ''}${call.result ?? ''}`.includes(DIFFERS));
-  if (earlier.length >= 2) return [];
   try {
     const result = await runAgent(ctx, {
       agent: { ...CHECKER, ...(builder?.model ? { model: builder.model } : {}) },

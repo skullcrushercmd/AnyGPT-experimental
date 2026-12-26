@@ -241,12 +241,14 @@ describe('building from plain words', () => {
     const summer = { kind: 'agent', spec: { name: 'summer', instructions: 'Add up.', tools: ['api:desk/list'] } };
     const flow = { kind: 'workflow', spec: { name: 'sums', pattern: { type: 'single', agent: 'summer' } } };
     const schedules = [{ name: 'sums-daily', workflow: 'sums', cron: '0 8 * * 1-5', timezone: 'America/New_York' }];
+    // Each time only what is new or changes. The rest is kept.
     const tries = [
       { items: [summer], starts: 'by hand' },
-      { items: [{ ...summer, spec: { ...summer.spec, instructions: 'Get the orders from the desk API and add up.', tools: [] } }, flow], starts: 'schedule', schedules },
-      { items: [summer, flow], starts: 'schedule' },
-      { items: [summer, flow, { kind: 'api', spec: { ...desk, operations: { list: desk.operations.list } } }], starts: 'schedule', schedules },
-      { items: [summer, flow, { kind: 'api', spec: desk }], starts: 'schedule', schedules },
+      { items: [flow], starts: 'schedule' },
+      { items: [{ ...summer, spec: { ...summer.spec, instructions: 'Get the orders from the desk API and add up.', tools: [] } }], starts: 'schedule', schedules },
+      { items: [summer, { kind: 'api', spec: { ...desk, operations: { list: desk.operations.list } } }], starts: 'schedule' },
+      { drop: ['api desk'], items: [{ kind: 'api', spec: desk }], starts: 'schedule' },
+      { items: [{ ...summer, spec: { ...summer.spec, instructions: 'Add up, the biggest amount first.' } }], starts: 'schedule' },
     ];
     const heard: string[] = [];
     let compared = 0;
@@ -263,8 +265,8 @@ describe('building from plain words', () => {
     assert.equal((await t.platform.runs.wait(run.id, { timeoutMs: 5_000 })).status, 'succeeded');
     assert.equal(heard.length, 5);
     assert.match(heard[0]!, /Nothing uses the agent "summer"/);
-    assert.match(heard[1]!, /"summer" is told to use the API "desk", but has no tool from it/);
-    assert.match(heard[2]!, /"schedules" is empty/);
+    assert.match(heard[1]!, /"schedules" is empty[\s\S]*Kept from what you handed in: agent summer, workflow sums\./);
+    assert.match(heard[2]!, /"summer" is told to use the API "desk", but has no tool from it/);
     assert.match(heard[3]!, /yours loses remind/);
     // Then the wish itself is compared with the work.
     assert.match(heard[4]!, /doesn't do yet what was asked for:\n- It should put the biggest amount first/);
@@ -272,7 +274,21 @@ describe('building from plain words', () => {
     // What didn't change is left alone.
     const { build } = (await call('GET', `/api/runs/${run.id}`)).data;
     assert.deepEqual(build.items.map((item: { kind: string }) => item.kind), ['agent', 'workflow']);
+    assert.match(build.items[0].spec.instructions, /biggest amount first/);
+    assert.equal(build.schedules.length, 1);
     assert.equal((await t.platform.store.definitions.get('api', 'desk')).version, 1);
+  });
+
+  it('says what is still missing when it can\'t get any further', async () => {
+    t.say((request) => {
+      if (!request.tools) return '{"missing":["It never says goodbye"]}';
+      const items = plan().items.map(({ kind, spec }) => ({ kind, spec: { ...spec, name: `${spec.name}-too`, ...(kind === 'workflow' ? { pattern: { type: 'single', agent: 'greeter-too' } } : {}) } }));
+      return { tools: [['platform_submit', { summary: 'Greets.', starts: 'by hand', items }]] };
+    });
+    const { run } = (await call('POST', '/api/build', { wish: 'Greet and say goodbye' })).data;
+    assert.equal((await t.platform.runs.wait(run.id, { timeoutMs: 5_000 })).status, 'succeeded');
+    assert.equal((await call('GET', `/api/runs/${run.id}`)).data.build.summary, 'Greets.\n\nStill missing:\n- It never says goodbye');
+    assert.equal((await call('GET', `/api/runs/${run.id}/tools`)).data.calls.length, 3);
   });
 
   it('keeps what a web page talked it into for a person to look at', async () => {

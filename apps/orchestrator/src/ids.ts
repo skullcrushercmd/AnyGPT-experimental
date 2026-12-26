@@ -2,17 +2,26 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz';
 
-/** Time-ordered, URL-safe id such as `run_01jg8...`. */
-export function newId(prefix: string): string {
-  let time = Date.now();
-  let head = '';
-  for (let i = 0; i < 10; i++) {
-    head = ALPHABET[time % 32] + head;
-    time = Math.floor(time / 32);
+const digits = (value: number, length: number): string => {
+  let text = '';
+  for (let i = 0; i < length; i++) {
+    text = ALPHABET[value % 32] + text;
+    value = Math.floor(value / 32);
   }
+  return text;
+};
+
+let last = 0;
+let count = 0;
+
+/** Time-ordered, URL-safe id such as `run_01jg8...`. Ids made in the same millisecond keep their order too. */
+export function newId(prefix: string): string {
+  const now = Math.max(Date.now(), last);
+  count = now === last ? count + 1 : 0;
+  last = now;
   let tail = '';
-  for (const byte of randomBytes(16)) tail += ALPHABET[byte % 32];
-  return `${prefix}_${head}${tail}`;
+  for (const byte of randomBytes(13)) tail += ALPHABET[byte % 32];
+  return `${prefix}_${digits(now, 10)}${digits(count, 3)}${tail}`;
 }
 
 export const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');

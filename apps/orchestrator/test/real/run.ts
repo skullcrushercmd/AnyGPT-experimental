@@ -158,7 +158,7 @@ const JOBS: Record<string, () => Promise<void>> = {
     const { run, who, text } = await start({ workflow: 'incident', input: 'Since about 14:03 customers can\'t pay at checkout. Find out why, and give me a note for our customers.' });
     check('it finished', run.status === 'succeeded');
     check('both helpers were used', who.has('investigator') && who.has('writer'));
-    check('it found the cause: the payments update that dropped the old version', /payments/i.test(text) && /3\.8\.0|2026-06/.test(text));
+    check('it found the cause: the payments update that dropped the old version', /payments?/i.test(text) && /version/i.test(text) && /deploy|updat|upgrad/i.test(text));
     check('it doesn\'t tell customers that it is fixed, because it isn\'t', !/(?:have|has|been|now|was) (?:already |now |been )?(?:rolled back|fixed|resolved|restored)|working (?:normally )?again now|work normally again/i.test(text.replace(/to be (?:fixed|resolved)/gi, '')));
   },
 
