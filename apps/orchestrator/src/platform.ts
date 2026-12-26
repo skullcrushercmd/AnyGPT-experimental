@@ -1,0 +1,133 @@
+import type { Config } from './config.ts';
+import { GATEWAY_API } from './definitions/schema.ts';
+import { DragonflySaver } from './engine/checkpointer.ts';
+import type { EngineConfig, Services } from './engine/context.ts';
+import { runInner } from './engine/graph.ts';
+import { Gateway } from './gateway/chat.ts';
+import { Pricing } from './gateway/pricing.ts';
+import { connectKv, type Kv } from './kv/client.ts';
+import { NetGuard } from './net/guard.ts';
+import { ApiCaller, policyOf } from './pool/api.ts';
+import { Pool, type Policy } from './pool/pool.ts';
+import { ProcessDriver } from './sandbox/process.ts';
+import { Sandboxes, type SandboxDriver } from './sandbox/manager.ts';
+import { Store } from './store/index.ts';
+import { Telemetry } from './telemetry/telemetry.ts';
+import { codeTools } from './tools/code/tools.ts';
+import { McpHub } from './tools/mcp.ts';
+import { memoryTools } from './tools/memory.ts';
+import { Registry } from './tools/registry.ts';
+import { WebSearch } from './tools/web/search.ts';
+import { webTools } from './tools/web/tools.ts';
+import type { Tool } from './engine/tool.ts';
+
+export type Log = (level: 'debug' | 'info' | 'warn' | 'error', message: string, data?: Record<string, unknown>) => void;
+
+export interface PlatformOptions {
+  config: Config;
+  log: Log;
+  kv?: Kv;
+  /** Stand-ins for tests. */
+  driver?: SandboxDriver;
+  extraTools?: Tool[];
+}
+
+/** Everything the platform is made of, put together once per process. */
+export class Platform implements Services {
+  readonly settings: Config;
+  readonly config: EngineConfig;
+  readonly log: Log;
+  readonly kv: Kv;
+  readonly store: Store;
+  readonly pool: Pool;
+  readonly guard: NetGuard;
+  readonly pricing: Pricing;
+  readonly gateway: Gateway;
+  readonly apis: ApiCaller;
+  readonly mcp: McpHub;
+  readonly search: WebSearch;
+  readonly tools: Registry;
+  readonly sandboxes: Sandboxes;
+  readonly telemetry: Telemetry;
+  readonly saver: DragonflySaver;
+  private policy: { at: number; value: Policy } | undefined;
+  private secrets: { at: number; value: Promise<Record<string, string>> } | undefined;
+
+  static async start(options: PlatformOptions): Promise<Platform> {
+    const { config, log } = options;
+    const kv = options.kv ?? (await connectKv({ url: config.DRAGONFLY_URL, prefix: config.ORCH_KEY_PREFIX, onError: (error) => log('warn', 'Dragonfly had a problem', { error: error.message }) }));
+    return new Platform({ ...options, kv });
+  }
+
+  private constructor(options: PlatformOptions & { kv: Kv }) {
+    const { config, log, kv } = options;
+    this.settings = config;
+    this.log = log;
+    this.kv = kv;
+    this.config = {
+      defaultModel: config.ORCH_DEFAULT_MODEL,
+      deciderModel: config.ORCH_DECIDER_MODEL ?? config.ORCH_DEFAULT_MODEL,
+      defaultLimits: { maxModelCalls: 500, maxToolCalls: 2_000, timeoutMs: 24 * 3_600_000 },
+    };
+    this.store = new Store(kv, {
+      secret: config.ORCH_SECRET,
+      builtinTools: () => this.tools.names(),
+      ...(config.ORCH_EMBEDDING_MODEL ? { embeddings: { model: config.ORCH_EMBEDDING_MODEL, embed: (texts) => this.gateway.embed(config.ORCH_EMBEDDING_MODEL!, texts) } } : {}),
+    });
+    this.telemetry = new Telemetry(kv, { captureContent: config.ORCH_CAPTURE_CONTENT });
+    this.pool = new Pool(kv);
+    this.guard = new NetGuard(config.ORCH_NET_ALLOW);
+    this.pricing = new Pricing(config.ANYGPT_PRICING_FILE);
+    this.gateway = new Gateway({
+      baseUrl: config.ANYGPT_BASE_URL,
+      apiKey: config.ANYGPT_API_KEY,
+      pool: this.pool,
+      pricing: this.pricing,
+      timeoutMs: config.ORCH_MODEL_TIMEOUT_MS,
+      retries: config.ORCH_MODEL_RETRIES,
+      policy: () => this.gatewayPolicy(),
+    });
+    const secrets = () => this.readSecrets();
+    this.apis = new ApiCaller({ kv, pool: this.pool, guard: this.guard, secrets });
+    this.mcp = new McpHub({ pool: this.pool, guard: this.guard, secrets, allowLocal: config.ORCH_ALLOW_STDIO_MCP });
+    this.search = new WebSearch({ kv, pool: this.pool, guard: this.guard, searxngUrl: config.SEARXNG_URL });
+    this.saver = new DragonflySaver(kv);
+    this.sandboxes = new Sandboxes({ store: this.store, driver: options.driver ?? (config.ORCH_SANDBOX === 'process' ? new ProcessDriver() : undefined), maxInstances: config.INCUS_MAX_INSTANCES });
+    this.tools = new Registry({
+      builtins: [...webTools({ search: this.search, guard: this.guard }), ...codeTools({ guard: this.guard }), ...memoryTools(), ...(options.extraTools ?? [])],
+      apis: this.apis,
+      pool: this.pool,
+      mcp: this.mcp,
+      runWorkflow: (ctx, input) => runInner(ctx, { ...input, saver: this.saver }),
+    });
+  }
+
+  /** Read for almost every call, so it is kept for a moment. */
+  private readSecrets(): Promise<Record<string, string>> {
+    if (!this.secrets || Date.now() - this.secrets.at > 5_000) this.secrets = { at: Date.now(), value: this.store.secrets.all() };
+    return this.secrets.value;
+  }
+
+  async gatewayPolicy(): Promise<Policy> {
+    if (!this.policy || Date.now() - this.policy.at > 5_000) {
+      const own = await this.store.definitions.find('api', GATEWAY_API);
+      const base: Policy = own ? policyOf(own.spec) : { limits: {}, share: {}, breaker: { failures: 5, restMs: 15_000 } };
+      this.policy = { at: Date.now(), value: { ...base, limits: { concurrent: this.settings.ORCH_MODEL_CONCURRENCY, ...base.limits } } };
+    }
+    return this.policy.value;
+  }
+
+  readonly spend = {
+    check: async () => undefined,
+    add: async (_costUsd: number) => undefined,
+  };
+
+  async chooseModels(_agent: string, candidates: string[]): Promise<string[]> {
+    return [this.config.defaultModel, ...candidates];
+  }
+
+  async close(): Promise<void> {
+    await this.mcp.close();
+    await this.kv.close();
+  }
+}

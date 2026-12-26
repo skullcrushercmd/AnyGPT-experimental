@@ -4,6 +4,7 @@ import { MemoryStore, type Embed } from './memory.ts';
 import {
   AuditLog,
   KeyStore,
+  Memo,
   QuestionStore,
   SecretStore,
   Table,
@@ -31,6 +32,7 @@ export class Store {
   readonly definitions: DefinitionStore;
   readonly runs: RunStore;
   readonly tools: ToolJournal;
+  readonly memo: Memo;
   readonly questions: QuestionStore;
   readonly secrets: SecretStore;
   readonly keys: KeyStore;
@@ -52,6 +54,7 @@ export class Store {
     this.definitions = new DefinitionStore(kv, options.builtinTools);
     this.runs = new RunStore(kv);
     this.tools = new ToolJournal(kv);
+    this.memo = new Memo(kv);
     this.questions = new QuestionStore(kv);
     this.secrets = new SecretStore(kv, options.secret);
     this.keys = new KeyStore(kv);

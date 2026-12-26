@@ -166,7 +166,7 @@ function authentication(doc: Json, swagger2: boolean, name: string): { headers: 
 }
 
 function uniqueId(raw: string, used: object): string {
-  let id = raw.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[^A-Za-z]+/, '').replace(/-+$/, '').slice(0, 58) || 'operation';
+  let id = raw.replace(/[^A-Za-z0-9_]+/g, '-').replace(/^[^A-Za-z]+/, '').replace(/-+$/, '').slice(0, 58) || 'operation';
   const base = id;
   for (let n = 2; id in used; n++) id = `${base}-${n}`;
   return id;

@@ -14,6 +14,10 @@ export interface ToolRecord {
   args: unknown;
   status: 'started' | 'succeeded' | 'failed';
   result?: string;
+  data?: unknown;
+  /** The result holds text from outside. */
+  outside?: boolean;
+  maybeDone?: boolean;
   error?: string;
   startedAt: number;
   finishedAt?: number;
@@ -51,6 +55,23 @@ export class ToolJournal {
   async list(runId: string): Promise<ToolRecord[]> {
     const rows = await this.kv.cmd<string[]>('HVALS', this.kv.key('tools', runId));
     return rows.map((row) => JSON.parse(row) as ToolRecord).sort((a, b) => a.startedAt - b.startedAt);
+  }
+}
+
+/** Results that must stay the same when a step is run again after a pause or a crash, such as what a model answered. */
+export class Memo {
+  private readonly kv: Kv;
+  constructor(kv: Kv) {
+    this.kv = kv;
+  }
+  async read<T>(runId: string, key: string): Promise<{ value: T } | undefined> {
+    return parse<{ value: T }>(await this.kv.cmd<string | null>('HGET', this.kv.key('memo', runId), key));
+  }
+  async write(runId: string, key: string, value: unknown): Promise<void> {
+    await this.kv.cmd('HSET', this.kv.key('memo', runId), key, JSON.stringify({ value: value ?? null }));
+  }
+  async forget(runId: string, key: string): Promise<void> {
+    await this.kv.cmd('HDEL', this.kv.key('memo', runId), key);
   }
 }
 
@@ -130,6 +151,15 @@ export class QuestionStore {
     return found.filter((question): question is Question => Boolean(question && !question.answer));
   }
 
+  /** Is there an answer that the run hasn't picked up yet? */
+  async answeredSince(runId: string): Promise<boolean> {
+    return (await this.kv.cmd<number>('DEL', this.kv.key('run-answered', runId))) > 0;
+  }
+
+  async openFor(runId: string): Promise<Question[]> {
+    return (await this.forRun(runId)).filter((question) => !question.answer);
+  }
+
   async forRun(runId: string): Promise<Question[]> {
     const ids = await this.kv.cmd<string[]>('SMEMBERS', this.kv.key('run-questions', runId));
     const found = await Promise.all(ids.map((id) => this.find(id)));
@@ -149,6 +179,7 @@ export class QuestionStore {
     );
     if (reply === 'missing') throw notFound('The question');
     if (reply === 'answered') throw conflict('Someone already answered this');
+    await this.kv.cmd('SET', this.kv.key('run-answered', question.runId), 1, 'EX', 7 * 86_400);
     return answered;
   }
 

@@ -1,6 +1,6 @@
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import type { Readable } from 'node:stream';
+import { Readable as ReadableWeb, type Readable } from 'node:stream';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { AppError } from '../errors.ts';
 import type { NetGuard } from './guard.ts';
@@ -126,3 +126,27 @@ function decoded(response: IncomingMessage): Readable {
 
 const flat = (response: IncomingMessage) =>
   Object.fromEntries(Object.entries(response.headers).map(([name, value]) => [name, Array.isArray(value) ? value.join(', ') : (value ?? '')]));
+
+/** The same protection for libraries that bring their own calls and expect `fetch`. Answers can stream. */
+export function guardedFetch(guard: NetGuard): (input: string | URL, init?: RequestInit) => Promise<Response> {
+  return async (input, init = {}) => {
+    const url = new URL(input);
+    guard.checkUrl(url);
+    const headers = Object.fromEntries(new Headers(init.headers));
+    const body = init.body === undefined || init.body === null ? undefined : typeof init.body === 'string' ? Buffer.from(init.body) : Buffer.from(await new Response(init.body).arrayBuffer());
+    return new Promise<Response>((resolve, reject) => {
+      const request = (url.protocol === 'https:' ? httpsRequest : httpRequest)(
+        url,
+        { method: init.method ?? 'GET', headers: { 'user-agent': AGENT, ...headers, ...(body ? { 'content-length': String(body.length) } : {}) }, lookup: guard.lookup, signal: init.signal ?? undefined },
+        (response) => {
+          const status = response.statusCode ?? 502;
+          const empty = status === 204 || status === 205 || status === 304 || init.method === 'HEAD';
+          resolve(new Response(empty ? null : (ReadableWeb.toWeb(response) as unknown as ReadableStream), { status, statusText: response.statusMessage, headers: flat(response) }));
+          if (empty) response.resume();
+        },
+      );
+      request.on('error', reject);
+      request.end(body);
+    });
+  };
+}

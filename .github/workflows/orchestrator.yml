@@ -17,18 +17,53 @@ on:
 permissions:
     contents: read
 
+concurrency:
+    group: orchestrator-${{ github.ref }}
+    cancel-in-progress: true
+
 jobs:
-    dependencies:
-        name: Dependencies resolve
+    test:
+        name: Types and tests on DragonflyDB
         runs-on: ubuntu-latest
-        timeout-minutes: 15
+        timeout-minutes: 20
+        services:
+            dragonfly:
+                image: docker.dragonflydb.io/dragonflydb/dragonfly:latest
+                ports:
+                    - 6399:6379
+                options: --ulimit memlock=-1
+        env:
+            TEST_DRAGONFLY_URL: redis://127.0.0.1:6399
         steps:
             - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
             - uses: oven-sh/setup-bun@v2
               with:
                   bun-version: 1.3.14
             - name: Install
-              run: bun install
-            - name: Resolved versions
+              run: bun install 2>&1 | tail -n 5
+            - name: Versions in use
               working-directory: apps/orchestrator
-              run: bun pm ls
+              run: |
+                  docker exec ${{ job.services.dragonfly.id }} dragonfly --version | head -n 1
+                  node -e '
+                    const { dependencies, devDependencies } = JSON.parse(require("fs").readFileSync("package.json"));
+                    for (const name of Object.keys({ ...dependencies, ...devDependencies })) {
+                      for (const root of ["node_modules", "../../node_modules"]) {
+                        try { console.log(name, JSON.parse(require("fs").readFileSync(`${root}/${name}/package.json`)).version); break; } catch {}
+                      }
+                    }'
+            - name: Types
+              if: always()
+              working-directory: apps/orchestrator
+              run: npx tsc --project tsconfig.json
+            - name: Unit tests
+              if: always()
+              working-directory: apps/orchestrator
+              run: node --test 'test/unit/*.test.ts'
+            - name: Integration tests
+              if: always()
+              working-directory: apps/orchestrator
+              run: node --test 'test/integration/*.test.ts'

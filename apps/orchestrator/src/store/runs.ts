@@ -457,12 +457,12 @@ export class RunStore {
 
   /** Everything saved about a run disappears this long from now. */
   async expire(id: string, extraKeys: string[], seconds: number): Promise<void> {
-    const keys = [this.runKey(id), this.kv.key('events', id), this.kv.key('tools', id), ...extraKeys];
+    const keys = [...['run', 'events', 'tools', 'memo', 'board', 'undo', 'spans'].map((kind) => this.kv.key(kind, id)), ...extraKeys];
     await Promise.all(keys.map((key) => this.kv.cmd('EXPIRE', key, seconds)));
   }
 
   async keep(id: string, extraKeys: string[]): Promise<void> {
-    const keys = [this.runKey(id), this.kv.key('events', id), this.kv.key('tools', id), ...extraKeys];
+    const keys = [...['run', 'events', 'tools', 'memo', 'board', 'undo', 'spans'].map((kind) => this.kv.key(kind, id)), ...extraKeys];
     await Promise.all(keys.map((key) => this.kv.cmd('PERSIST', key)));
   }
 

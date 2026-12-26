@@ -24,7 +24,7 @@ function idMaker() {
 }
 
 /** Names the engine's own state uses, so no step may take them. */
-export const RESERVED_IDS = ['input', 'outputs', 'vars', 'visits', 'last', 'nodes', 'item'];
+export const RESERVED_IDS = ['input', 'outputs', 'vars', 'marks', 'visits', 'finished', 'waiting', 'last', 'nodes', 'item'];
 
 const REVIEW_OUTPUT = {
   type: 'json' as const,

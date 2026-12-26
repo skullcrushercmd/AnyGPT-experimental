@@ -92,8 +92,9 @@ export const AgentSchema = z
     name: NameSchema,
     description: z.string().max(2_000).default(''),
     instructions: z.string().min(1).max(100_000),
-    /** Empty means the platform's default model. */
+    /** Empty means the platform's default model. `auto` takes the cheapest of `candidates` that passes the test sets. */
     model: z.string().max(200).optional(),
+    candidates: z.array(z.string().min(1).max(200)).max(20).default([]),
     fallbackModels: z.array(z.string().min(1).max(200)).max(5).default([]),
     temperature: z.number().min(0).max(2).optional(),
     maxOutputTokens: z.number().int().min(1).optional(),
@@ -281,6 +282,8 @@ export const WorkflowSchema = z
     /** Checked before each agent's own rules. */
     rules: z.array(RuleSchema).max(50).default([]),
     decider: DeciderSchema.default({ research: false }),
+    /** Destructive or broadly granted steps that agents may still take after reading outside text. Same names as in `rules`. */
+    afterOutside: z.array(z.string().min(1).max(200)).max(50).default([]),
     /** Called when a run finishes or waits for an answer. */
     notifyUrl: z.string().url().max(2_000).optional(),
     /** Show this workflow in /v1/models. */
@@ -364,6 +367,8 @@ export const ApiSchema = z
     limits: ResourceLimitsSchema.default({}),
     share: ShareSchema.default({}),
     breaker: BreakerSchema.default({ failures: 5, restMs: 30_000 }),
+    /** Its answers hold only your own data, so they don't count as outside text. */
+    trusted: z.boolean().default(false),
     costUsd: z.number().min(0).default(0),
     cacheSeconds: z.number().int().min(0).max(30 * 86_400).default(0),
     /** An address that shows whether it is up. Checked on a timer while the API rests. */
@@ -422,6 +427,8 @@ export const McpServerSchema = z
     limits: ResourceLimitsSchema.default({}),
     share: ShareSchema.default({}),
     breaker: BreakerSchema.default({ failures: 5, restMs: 30_000 }),
+    /** Its answers hold only your own data, so they don't count as outside text. */
+    trusted: z.boolean().default(false),
     timeoutMs: z.number().int().min(1_000).max(600_000).default(60_000),
   })
   .strict();
