@@ -88,13 +88,15 @@ export class Telemetry {
     const startedAt = Date.now();
     const attributes: Attributes = { ...options.attributes };
     const span: Span = this.tracer.startSpan(name, { kind: { internal: SpanKind.INTERNAL, client: SpanKind.CLIENT, server: SpanKind.SERVER }[kind], attributes }, parent.context);
-    const id = isSpanContextValid(span.spanContext()) ? span.spanContext().spanId : randomBytes(8).toString('hex');
+    // Without a collector OpenTelemetry hands out the parent's id again. The trace page needs one of its own.
+    const real = span.isRecording();
+    const id = real ? span.spanContext().spanId : randomBytes(8).toString('hex');
     let error: string | null = null;
     const live: LiveSpan = {
       id,
       traceId: parent.traceId,
       runId: parent.runId,
-      context: trace.setSpan(parent.context, span),
+      context: real ? trace.setSpan(parent.context, span) : trace.setSpanContext(parent.context, { traceId: parent.traceId, spanId: id, traceFlags: 0 }),
       set: (more) => {
         Object.assign(attributes, more);
         span.setAttributes(more);

@@ -65,7 +65,7 @@ jobs:
                     - part: storage and shared APIs
                       files: test/integration/{store,pool,gateway,api}.test.ts
                     - part: engine
-                      files: test/integration/{engine,patterns}.test.ts
+                      files: test/integration/{engine,patterns,incus}.test.ts
                     - part: watching and testing
                       files: test/integration/{app,evals}.test.ts
                     - part: HTTP

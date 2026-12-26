@@ -88,7 +88,7 @@ const EnvSchema = z.object({
   INCUS_SERVER_CERT_FILE: z.string().optional(),
   INCUS_PROJECT: z.string().default('anygpt-agents'),
   INCUS_STORAGE_POOL: z.string().default('default'),
-  INCUS_NETWORK: z.string().default('incusbr0'),
+  INCUS_NETWORK: z.string().regex(/^[a-z][a-z0-9-]{1,14}$/).default('orchbr0'),
   INCUS_IMAGE: z.string().default('images:debian/13'),
   INCUS_MAX_INSTANCES: int(20, 1),
 

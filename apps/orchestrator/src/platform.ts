@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Builder, platformTools } from './app/builder.ts';
 import { Evals } from './app/evals.ts';
 import { Hooks } from './app/hooks.ts';
@@ -19,6 +21,8 @@ import { connectKv, type Kv } from './kv/client.ts';
 import { NetGuard } from './net/guard.ts';
 import { ApiCaller, policyOf } from './pool/api.ts';
 import { Pool, type Policy } from './pool/pool.ts';
+import { sha256 } from './ids.ts';
+import { IncusDriver } from './sandbox/incus.ts';
 import { ProcessDriver } from './sandbox/process.ts';
 import { Sandboxes, type SandboxDriver } from './sandbox/manager.ts';
 import { Store } from './store/index.ts';
@@ -31,6 +35,23 @@ import { Registry } from './tools/registry.ts';
 import { WebSearch } from './tools/web/search.ts';
 import { webTools } from './tools/web/tools.ts';
 import type { Tool } from './engine/tool.ts';
+
+function sandboxDriver(config: Config): SandboxDriver | undefined {
+  if (config.ORCH_SANDBOX === 'process') return new ProcessDriver(join(tmpdir(), 'anygpt-orchestrator-sandboxes', sha256(`${config.DRAGONFLY_URL} ${config.ORCH_KEY_PREFIX}`).slice(0, 12)));
+  if (config.ORCH_SANDBOX !== 'incus') return undefined;
+  return new IncusDriver({
+    socket: config.INCUS_SOCKET ?? (config.INCUS_URL ? undefined : '/var/lib/incus/unix.socket'),
+    url: config.INCUS_URL,
+    certFile: config.INCUS_CLIENT_CERT_FILE,
+    keyFile: config.INCUS_CLIENT_KEY_FILE,
+    serverCertFile: config.INCUS_SERVER_CERT_FILE,
+    project: config.INCUS_PROJECT,
+    pool: config.INCUS_STORAGE_POOL,
+    network: config.INCUS_NETWORK,
+    image: config.INCUS_IMAGE,
+    owner: config.ORCH_KEY_PREFIX,
+  });
+}
 
 export type Log = (level: 'debug' | 'info' | 'warn' | 'error', message: string, data?: Record<string, unknown>) => void;
 
@@ -123,7 +144,7 @@ export class Platform implements Services {
     this.notifier = new Notifier(this);
     this.builder = new Builder(this);
     this.care = new Care(this);
-    this.sandboxes = new Sandboxes({ store: this.store, driver: options.driver ?? (config.ORCH_SANDBOX === 'process' ? new ProcessDriver() : undefined), maxInstances: config.INCUS_MAX_INSTANCES });
+    this.sandboxes = new Sandboxes({ store: this.store, driver: options.driver ?? sandboxDriver(config), maxInstances: config.INCUS_MAX_INSTANCES });
     this.tools = new Registry({
       builtins: [...webTools({ search: this.search, guard: this.guard }), ...codeTools({ guard: this.guard }), ...memoryTools(), ...platformTools(() => this), ...this.care.tools(), ...(options.extraTools ?? [])],
       apis: this.apis,
