@@ -413,8 +413,12 @@ export interface Hook {
   /** How the sender proves who it is. */
   verify: 'github' | 'slack' | 'discord' | 'token';
   sealedSecret: string;
-  /** A template that turns the request into the run's input. */
+  /** A template that turns the request into the run's input. Text that is JSON becomes data. */
   input: string;
+  /** Take only events where this part of the body has this value. */
+  only?: { path: string; value: string };
+  /** People can answer a run's questions through this app, with `yes 7k2m9q`. */
+  answers?: boolean;
   enabled: boolean;
   createdBy: string;
   createdAt: number;

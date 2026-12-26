@@ -86,7 +86,7 @@ export class Registry implements ToolSource {
       reads,
       repeatable: isRepeatable(operation),
       outside: !api.trusted,
-      usesKey: /\{\{\s*secrets\./.test(JSON.stringify([api.headers, api.query])),
+      usesKey: /\{\{\s*secrets\./.test(JSON.stringify([api.headers, api.query, operation.path])),
       timeoutMs: api.timeoutMs * 3 + 600_000,
       run: async (args, { ctx, signal }): Promise<ToolOutput> => {
         try {

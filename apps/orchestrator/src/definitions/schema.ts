@@ -284,8 +284,9 @@ export const WorkflowSchema = z
     decider: DeciderSchema.default({ research: false }),
     /** Destructive or broadly granted steps that agents may still take after reading outside text. Same names as in `rules`. */
     afterOutside: z.array(z.string().min(1).max(200)).max(50).default([]),
-    /** Called when a run finishes or waits for an answer. */
+    /** Called when a run finishes or waits for an answer. Can hold {{secrets.NAME}}. */
     notifyUrl: z.string().url().max(2_000).optional(),
+    notifyOn: z.array(z.enum(['succeeded', 'failed', 'cancelled', 'waiting'])).default(['succeeded', 'failed', 'waiting']),
     /** Show this workflow in /v1/models. */
     exposeAsModel: z.boolean().default(true),
   })

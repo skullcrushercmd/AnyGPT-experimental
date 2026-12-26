@@ -194,7 +194,9 @@ export function buildRequest(api: Api, operation: Operation, args: Record<string
   const query = new URLSearchParams(fill(api.query, secrets));
   const headers: Record<string, string> = {};
   const body: Record<string, unknown> = {};
-  const inPath = new Set([...operation.path.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]!));
+  // Some APIs, such as Telegram's, want the key in the address itself.
+  const pattern = fill({ path: operation.path }, secrets).path!;
+  const inPath = new Set([...pattern.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]!));
   const byDefault = ['GET', 'HEAD', 'DELETE'].includes(operation.method) ? 'query' : 'body';
 
   for (const [name, value] of Object.entries(args)) {
@@ -207,7 +209,7 @@ export function buildRequest(api: Api, operation: Operation, args: Record<string
       headers[name] = String(value);
     } else body[name] = value;
   }
-  const path = operation.path.replace(/\{([^}]+)\}/g, (_match, name: string) => {
+  const path = pattern.replace(/\{([^}]+)\}/g, (_match, name: string) => {
     const value = args[name];
     if (value === undefined || value === null || value === '') throw invalid(`"${name}" is missing`);
     const text = String(value);
@@ -225,7 +227,7 @@ export function buildRequest(api: Api, operation: Operation, args: Record<string
   if (only.length || ['POST', 'PUT', 'PATCH'].includes(operation.method)) {
     const content = only.length === 1 && only[0] === 'body' ? body.body : body;
     if (operation.bodyType === 'form') {
-      payload = new URLSearchParams(Object.entries(content as Record<string, unknown>).map(([name, value]) => [name, typeof value === 'object' ? JSON.stringify(value) : String(value)])).toString();
+      payload = new URLSearchParams(Object.entries(content as Record<string, unknown>).map(([name, value]): [string, string] => [name, typeof value === 'object' ? JSON.stringify(value) : String(value)])).toString();
       all['content-type'] ??= 'application/x-www-form-urlencoded';
     } else {
       payload = JSON.stringify(content);

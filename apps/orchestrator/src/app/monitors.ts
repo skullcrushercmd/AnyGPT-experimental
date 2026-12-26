@@ -7,6 +7,7 @@ import { http } from '../net/http.ts';
 import type { Platform } from '../platform.ts';
 import { redactText, truncate } from '../redact.ts';
 import { contentHash, type MonitorState } from '../store/records.ts';
+import { asData } from './hooks.ts';
 import { decodeEntities, readPage } from '../tools/web/page.ts';
 import { RunContext } from '../engine/context.ts';
 import type { Tool } from '../engine/tool.ts';
@@ -166,7 +167,7 @@ export class Monitors {
       const { run } = await this.platform.runs.start({
         workflow: monitor.respond.workflow,
         agent: monitor.respond.agent,
-        input: render(monitor.respond.input, { event: details }),
+        input: asData(render(monitor.respond.input, { event: details })),
         trigger: 'monitor',
         triggerRef: monitor.name,
         outside: true,

@@ -167,7 +167,7 @@ describe('monitors', () => {
     const run = await t.work(await t.platform.store.runs.get(runs[0]!));
     assert.equal(run.status, 'succeeded');
     assert.equal(run.metadata.outside, true);
-    assert.match(String(run.input), /"reason": ?"failure"/);
+    assert.equal((run.input as { reason: string }).reason, 'failure');
   });
 
   it('hands over only what is new, and nothing on the first look', async () => {
@@ -177,7 +177,7 @@ describe('monitors', () => {
     answer = { status: 200, body: { tickets: [{ id: 3, urgent: false }, { id: 2, urgent: true }, { id: 1, urgent: true }] } };
     const { runs } = await check('tickets');
     assert.equal(runs.length, 1);
-    assert.match(String((await t.platform.store.runs.get(runs[0]!)).input), /"id": ?2/);
+    assert.deepEqual(((await t.platform.store.runs.get(runs[0]!)).input as { item: unknown }).item, { id: 2, urgent: true });
     assert.equal((await check('tickets')).runs.length, 0);
     t.say(() => 'ok');
     await t.work(await t.platform.store.runs.get(runs[0]!));

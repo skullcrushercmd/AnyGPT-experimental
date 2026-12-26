@@ -1,9 +1,11 @@
 import { createHmac, createPublicKey, verify } from 'node:crypto';
+import { lookup, splitPath } from '../definitions/expression.ts';
 import { render } from '../definitions/template.ts';
 import { AppError, notFound } from '../errors.ts';
 import { newId, safeEqual, sha256 } from '../ids.ts';
 import type { Platform } from '../platform.ts';
 import type { Hook } from '../store/records.ts';
+import { answerFromChat } from './chat.ts';
 
 export interface HookRequest {
   headers: Record<string, string>;
@@ -49,7 +51,7 @@ export class Hooks {
     this.platform = platform;
   }
 
-  async create(input: { name: string; workflow: string; verify: Hook['verify']; secret: string; input?: string; by: string }): Promise<Hook> {
+  async create(input: Pick<Hook, 'name' | 'workflow' | 'verify' | 'only' | 'answers'> & { secret: string; input?: string; by: string }): Promise<Hook> {
     const { store } = this.platform;
     await store.definitions.get('workflow', input.workflow);
     render(input.input ?? '', {});
@@ -60,6 +62,8 @@ export class Hooks {
       verify: input.verify,
       sealedSecret: store.secrets.seal(input.secret),
       input: input.input ?? '{{body | json}}',
+      ...(input.only ? { only: input.only } : {}),
+      ...(input.answers ? { answers: true } : {}),
       enabled: true,
       createdBy: input.by,
       createdAt: Date.now(),
@@ -93,9 +97,16 @@ export class Hooks {
     const message = event?.event as Record<string, unknown> | undefined;
     if (hook.verify === 'slack' && (message?.bot_id || message?.subtype === 'bot_message')) return { kind: 'ignored', reason: 'The message comes from a bot' };
 
+    if (hook.only && String(lookup(body, splitPath(hook.only.path)) ?? '') !== hook.only.value) return { kind: 'ignored', reason: 'This event is not for us' };
+    if (hook.answers) {
+      const said = textOf(event);
+      const question = said && (await answerFromChat(this.platform, said, `someone in ${hook.name}`).catch((error: unknown) => (error instanceof AppError ? undefined : Promise.reject(error as Error))));
+      if (question) return { kind: 'ignored', reason: 'It answered a question' };
+    }
+
     const { run, created } = await runs.start({
       workflow: hook.workflow,
-      input: render(hook.input, { body, query: request.query, event: request.headers['x-github-event'] ?? message?.type ?? null }),
+      input: asData(render(hook.input, { body, query: request.query, event: request.headers['x-github-event'] ?? message?.type ?? null })),
       trigger: 'webhook',
       triggerRef: hook.id,
       outside: true,
@@ -112,6 +123,18 @@ export class Hooks {
 
 function deliveryId(request: HookRequest, event: Record<string, unknown> | null): string {
   return String(request.headers['x-github-delivery'] ?? request.headers['x-gitlab-event-uuid'] ?? event?.event_id ?? event?.update_id ?? event?.id ?? sha256(request.body));
+}
+
+/** What a person wrote, in the forms that Slack, Telegram and plain webhooks use. */
+function textOf(event: Record<string, unknown> | null): string | undefined {
+  const inner = (event?.event ?? event?.message ?? event) as Record<string, unknown> | null | undefined;
+  // Slack puts the bot's own name in front when it is mentioned.
+  return typeof inner?.text === 'string' ? inner.text.replace(/^\s*<@\w+>\s*/, '') : undefined;
+}
+
+/** A template always gives text. When that text is a JSON object or list, the workflow can read its parts. */
+export function asData(text: string): unknown {
+  return /^\s*[[{]/.test(text) ? parse(text) : text;
 }
 
 function parse(text: string): unknown {

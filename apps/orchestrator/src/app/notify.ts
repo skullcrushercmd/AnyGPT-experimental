@@ -1,6 +1,8 @@
 import { createHmac } from 'node:crypto';
+import { render } from '../definitions/template.ts';
 import { errorMessage } from '../errors.ts';
 import { newId } from '../ids.ts';
+import { askInChat } from './chat.ts';
 import { http } from '../net/http.ts';
 import type { Platform } from '../platform.ts';
 import { truncate } from '../redact.ts';
@@ -19,7 +21,7 @@ export class Notifier {
   async runChanged(run: Run): Promise<void> {
     const bundle = await this.platform.store.runs.bundle(run.bundleHash);
     const url = bundle.workflow.notifyUrl;
-    if (!url || run.trigger === 'eval') return;
+    if (!url || run.trigger === 'eval' || !(bundle.workflow.notifyOn as string[]).includes(run.status)) return;
     const open = run.status === 'waiting' ? await this.platform.store.questions.openFor(run.id) : [];
     const link = this.platform.settings.ORCH_PUBLIC_URL ? `${this.platform.settings.ORCH_PUBLIC_URL.replace(/\/$/, '')}/runs/${run.id}` : undefined;
     const headline = {
@@ -34,7 +36,7 @@ export class Notifier {
       headline,
       run.output?.text && truncate(run.output.text, 1_500),
       run.error?.message,
-      ...open.map((question) => `${question.title}\n${question.options.map((option) => option.id).join(' or ')} (code ${question.code})`),
+      open.length ? askInChat(open) : undefined,
       link,
     ]
       .filter(Boolean)
@@ -59,6 +61,8 @@ export class Notifier {
   async tick(): Promise<number> {
     const { store, log } = this.platform;
     const due = await store.notificationTimers.take(60_000);
+    if (!due.length) return 0;
+    const secrets = await store.secrets.all();
     await Promise.all(
       due.map(async (id) => {
         const note = await store.notifications.find(id);
@@ -68,7 +72,7 @@ export class Notifier {
         try {
           const at = String(Math.floor(Date.now() / 1_000));
           const reply = await http(this.platform.guard, {
-            url: note.url,
+            url: render(note.url, { secrets }),
             method: 'POST',
             headers: {
               'content-type': 'application/json',

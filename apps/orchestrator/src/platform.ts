@@ -1,3 +1,4 @@
+import { Builder, platformTools } from './app/builder.ts';
 import { Evals } from './app/evals.ts';
 import { Hooks } from './app/hooks.ts';
 import { ModelChooser } from './app/models.ts';
@@ -20,6 +21,7 @@ import { Pool, type Policy } from './pool/pool.ts';
 import { ProcessDriver } from './sandbox/process.ts';
 import { Sandboxes, type SandboxDriver } from './sandbox/manager.ts';
 import { Store } from './store/index.ts';
+import type { Run } from './store/runs.ts';
 import { Telemetry } from './telemetry/telemetry.ts';
 import { codeTools } from './tools/code/tools.ts';
 import { McpHub } from './tools/mcp.ts';
@@ -66,6 +68,7 @@ export class Platform implements Services {
   readonly schedules: Schedules;
   readonly hooks: Hooks;
   readonly notifier: Notifier;
+  readonly builder: Builder;
   private policy: { at: number; value: Policy } | undefined;
   private secrets: { at: number; value: Promise<Record<string, string>> } | undefined;
 
@@ -116,9 +119,10 @@ export class Platform implements Services {
     this.schedules = new Schedules(this);
     this.hooks = new Hooks(this);
     this.notifier = new Notifier(this);
+    this.builder = new Builder(this);
     this.sandboxes = new Sandboxes({ store: this.store, driver: options.driver ?? (config.ORCH_SANDBOX === 'process' ? new ProcessDriver() : undefined), maxInstances: config.INCUS_MAX_INSTANCES });
     this.tools = new Registry({
-      builtins: [...webTools({ search: this.search, guard: this.guard }), ...codeTools({ guard: this.guard }), ...memoryTools(), ...(options.extraTools ?? [])],
+      builtins: [...webTools({ search: this.search, guard: this.guard }), ...codeTools({ guard: this.guard }), ...memoryTools(), ...platformTools(() => this), ...(options.extraTools ?? [])],
       apis: this.apis,
       pool: this.pool,
       mcp: this.mcp,
@@ -143,6 +147,12 @@ export class Platform implements Services {
 
   chooseModels = (agent: string, candidates: string[]) => this.models.choose(agent, candidates);
   noteModel = (agent: string, model: string, good: boolean) => this.models.note(agent, model, good);
+
+  /** Everything that follows when a run ends or waits. */
+  async runEnded(run: Run): Promise<void> {
+    await this.builder.finished(run);
+    await this.notifier.runChanged(run);
+  }
 
   async close(): Promise<void> {
     await this.mcp.close();
