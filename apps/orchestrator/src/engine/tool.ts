@@ -38,6 +38,8 @@ export interface Tool {
   reads?: boolean;
   /** Safe to do twice, so it can simply run again after a crash. */
   repeatable?: boolean;
+  /** Changes nothing beyond this run's own sandbox or board. */
+  inside?: boolean;
   /** Its results hold text from outside. */
   outside?: boolean;
   /** Works with one of the user's saved keys. */

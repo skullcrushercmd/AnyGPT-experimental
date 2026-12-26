@@ -467,13 +467,19 @@ export interface EvalCase {
 }
 export type EvalCheck =
   | { type: 'contains' | 'not_contains' | 'equals' | 'matches'; value: string }
+  /** Reads `text`, `data`, `input` and `calls`, the tools it used. */
   | { type: 'expression'; value: string }
+  /** A model scores the answer from 0 to 10 against this description. */
   | { type: 'judge'; value: string; minScore: number };
 
+/** Examples with checks, for one workflow or one agent. */
 export interface EvalSet {
   name: string;
-  workflow: string;
+  workflow?: string;
+  agent?: string;
   cases: EvalCase[];
+  /** Share of cases that must pass. */
+  passRate: number;
   updatedBy: string;
   updatedAt: number;
 }
@@ -483,21 +489,40 @@ export interface EvalResult {
   status: RunStatus | null;
   passed: boolean | null;
   score: number | null;
+  costUsd: number;
+  ms: number;
   checks: Array<{ type: string; passed: boolean; detail: string }>;
 }
 export interface EvalRun {
   id: string;
   set: string;
-  workflow: string;
-  workflowVersion: number | null;
+  /** The model that was tried, when it is not the usual one. */
+  model: string | null;
+  bundleHash: string;
   status: 'running' | 'finished';
   results: EvalResult[];
-  passed: number;
-  score: number | null;
+  passed: boolean | null;
+  passRate: number | null;
   costUsd: number;
   createdBy: string;
   createdAt: number;
   finishedAt: number | null;
+}
+
+/** Which model an agent with `auto` uses, and why. */
+export interface ModelChoice {
+  agent: string;
+  /** Changes when the agent, its candidates or its tests change. */
+  fingerprint: string;
+  state: 'testing' | 'ready';
+  /** Every candidate, cheapest first. */
+  order: string[];
+  results: Record<string, { evalRunIds: string[]; passed: boolean | null; passRate: number | null; costUsd: number }>;
+  /** How it does in real work since the test. */
+  live: Record<string, { good: number; bad: number }>;
+  /** Passed the test, but did badly in real work. */
+  dropped: string[];
+  at: number;
 }
 
 /** A lock that only its owner can release, and that frees itself. */

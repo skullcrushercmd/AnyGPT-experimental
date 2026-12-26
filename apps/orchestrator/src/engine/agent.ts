@@ -49,6 +49,8 @@ export interface AgentResult {
   ended?: { tool: string; args: Record<string, unknown> };
   /** It used up its steps before it was done. */
   outOfSteps: boolean;
+  /** The first model could not do it alone and had to be corrected. */
+  repaired?: boolean;
 }
 
 const MAX_DEPTH = 6;
@@ -68,7 +70,16 @@ export async function runAgent(ctx: RunContext, task: AgentTask): Promise<AgentR
   const attributes = { 'gen_ai.operation.name': 'invoke_agent', 'gen_ai.agent.name': agent.name, 'orch.node': frame.node, 'orch.path': frame.path };
   const started = Date.now();
   return ctx.span(frame, `invoke_agent ${agent.name}`, attributes, async (span) => {
-    const result = await loop(ctx, { ...task, frame: { ...frame, span } });
+    const learns = agent.model === 'auto' && ctx.run.trigger !== 'eval';
+    const note = (model: string, good: boolean) => ctx.once(`${frame.path}/noted`, () => ctx.services.noteModel(agent.name, model, good));
+    let result: AgentResult;
+    try {
+      result = await loop(ctx, { ...task, frame: { ...frame, span } });
+    } catch (error) {
+      if (learns && error instanceof AppError && error.code === 'bad_output') await note((await modelsOnce(ctx, frame, agent))[0]!, false);
+      throw error;
+    }
+    if (learns) await note((await modelsOnce(ctx, frame, agent))[0]!, !result.outOfSteps && !result.repaired);
     ctx.services.telemetry.agentTime.record((Date.now() - started) / 1000, { 'gen_ai.agent.name': agent.name });
     return result;
   });
@@ -80,7 +91,7 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
   const tools = await toolsFor(ctx, task);
   const byName = new Map(tools.map((tool) => [functionName(tool.name), tool]));
   const specs = tools.map(toSpec);
-  const models = await ctx.once(`${frame.path}/models`, () => modelsFor(ctx, agent));
+  const models = await modelsOnce(ctx, frame, agent);
 
   let messages: Message[];
   let outside = task.outside || (task.conversation?.outside ?? false);
@@ -135,7 +146,7 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
     const problems = parsed ? schemaProblems(output.schema, parsed.value) : ['the answer is not valid JSON'];
     if (!problems.length) {
       const clean = isForm(output.schema);
-      return { text: JSON.stringify(parsed!.value), data: parsed!.value, outside: outside && !clean, conversation: { messages, outside }, outOfSteps: false };
+      return { text: JSON.stringify(parsed!.value), data: parsed!.value, outside: outside && !clean, conversation: { messages, outside }, outOfSteps: false, repaired: repairs > 0 };
     }
     if (repairs++ >= MAX_REPAIRS) {
       // Forget the last answer, so that trying the run again really asks again.
@@ -207,7 +218,7 @@ async function ask(
         telemetry.modelTime.record(reply.latencyMs / 1000, labels);
         telemetry.poolWait.record(reply.waitedMs / 1000, { resource: 'models' });
         if (reply.costUsd) telemetry.cost.add(reply.costUsd, { 'gen_ai.response.model': reply.model });
-        await ctx.count({ modelCalls: 1, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costUsd: reply.costUsd ?? 0 });
+        await ctx.count({ modelCalls: 1, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, costUsd: reply.costUsd ?? 0 }, { model: reply.model });
         await ctx.emit(
           'model.answered',
           {
@@ -231,6 +242,8 @@ async function ask(
     );
   });
 }
+
+const modelsOnce = (ctx: RunContext, frame: Frame, agent: Agent) => ctx.once(`${frame.path}/models`, () => modelsFor(ctx, agent));
 
 async function modelsFor(ctx: RunContext, agent: Agent): Promise<string[]> {
   const first = agent.model === 'auto' ? await ctx.services.chooseModels(agent.name, agent.candidates) : [agent.model ?? ctx.services.config.defaultModel];
@@ -327,7 +340,7 @@ async function fit(ctx: RunContext, frame: Frame, agent: Agent, messages: Messag
       priority: ctx.run.priority,
       signal: ctx.signal,
     });
-    await ctx.count({ modelCalls: 1, inputTokens: reply.usage.inputTokens, outputTokens: reply.usage.outputTokens, costUsd: reply.costUsd ?? 0 });
+    await ctx.count({ modelCalls: 1, inputTokens: reply.usage.inputTokens, outputTokens: reply.usage.outputTokens, costUsd: reply.costUsd ?? 0 }, { model: reply.model });
     await ctx.emit('context.summarised', { agent: agent.name, path: frame.path, messages: older.length }, frame.node);
     return reply.text;
   });

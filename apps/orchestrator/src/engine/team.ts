@@ -60,6 +60,7 @@ export async function runTeam(ctx: RunContext, frame: Frame, node: Team, task: s
 
   const postTool = (from: string): Tool => ({
     name: 'board.post',
+    inside: true,
     description: 'Write on the team\'s shared board, for something others need to know now. Name one member, or "all".',
     parameters: {
       type: 'object',

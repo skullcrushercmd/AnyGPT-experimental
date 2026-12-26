@@ -13,12 +13,14 @@ import {
   type EvalRun,
   type EvalSet,
   type Hook,
+  type ModelChoice,
   type MonitorState,
   type Notification,
   type SandboxRecord,
   type Schedule,
 } from './records.ts';
 import { RunStore } from './runs.ts';
+import { Control } from './control.ts';
 
 export interface StoreOptions {
   secret: string;
@@ -38,6 +40,7 @@ export class Store {
   readonly keys: KeyStore;
   readonly audit: AuditLog;
   readonly memory: MemoryStore;
+  readonly control: Control;
   readonly schedules: Table<Schedule>;
   readonly hooks: Table<Hook>;
   readonly sandboxes: Table<SandboxRecord>;
@@ -45,6 +48,7 @@ export class Store {
   readonly monitorStates: Table<MonitorState>;
   readonly evalSets: Table<EvalSet>;
   readonly evalRuns: Table<EvalRun>;
+  readonly modelChoices: Table<ModelChoice>;
   readonly scheduleTimers: Timers;
   readonly monitorTimers: Timers;
   readonly notificationTimers: Timers;
@@ -60,6 +64,7 @@ export class Store {
     this.keys = new KeyStore(kv);
     this.audit = new AuditLog(kv);
     this.memory = new MemoryStore(kv, options.embeddings);
+    this.control = new Control(kv);
     this.schedules = new Table(kv, 'schedules');
     this.hooks = new Table(kv, 'hooks');
     this.sandboxes = new Table(kv, 'sandboxes');
@@ -67,6 +72,7 @@ export class Store {
     this.monitorStates = new Table(kv, 'monitor-states');
     this.evalSets = new Table(kv, 'eval-sets');
     this.evalRuns = new Table(kv, 'eval-runs');
+    this.modelChoices = new Table(kv, 'model-choices');
     this.scheduleTimers = new Timers(kv, 'schedules');
     this.monitorTimers = new Timers(kv, 'monitors');
     this.notificationTimers = new Timers(kv, 'notifications');

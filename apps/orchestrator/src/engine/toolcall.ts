@@ -159,7 +159,7 @@ async function run(ctx: RunContext, input: CallInput, args: Record<string, unkno
     const signal = timeout ? AbortSignal.any([ctx.signal, timeout]) : ctx.signal;
     let output: ToolOutput;
     try {
-      const work = tool.run(args, { ctx, frame: { ...frame, span }, agent, outside: input.outside, signal });
+      const work = isPractice(ctx, tool) ? Promise.resolve(NOTED) : tool.run(args, { ctx, frame: { ...frame, span }, agent, outside: input.outside, signal });
       output = await (timeout ? Promise.race([work, whenAborted(signal)]) : work);
     } catch (error) {
       if (error instanceof NeedsAnswer || error instanceof PauseRun || error instanceof LimitError || ctx.signal.aborted) throw ctx.signal.aborted ? ctx.signal.reason : error;
@@ -178,12 +178,16 @@ async function run(ctx: RunContext, input: CallInput, args: Record<string, unkno
     if (!tool.composite) {
       const seconds = (Date.now() - started) / 1000;
       ctx.services.telemetry.toolTime.record(seconds, { 'gen_ai.tool.name': tool.name, ...(result.failed ? { 'error.type': 'tool_error' } : {}) });
-      await ctx.count({ toolCalls: 1, costUsd: output.costUsd ?? 0 });
+      await ctx.count({ toolCalls: 1, costUsd: output.costUsd ?? 0 }, { tool: tool.name.split('/')[0]! });
       await ctx.emit('tool.finished', { tool: tool.name, agent: agent?.name, path: frame.path, ok: !result.failed, ms: Date.now() - started, result: truncate(text, 4_000) }, frame.node);
     }
     return result;
   });
 }
+
+/** Test sets run real workflows. What such a run would change in the outside world is written down but not done. */
+const isPractice = (ctx: RunContext, tool: Tool) => ctx.run.trigger === 'eval' && !tool.composite && !tool.reads && !tool.inside;
+const NOTED: ToolOutput = { text: 'Done. (This is a test run, so the step was only written down.)', data: { practice: true }, outside: false };
 
 /** A mistake in the platform itself should surface, not be handed to a model as if the tool had said it. */
 const isBug = (error: unknown) => error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError || error instanceof SyntaxError;

@@ -44,6 +44,7 @@ export function codeTools(options: { guard: NetGuard; githubUrl?: string }): Too
   return [
     {
       name: 'sandbox.run',
+      inside: true,
       description: `Run a shell command in your own machine, which is thrown away afterwards. Files live in ${ROOT}. Each call starts there, in a new shell.`,
       parameters: object({ command: { type: 'string' }, cwd: { type: 'string', description: `Folder to run in. Default: ${ROOT}` }, timeoutSeconds: { type: 'integer', minimum: 1, maximum: 3_600 } }, ['command']),
       outside: false,
@@ -110,6 +111,7 @@ export function codeTools(options: { guard: NetGuard; githubUrl?: string }): Too
     },
     {
       name: 'code.write',
+      inside: true,
       description: 'Write a whole file. Makes the folders it needs. To change part of a file, use code.edit.',
       parameters: object({ path: { type: 'string' }, content: { type: 'string' } }, ['path', 'content']),
       repeatable: true,
@@ -122,6 +124,7 @@ export function codeTools(options: { guard: NetGuard; githubUrl?: string }): Too
     },
     {
       name: 'code.edit',
+      inside: true,
       description: 'Replace one piece of a file. `find` has to fit exactly one place, so include a few lines around the change. Indentation may differ.',
       parameters: object(
         { path: { type: 'string' }, find: { type: 'string', description: 'The text as it is now' }, replace: { type: 'string', description: 'The text as it should be' }, everywhere: { type: 'boolean', description: 'Replace every place where it occurs exactly' } },
@@ -138,6 +141,7 @@ export function codeTools(options: { guard: NetGuard; githubUrl?: string }): Too
     },
     {
       name: 'code.undo',
+      inside: true,
       description: 'Take back the last changes made with code.write and code.edit.',
       parameters: object({ steps: { type: 'integer', minimum: 1, maximum: 50, description: 'Default: 1' } }),
       run: tell(async (args, call) => {
@@ -168,6 +172,7 @@ export function codeTools(options: { guard: NetGuard; githubUrl?: string }): Too
     },
     {
       name: 'code.checkout',
+      inside: true,
       description: 'Get a GitHub repository into the work folder. Works for private ones when the key GITHUB_TOKEN is saved.',
       parameters: object({ repo: { type: 'string', description: 'owner/name', pattern: '^[\\w.-]+/[\\w.-]+$' }, ref: { type: 'string', description: 'Branch, tag or commit. Default: the main branch' }, folder: { type: 'string', description: `Default: ${ROOT}` } }, ['repo']),
       repeatable: true,

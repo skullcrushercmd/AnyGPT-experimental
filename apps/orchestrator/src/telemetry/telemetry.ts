@@ -56,6 +56,8 @@ export class Telemetry {
   readonly toolTime = this.meter.createHistogram('gen_ai.execute_tool.duration', { ...DURATION, description: 'Time per tool call' });
   readonly cost = this.meter.createCounter('orch.cost', { unit: 'USD', description: 'Spent on models and APIs' });
   readonly runs = this.meter.createCounter('orch.runs', { unit: '{run}', description: 'Runs that ended, by result' });
+  readonly checks = this.meter.createCounter('orch.monitor.checks', { unit: '{check}', description: 'Looks that monitors took, by result' });
+  readonly hooks = this.meter.createCounter('orch.webhooks', { unit: '{request}', description: 'Requests from other apps, by result' });
   readonly refusals = this.meter.createCounter('orch.protection.refusals', { unit: '{call}', description: 'Steps that the protection stopped' });
   readonly poolWait = this.meter.createHistogram('orch.pool.wait', { ...DURATION, description: 'Time spent waiting for a turn on a shared resource' });
 

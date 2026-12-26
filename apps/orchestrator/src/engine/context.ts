@@ -30,11 +30,13 @@ export interface Services {
   sandboxes: SandboxManager;
   telemetry: Telemetry;
   /** Throws `PauseRun` when the platform's daily cap is reached. */
-  spend: { check(): Promise<void>; add(costUsd: number): Promise<void> };
+  spend: { check(): Promise<void>; add(costUsd: number, on: Record<string, string>): Promise<void> };
   /** Limits of the model gateway as they are now. */
   gatewayPolicy(): Promise<Policy>;
   /** Which models an agent with `auto` should try, best first. */
   chooseModels(agent: string, candidates: string[]): Promise<string[]>;
+  /** How such a model did in real work. */
+  noteModel(agent: string, model: string, good: boolean): Promise<void>;
 }
 
 /** Where in a run something happens. */
@@ -149,9 +151,10 @@ export class RunContext {
     if (this.usage.costUsd >= this.limits.maxCostUsd) throw new LimitError(`The run reached its spending limit of $${this.limits.maxCostUsd}`);
   }
 
-  async count(usage: Partial<Usage>): Promise<void> {
+  /** Adds to the run's totals. `on` says what the money went to. */
+  async count(usage: Partial<Usage>, on: Record<string, string> = {}): Promise<void> {
     this.usage = await this.services.store.runs.addUsage(this.run.id, usage);
-    if (usage.costUsd) await this.services.spend.add(usage.costUsd);
+    if (usage.costUsd) await this.services.spend.add(usage.costUsd, { workflow: this.run.workflow, ...on });
   }
 
   async emit(type: string, data: Record<string, unknown> = {}, node: string | null = null): Promise<void> {

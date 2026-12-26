@@ -42,9 +42,22 @@ const EnvSchema = z.object({
   /** AnyGPT's pricing.json. Without it, cost limits count tokens only. */
   ANYGPT_PRICING_FILE: z.string().optional(),
   ORCH_DEFAULT_MODEL: z.string().default('gpt-4o-mini'),
+  /** Models that agents with `auto` may choose from, when they name none themselves. */
+  ORCH_MODEL_CANDIDATES: list,
   ORCH_EMBEDDING_MODEL: z.string().optional(),
   ORCH_MODEL_TIMEOUT_MS: int(180_000, 1_000),
   ORCH_MODEL_RETRIES: int(2, 0),
+  /** Everything together may cost this much a day (UTC). Can also be set on the web page. Empty: no cap. */
+  ORCH_DAILY_USD: z
+    .string()
+    .optional()
+    .transform((value) => (value ? Number(value) : undefined))
+    .pipe(z.number().positive().optional()),
+
+  /** A copy of everything is written here once a day. Empty: no backups. */
+  ORCH_BACKUP_DIR: z.string().optional(),
+  ORCH_BACKUP_KEEP: int(14, 1),
+
   /** Settles risky steps and decision steps. Default: the default model. */
   ORCH_DECIDER_MODEL: z.string().optional(),
   /** Model calls at the same time, over all workers. Save an API named "anygpt" for finer limits. */

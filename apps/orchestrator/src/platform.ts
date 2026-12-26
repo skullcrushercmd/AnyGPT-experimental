@@ -1,3 +1,11 @@
+import { Evals } from './app/evals.ts';
+import { Hooks } from './app/hooks.ts';
+import { ModelChooser } from './app/models.ts';
+import { Monitors } from './app/monitors.ts';
+import { Notifier } from './app/notify.ts';
+import { Runs } from './app/runs.ts';
+import { Schedules } from './app/schedules.ts';
+import { SpendGuard } from './app/spend.ts';
 import type { Config } from './config.ts';
 import { GATEWAY_API } from './definitions/schema.ts';
 import { DragonflySaver } from './engine/checkpointer.ts';
@@ -50,6 +58,14 @@ export class Platform implements Services {
   readonly sandboxes: Sandboxes;
   readonly telemetry: Telemetry;
   readonly saver: DragonflySaver;
+  readonly runs: Runs;
+  readonly spend: SpendGuard;
+  readonly evals: Evals;
+  readonly models: ModelChooser;
+  readonly monitors: Monitors;
+  readonly schedules: Schedules;
+  readonly hooks: Hooks;
+  readonly notifier: Notifier;
   private policy: { at: number; value: Policy } | undefined;
   private secrets: { at: number; value: Promise<Record<string, string>> } | undefined;
 
@@ -74,6 +90,7 @@ export class Platform implements Services {
       builtinTools: () => this.tools.names(),
       ...(config.ORCH_EMBEDDING_MODEL ? { embeddings: { model: config.ORCH_EMBEDDING_MODEL, embed: (texts) => this.gateway.embed(config.ORCH_EMBEDDING_MODEL!, texts) } } : {}),
     });
+    this.spend = new SpendGuard(this.store.control, config.ORCH_DAILY_USD);
     this.telemetry = new Telemetry(kv, { captureContent: config.ORCH_CAPTURE_CONTENT });
     this.pool = new Pool(kv);
     this.guard = new NetGuard(config.ORCH_NET_ALLOW);
@@ -92,6 +109,13 @@ export class Platform implements Services {
     this.mcp = new McpHub({ pool: this.pool, guard: this.guard, secrets, allowLocal: config.ORCH_ALLOW_STDIO_MCP });
     this.search = new WebSearch({ kv, pool: this.pool, guard: this.guard, searxngUrl: config.SEARXNG_URL });
     this.saver = new DragonflySaver(kv);
+    this.runs = new Runs({ store: this.store, saver: this.saver, maxAttempts: config.ORCH_MAX_ATTEMPTS });
+    this.evals = new Evals(this);
+    this.models = new ModelChooser(this);
+    this.monitors = new Monitors(this);
+    this.schedules = new Schedules(this);
+    this.hooks = new Hooks(this);
+    this.notifier = new Notifier(this);
     this.sandboxes = new Sandboxes({ store: this.store, driver: options.driver ?? (config.ORCH_SANDBOX === 'process' ? new ProcessDriver() : undefined), maxInstances: config.INCUS_MAX_INSTANCES });
     this.tools = new Registry({
       builtins: [...webTools({ search: this.search, guard: this.guard }), ...codeTools({ guard: this.guard }), ...memoryTools(), ...(options.extraTools ?? [])],
@@ -117,14 +141,8 @@ export class Platform implements Services {
     return this.policy.value;
   }
 
-  readonly spend = {
-    check: async () => undefined,
-    add: async (_costUsd: number) => undefined,
-  };
-
-  async chooseModels(_agent: string, candidates: string[]): Promise<string[]> {
-    return [this.config.defaultModel, ...candidates];
-  }
+  chooseModels = (agent: string, candidates: string[]) => this.models.choose(agent, candidates);
+  noteModel = (agent: string, model: string, good: boolean) => this.models.note(agent, model, good);
 
   async close(): Promise<void> {
     await this.mcp.close();

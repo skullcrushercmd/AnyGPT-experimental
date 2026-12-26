@@ -8,7 +8,7 @@ export type RunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed
 export const RUN_STATUSES: RunStatus[] = ['queued', 'running', 'waiting', 'succeeded', 'failed', 'cancelled'];
 export const isFinished = (status: RunStatus) => status === 'succeeded' || status === 'failed' || status === 'cancelled';
 
-export type Trigger = 'api' | 'web' | 'chat' | 'schedule' | 'webhook' | 'monitor' | 'eval' | 'fork';
+export type Trigger = 'api' | 'web' | 'chat' | 'editor' | 'schedule' | 'webhook' | 'monitor' | 'eval' | 'fork' | 'care' | 'builder';
 
 /** How a worker enters the graph when it picks the run up again. */
 export type Resume = 'answers' | 'retry';
@@ -184,6 +184,7 @@ if ARGV[7] ~= '' then redis.call('HSET', run, 'output', ARGV[7]) end
 if ARGV[8] ~= '' then redis.call('HSET', run, 'error', ARGV[8]) end
 if status == 'queued' then
   redis.call('HSET', run, 'resume', 'retry')
+  if ARGV[10] == '1' then redis.call('HSET', run, 'attempt', 0) end
   redis.call('ZADD', prefix .. 'queue:' .. redis.call('HGET', run, 'priority'), ARGV[9], id)
 elseif status == 'waiting' then
   redis.call('HSET', run, 'attempt', 0)
@@ -377,7 +378,7 @@ export class RunStore {
   async settle(
     id: string,
     owner: string,
-    result: { status: RunStatus; activeMs: number; output?: Run['output']; error?: RunError; delayMs?: number },
+    result: { status: RunStatus; activeMs: number; output?: Run['output']; error?: RunError; delayMs?: number; /** Doesn't count as a failed try. */ paused?: boolean },
   ): Promise<Run | undefined> {
     const now = Date.now();
     const done = await this.kv.run<number>(
@@ -393,9 +394,30 @@ export class RunStore {
         result.output ? JSON.stringify(result.output) : '',
         result.error ? JSON.stringify(result.error) : '',
         now + (result.delayMs ?? 0),
+        result.paused ? 1 : 0,
       ],
     );
     return done ? this.get(id) : undefined;
+  }
+
+  /** Runs that wait for a better time become due now, for example after the daily cap was raised. */
+  async hurry(reason: string): Promise<number> {
+    let moved = 0;
+    for (const priority of ['0', '1', '2']) {
+      const queue = this.kv.key('queue', priority);
+      for (const id of await this.kv.cmd<string[]>('ZRANGEBYSCORE', queue, Date.now(), '+inf', 'LIMIT', 0, 10_000)) {
+        if ((await this.find(id))?.error?.code !== reason) continue;
+        await this.kv.cmd('ZADD', queue, 'XX', Date.now(), id);
+        moved++;
+      }
+    }
+    if (moved) await this.kv.publish('queue', '');
+    return moved;
+  }
+
+  /** New limits for a run that hit the old ones. */
+  async setLimits(id: string, limits: Limits): Promise<void> {
+    await this.kv.cmd('HSET', this.runKey(id), 'limits', JSON.stringify(limits));
   }
 
   /** Puts a waiting or finished run back in the queue. */
@@ -496,6 +518,7 @@ function toRun(fields: Record<string, string>): Run {
   const number = (name: string) => Number(fields[name] ?? 0);
   return {
     ...(JSON.parse(fields.spec!) as RunSpec),
+    ...(fields.limits ? { limits: JSON.parse(fields.limits) as Limits } : {}),
     status: fields.status as RunStatus,
     attempt: number('attempt'),
     cancelRequested: fields.cancel === '1',

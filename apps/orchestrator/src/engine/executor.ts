@@ -31,6 +31,7 @@ interface Ending {
   output?: Run['output'];
   error?: RunError;
   delayMs?: number;
+  paused?: boolean;
   event: string;
 }
 
@@ -132,8 +133,8 @@ export class Executor {
       return { status: 'queued', event: 'lost' };
     }
     if (error instanceof CancelledError) return { status: 'cancelled', error: { code: 'cancelled', message: 'The run was cancelled' }, event: 'run.cancelled' };
-    if (error instanceof StopWork) return { status: 'queued', event: 'run.paused' };
-    if (error instanceof PauseRun) return { status: 'queued', delayMs: Math.max(0, error.until - Date.now()), error: { code: 'paused', message: error.message }, event: 'run.paused' };
+    if (error instanceof StopWork) return { status: 'queued', paused: true, event: 'run.paused' };
+    if (error instanceof PauseRun) return { status: 'queued', paused: true, delayMs: Math.max(0, error.until - Date.now()), error: { code: 'paused', message: error.message }, event: 'run.paused' };
     const secrets = Object.values(await this.options.services.store.secrets.all().catch(() => ({})));
     const node = (error as { node?: string } | null)?.node;
     const shown: RunError = { code: errorCode(error), message: redactText(errorMessage(error), secrets).slice(0, 4_000), ...(node ? { node } : {}) };

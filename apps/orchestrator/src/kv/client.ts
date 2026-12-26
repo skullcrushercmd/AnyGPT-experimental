@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createClient } from 'redis';
+import { createClient, RESP_TYPES } from 'redis';
 
 export type Arg = string | number;
 
@@ -20,6 +20,9 @@ export interface Kv {
   key(...parts: string[]): string;
   cmd<T = unknown>(...args: Arg[]): Promise<T>;
   run<T = unknown>(script: Script, keys: string[], args?: Arg[]): Promise<T>;
+  /** One key in the database's own format, for backups. */
+  dump(key: string): Promise<Buffer | null>;
+  restore(key: string, ttlMs: number, value: Buffer): Promise<void>;
   publish(channel: string, message: string): Promise<void>;
   /** Many listeners share one connection. Channels get the prefix too. */
   subscribe(channel: string, listener: (message: string) => void): Promise<() => Promise<void>>;
@@ -59,6 +62,12 @@ export async function connectKv(options: KvOptions): Promise<Kv> {
         if (!(error instanceof Error) || !/NOSCRIPT/.test(error.message)) throw error;
         return send(['EVAL', item.source, ...rest]);
       }
+    },
+    async dump(key) {
+      return (await client.sendCommand(['DUMP', key], { typeMapping: { [RESP_TYPES.BLOB_STRING]: Buffer } })) as unknown as Buffer | null;
+    },
+    async restore(key, ttlMs, value) {
+      await client.sendCommand(['RESTORE', key, String(ttlMs), value]);
     },
     async publish(channel, message) {
       await send(['PUBLISH', `${options.prefix}${channel}`, message]);

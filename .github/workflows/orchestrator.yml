@@ -22,10 +22,52 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
-    test:
-        name: Types and tests on DragonflyDB
+    types:
+        name: Types and unit tests
         runs-on: ubuntu-latest
-        timeout-minutes: 20
+        timeout-minutes: 8
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.3.14
+            - name: Install
+              run: bun install 2>&1 | tail -n 5
+            - name: Versions in use
+              working-directory: apps/orchestrator
+              run: |
+                  node -e '
+                    const { dependencies, devDependencies } = JSON.parse(require("fs").readFileSync("package.json"));
+                    for (const name of Object.keys({ ...dependencies, ...devDependencies })) {
+                      for (const root of ["node_modules", "../../node_modules"]) {
+                        try { console.log(name, JSON.parse(require("fs").readFileSync(`${root}/${name}/package.json`)).version); break; } catch {}
+                      }
+                    }'
+            - name: Types
+              working-directory: apps/orchestrator
+              run: npx tsc --project tsconfig.json
+            - name: Unit tests
+              if: success() || failure()
+              working-directory: apps/orchestrator
+              run: timeout 120 node --test --test-timeout=60000 'test/unit/*.test.ts'
+
+    integration:
+        name: Integration (${{ matrix.part }})
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - part: storage and shared APIs
+                      files: test/integration/{store,pool,gateway,api}.test.ts
+                    - part: engine
+                      files: test/integration/{engine,patterns}.test.ts
+                    - part: watching and testing
+                      files: test/integration/{app,evals}.test.ts
         services:
             dragonfly:
                 image: docker.dragonflydb.io/dragonflydb/dragonfly:latest
@@ -44,26 +86,6 @@ jobs:
                   bun-version: 1.3.14
             - name: Install
               run: bun install 2>&1 | tail -n 5
-            - name: Versions in use
+            - name: Tests
               working-directory: apps/orchestrator
-              run: |
-                  docker exec ${{ job.services.dragonfly.id }} dragonfly --version | head -n 1
-                  node -e '
-                    const { dependencies, devDependencies } = JSON.parse(require("fs").readFileSync("package.json"));
-                    for (const name of Object.keys({ ...dependencies, ...devDependencies })) {
-                      for (const root of ["node_modules", "../../node_modules"]) {
-                        try { console.log(name, JSON.parse(require("fs").readFileSync(`${root}/${name}/package.json`)).version); break; } catch {}
-                      }
-                    }'
-            - name: Types
-              if: always()
-              working-directory: apps/orchestrator
-              run: npx tsc --project tsconfig.json
-            - name: Unit tests
-              if: always()
-              working-directory: apps/orchestrator
-              run: node --test --test-timeout=60000 'test/unit/*.test.ts'
-            - name: Integration tests
-              if: always()
-              working-directory: apps/orchestrator
-              run: node --test --test-timeout=60000 'test/integration/*.test.ts'
+              run: timeout 240 node --test --test-timeout=60000 ${{ matrix.files }}

@@ -255,7 +255,7 @@ export class DefinitionStore {
   }
 
   /** Freezes a workflow (or one agent on its own) with everything it can reach. */
-  async bundle(target: { workflow: string } | { agent: string }): Promise<{ hash: string; bundle: Bundle; version: number | null }> {
+  async bundle(target: { workflow: string } | { agent: string }, tools: string[] = []): Promise<{ hash: string; bundle: Bundle; version: number | null }> {
     const [agents, workflows, apis, abilities, mcp, skills] = await Promise.all([
       this.list('agent'),
       this.list('workflow'),
@@ -313,6 +313,7 @@ export class DefinitionStore {
       }
     };
     addWorkflow(root);
+    tools.forEach(addTool);
     const wanted = Object.values(bundle.agents);
     for (const skill of skills) {
       if (wanted.some((agent) => agent.skills === 'auto' || agent.skills.includes(skill.name))) bundle.skills[skill.name] = skill.spec;
