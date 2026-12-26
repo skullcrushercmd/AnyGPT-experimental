@@ -14,4 +14,6 @@ Use Bun for installs and workspace scripts. The API runtime and system services 
 
 UI: LibreChat wrapper lives in `apps/ui` (see `apps/ui/README.md`).
 
+Agents and workflows: the orchestration platform lives in `apps/orchestrator` (see `apps/orchestrator/README.md`).
+
 ![Concept](concept.png)

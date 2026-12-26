@@ -197,10 +197,17 @@ export class IncusDriver implements SandboxDriver {
     options.signal?.throwIfAborted();
     const work = this.execute(id, ['/bin/sh', '-c', RUNNER, 'orch', mark, options.cwd ?? '/workspace', String(seconds), command, String(max + 1)], { env: options.env, timeoutMs: (seconds + 60) * 1_000, maxBytes: max });
     // Incus can't stop such a command itself, so another one does it from inside.
-    const kill = () => void this.execute(id, ['/bin/sh', '-c', KILLER, 'orch', mark], { timeoutMs: 20_000, maxBytes: 1_000 }).catch(() => undefined);
+    let grace: NodeJS.Timeout | undefined;
+    let giveUp: (error: unknown) => void = () => undefined;
+    const stuck = new Promise<never>((_resolve, reject) => (giveUp = reject));
+    const kill = () => {
+      void this.execute(id, ['/bin/sh', '-c', KILLER, 'orch', mark], { timeoutMs: 20_000, maxBytes: 1_000 }).catch(() => undefined);
+      // Nobody waits for a command that can't be stopped. It goes when the sandbox does.
+      grace = setTimeout(() => giveUp(options.signal!.reason), 15_000);
+    };
     options.signal?.addEventListener('abort', kill, { once: true });
     try {
-      const { code, stdout, stderr } = await work;
+      const { code, stdout, stderr } = await Promise.race([work, stuck]);
       return {
         code,
         stdout: stdout.subarray(0, max).toString('utf8'),
@@ -209,6 +216,8 @@ export class IncusDriver implements SandboxDriver {
         truncated: stdout.length > max || stderr.length > max,
       };
     } finally {
+      clearTimeout(grace);
+      work.catch(() => undefined);
       options.signal?.removeEventListener('abort', kill);
     }
   }

@@ -61,7 +61,7 @@ export async function until<T>(what: string, look: () => Promise<T | undefined |
 }
 
 /** The AnyGPT gateway with the given upstreams. `models` says which model comes from which. */
-export async function startGateway(binary: string, upstreams: Array<{ id: string; url: string; models: string[] }>) {
+export async function startGateway(binary: string, upstreams: Array<{ id: string; url: string; apiKey?: string; models: string[] }>) {
   const folder = await mkdtemp(join(tmpdir(), 'orch-gateway-'));
   const port = await freePort();
   const file = async (name: string, content: unknown) => {
@@ -84,7 +84,7 @@ export async function startGateway(binary: string, upstreams: Array<{ id: string
       REDIS_URL: '',
       REDIS_STARTUP_WAIT: '0',
       ANYGPT_RUNTIME_DIR: folder,
-      API_PROVIDERS_FILE: await file('providers.json', upstreams.map(({ id, url, models }) => ({ id, apiKey: 'mock-api-key-for-testing', provider_url: url, streamingCompatible: true, models: Object.fromEntries(models.map((model) => [model, { id: model, token_generation_speed: 50, ...fresh }])), avg_response_time: null, avg_provider_latency: null, errors: 0, provider_score: null, disabled: false }))),
+      API_PROVIDERS_FILE: await file('providers.json', upstreams.map(({ id, url, apiKey, models }) => ({ id, apiKey: apiKey ?? 'mock-api-key-for-testing', provider_url: url, streamingCompatible: true, models: Object.fromEntries(models.map((model) => [model, { id: model, token_generation_speed: 50, ...fresh }])), avg_response_time: null, avg_provider_latency: null, errors: 0, provider_score: null, disabled: false }))),
       API_KEYS_FILE: await file('keys.json', { [TEST_KEY]: user, [pbkdf2Sync(TEST_KEY, 'anygpt-api', 20_000, 32, 'sha256').toString('hex')]: user }),
       API_MODELS_FILE: await file('models.json', { object: 'list', data: upstreams.flatMap(({ id, models }) => models.map((model) => ({ id: model, object: 'model', created: 1_700_000_000, owned_by: id, providers: 1, throughput: 50, capabilities: ['text', 'tool_calling'] }))) }),
       API_TIERS_FILE: join(GATEWAY, 'tiers.json'),

@@ -101,19 +101,28 @@ describe('the platform as a program', () => {
         { kind: 'agent', spec: { name: 'echo', instructions: 'Repeat.' } },
         { kind: 'workflow', spec: { name: 'echo', exposeAsModel: true, pattern: { type: 'pipeline', steps: [{ agent: 'echo', prompt: '{{input}}' }] } } },
       ]);
-      // Put back into AnyGPT as a provider, a workflow can be used wherever a model can.
-      const front = BINARY ? await startGateway(BINARY, [{ id: 'openai-orchestrator', url: `${platform.url}/v1/chat/completions`, models: ['workflow/echo'] }]) : { baseUrl: `${platform.url}/v1`, key: platform.key, end: async () => undefined, log: () => '' };
-      try {
-        // The gateway passes its own key for the provider on, so that key has to be known here.
-        if (BINARY) await platform.call('POST', '/api/keys', { name: 'gateway', role: 'operator' });
-        const ask = (stream: boolean) => fetch(`${BINARY ? platform.url : front.baseUrl.replace(/\/v1$/, '')}/v1/chat/completions`, { method: 'POST', headers: { authorization: `Bearer ${platform.key}`, 'content-type': 'application/json' }, body: JSON.stringify({ model: 'workflow/echo', stream, messages: [{ role: 'user', content: 'good morning' }] }) });
-        const whole = (await (await ask(false)).json()) as { choices: Array<{ message: { content: string } }> };
-        assert.equal(whole.choices[0]!.message.content, 'You said: good morning');
-        const text = await (await ask(true)).text();
-        assert.match(text, /You said: good morning/);
+      const ask = async (baseUrl: string, key: string, stream: boolean) => {
+        const response = await fetch(`${baseUrl}/chat/completions`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ model: 'workflow/echo', stream, messages: [{ role: 'user', content: 'good morning' }] }) });
+        const text = await response.text();
+        assert.equal(response.status, 200, text);
+        return text;
+      };
+      const both = async (baseUrl: string, key: string) => {
+        assert.equal((JSON.parse(await ask(baseUrl, key, false)) as { choices: Array<{ message: { content: string } }> }).choices[0]!.message.content, 'You said: good morning');
+        const text = await ask(baseUrl, key, true);
+        const pieces = [...text.matchAll(/^data: (\{.*\})$/gm)].map(([, data]) => (JSON.parse(data!) as { choices?: Array<{ delta?: { content?: string } }> }).choices?.[0]?.delta?.content ?? '');
+        assert.equal(pieces.join(''), 'You said: good morning', text);
         assert.match(text, /data: \[DONE\]\s*$/);
-      } finally {
-        await front.end();
+      };
+      await both(`${platform.url}/v1`, platform.key);
+      if (BINARY) {
+        // Put into AnyGPT as a provider, a workflow can be picked wherever AnyGPT's models can.
+        const front = await startGateway(BINARY, [{ id: 'openai-orchestrator', url: `${platform.url}/v1/chat/completions`, apiKey: platform.key, models: ['workflow/echo'] }]);
+        try {
+          await both(front.baseUrl, front.key).catch((error: Error) => Promise.reject(new Error(`${error.message}\n${front.log().slice(-4_000)}`)));
+        } finally {
+          await front.end();
+        }
       }
     } finally {
       await platform.end();

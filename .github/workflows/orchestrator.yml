@@ -202,6 +202,8 @@ jobs:
               run: bun install 2>&1 | tail -n 5
             - name: Incus
               run: |
+                  # Ubuntu's hardening keeps processes in Ubuntu's own Incus containers from signalling each other.
+                  sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 kernel.apparmor_restrict_unprivileged_userns=0
                   sudo apt-get update -qq && sudo apt-get install -y -qq incus 2>&1 | tail -n 2
                   sudo incus admin init --minimal
                   sudo chmod 666 /var/lib/incus/unix.socket

@@ -88,7 +88,11 @@ You are asked only where a rule says `ask`. Everything else that is risky goes t
 
 ## Sandboxes with Incus
 
-Set `ORCH_SANDBOX=incus`. The platform makes a project (`anygpt-agents`) and a network that reaches the public internet and nothing else. Whoever can use the Incus socket controls that whole server, so on a shared machine use `INCUS_URL` with a certificate that is restricted to the project:
+Set `ORCH_SANDBOX=incus`. The platform makes a project (`anygpt-agents`) and a network that reaches the public internet and nothing else.
+
+If containers get no network on a host with Ubuntu's own `incus` package, Ubuntu may be keeping their processes from signalling each other (`apparmor="DENIED" operation="signal"` in `dmesg`). `sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0` lifts that.
+
+Whoever can use the Incus socket controls that whole server, so on a shared machine use `INCUS_URL` with a certificate that is restricted to the project:
 
 ```bash
 incus config trust add-certificate client.crt --restricted --projects anygpt-agents

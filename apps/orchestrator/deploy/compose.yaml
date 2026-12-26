@@ -39,7 +39,10 @@ services:
     image: docker.dragonflydb.io/dragonflydb/dragonfly:v2.2.1
     restart: unless-stopped
     ulimits: { memlock: -1 }
-    # --aof writes every change to disk, so that a crash costs a second at most.
+    # --aof writes every change to disk, so that a crash costs a second at most. It needs io_uring, which Docker's
+    # standard filter blocks. That is why the filter is off for this one container, which nothing outside can reach.
+    # Where the machine itself forbids io_uring, take out --aof and set --snapshot_cron to "* * * * *": one minute at most.
+    security_opt: ["seccomp:unconfined", "no-new-privileges:true"]
     command: ["dragonfly", "--logtostderr", "--dir=/data", "--dbfilename=orchestrator", "--aof", "--snapshot_cron=0 * * * *", "--maxmemory=2gb"]
     volumes: ["dragonfly:/data"]
     healthcheck: { test: ["CMD-SHELL", "redis-cli -p 6379 ping | grep -q PONG"], interval: 5s, timeout: 3s, retries: 20 }
