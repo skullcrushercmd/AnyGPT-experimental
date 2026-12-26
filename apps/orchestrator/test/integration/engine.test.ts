@@ -381,6 +381,15 @@ describe('crashes', () => {
     assert.equal((await t.work(started)).output?.text, 'back');
   });
 
+  it('says what went wrong when steps side by side fail together', async () => {
+    await t.save({ kind: 'agent', spec: { name: 'writer', instructions: 'Write.' } }, { kind: 'workflow', spec: { name: 'both', pattern: { type: 'parallel', branches: [{ agent: 'writer', prompt: 'one' }, { agent: 'writer', prompt: 'two' }], merge: { agent: 'writer' } } } });
+    const answers: Record<string, { status: number; error: string }> = { one: { status: 503, error: 'maintenance' }, two: { status: 400, error: 'This request is not allowed' } };
+    t.say((request) => answers[/(one|two)$/.exec(String(request.messages.at(-1)!.content))![1]!]!);
+    const ended = await t.work(await t.start('both'));
+    assert.equal(ended.status, 'failed');
+    assert.match(ended.error!.message, /not allowed/);
+  });
+
   it('stops at once when it is cancelled', async () => {
     t.say(() => ({ text: 'late', delayMs: 2_000 }));
     const started = await t.start('line');

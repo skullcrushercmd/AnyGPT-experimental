@@ -1,5 +1,5 @@
-import { useState } from 'hono/jsx/dom';
 import { api, get, post, useAction, useData, type Overview } from './api.ts';
+import { useState } from './hooks.ts';
 import { Button, count, Empty, Link, Loading, Meter, money, Section, Sheet, Tag, Text, when } from './ui.tsx';
 
 // --------------------------------------------------- how the engine changes itself
@@ -21,7 +21,7 @@ export function Engine({ overview }: { overview: Overview }) {
   return (
     <div class="stack wide">
       <div class="stack">
-        <div class="row between"><h1>The engine itself</h1><Tag tone={data.mode === 'off' ? '' : 'good'}>{{ off: 'Repairs are off', suggest: 'Suggests repairs', auto: 'Repairs itself' }[data.mode]}</Tag></div>
+        <div class="row between"><h2>How it repairs itself</h2><Tag tone={data.mode === 'off' ? '' : 'good'}>{{ off: 'Repairs are off', suggest: 'Suggests repairs', auto: 'Repairs itself' }[data.mode]}</Tag></div>
         <p class="soft">When the engine makes a mistake, it works out a fix on a copy of its own code, proves it with a test that fails on the old code, and tries it on a few runs before it takes it up. It can't change its own protection, limits or tests.</p>
         {data.mode === 'off' && <p class="notice">Set ORCH_CARE to "suggest" or "auto" to switch it on.</p>}
         {data.mode !== 'off' && !data.sandbox && <p class="notice wait">It only writes up what goes wrong, because there is no sandbox to try a fix in.</p>}
@@ -73,11 +73,10 @@ export function Engine({ overview }: { overview: Overview }) {
 
 // ------------------------------------------------------------------- settings
 
-export function Settings({ overview, reload, signOut }: { overview: Overview; reload: () => void; signOut: () => void }) {
+export function Settings({ overview, reload }: { overview: Overview; reload: () => void }) {
   const admin = overview.caller.role === 'admin';
   return (
     <div class="stack wide">
-      <div class="row between"><h1>Settings</h1><Button onClick={signOut}>Sign out</Button></div>
       <Cap overview={overview} admin={admin} reload={reload} />
       <Spending />
       {admin && <Access />}
@@ -111,7 +110,7 @@ function Spending() {
   return (
     <Section title="Last two weeks">
       <div class="panel stack">
-        <div class="waterfall">{data.map((day) => <div><span>{new Date(`${day.day}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span><span class="track"><i style={`left:0;width:${(day.total / most) * 100}%`} /></span><span class="num faint">{money(day.total)}</span></div>)}</div>
+        <div class="waterfall">{data.map((day) => <div><span>{new Date(`${day.day}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span><span class="track">{day.total > 0 && <i style={`left:0;width:${(day.total / most) * 100}%`} />}</span><span class="num faint">{money(day.total)}</span></div>)}</div>
         <div class="cards">{([['workflow', 'By workflow'], ['model', 'By model']] as const).map(([kind, title]) => <div><h3>{title}</h3>{top(kind).map(([name, usd]) => <p class="row between"><span class="clip grow">{name.slice(kind.length + 1)}</span><span class="num">{money(usd)}</span></p>)}</div>)}</div>
       </div>
     </Section>

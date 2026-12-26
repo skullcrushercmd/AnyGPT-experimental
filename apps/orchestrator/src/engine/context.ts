@@ -1,8 +1,8 @@
 import type { Workflow } from '../definitions/schema.ts';
-import { AppError, LimitError } from '../errors.ts';
-import type { Gateway } from '../gateway/chat.ts';
+import { AppError, CancelledError, LeaseLostError, LimitError } from '../errors.ts';
+import { ModelError, type Gateway } from '../gateway/chat.ts';
 import type { ApiCaller } from '../pool/api.ts';
-import type { Policy, Pool } from '../pool/pool.ts';
+import { ResourceRefused, type Policy, type Pool } from '../pool/pool.ts';
 import { redact, redactText } from '../redact.ts';
 import type { Store } from '../store/index.ts';
 import type { Bundle } from '../store/definitions.ts';
@@ -71,13 +71,30 @@ export class PauseRun extends Error {
   }
 }
 
+/** Trouble that is likely gone when the run tries again a little later. */
+export const isPassing = (error: unknown): boolean =>
+  (error instanceof ModelError && error.retry) ||
+  (error instanceof ResourceRefused && error.reason === 'rest') ||
+  (error instanceof Error && ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'].includes((error as NodeJS.ErrnoException).code ?? ''));
+
+/**
+ * What to report when several things went wrong at once. LangGraph hands back one error that holds all of them
+ * when steps side by side fail. A real failure counts for more than one that would pass, or than a pause.
+ */
+export function mostTelling(error: unknown): unknown {
+  const inside = (error as { errors?: unknown } | null)?.errors;
+  if (!(error instanceof Error) || error instanceof AppError || !Array.isArray(inside) || !inside.length) return error;
+  const rank = (each: unknown) => (each instanceof LeaseLostError ? 0 : each instanceof CancelledError ? 1 : each instanceof PauseRun ? 3 : isPassing(each) ? 4 : 2);
+  return inside.map(mostTelling).reduce((best, each) => (rank(each) < rank(best) ? each : best));
+}
+
 /** Waits for all of them, then reports the most telling failure. Questions are gathered into one. */
 export async function settleAll<T>(work: Promise<T>[]): Promise<T[]> {
   const results = await Promise.allSettled(work);
   const reasons = results.filter((result) => result.status === 'rejected').map((result) => result.reason as unknown);
   if (!reasons.length) return results.map((result) => (result as PromiseFulfilledResult<T>).value);
-  const serious = reasons.find((reason) => !(reason instanceof NeedsAnswer));
-  if (serious) throw serious;
+  const serious = reasons.filter((reason) => !(reason instanceof NeedsAnswer));
+  if (serious.length) throw mostTelling(Object.assign(new Error('Several things went wrong'), { errors: serious }));
   throw new NeedsAnswer([...new Set(reasons.flatMap((reason) => (reason as NeedsAnswer).questions))]);
 }
 

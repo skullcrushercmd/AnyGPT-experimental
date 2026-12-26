@@ -135,3 +135,70 @@ jobs:
                   name: pictures
                   path: pictures
                   if-no-files-found: ignore
+
+    gateway:
+        name: Real programs, through the Rust gateway
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        services:
+            dragonfly:
+                image: docker.dragonflydb.io/dragonflydb/dragonfly:latest
+                ports:
+                    - 6399:6379
+                options: --ulimit memlock=-1
+        env:
+            TEST_DRAGONFLY_URL: redis://127.0.0.1:6399
+            ANYGPT_API_BIN: ${{ github.workspace }}/apps/api-rs/target/release/anygpt-api
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.3.14
+            - name: Install
+              run: bun install 2>&1 | tail -n 5
+            - name: The gateway, if it was built before
+              id: binary
+              uses: actions/cache@v4
+              with:
+                  path: apps/api-rs/target/release/anygpt-api
+                  key: anygpt-api-${{ runner.os }}-${{ hashFiles('apps/api-rs/Cargo.lock', 'apps/api-rs/Cargo.toml', 'apps/api-rs/src/**') }}
+            - name: Build the gateway
+              if: steps.binary.outputs.cache-hit != 'true'
+              working-directory: apps/api-rs
+              run: cargo build --release --bin anygpt-api 2>&1 | tail -n 5
+            - name: Tests
+              working-directory: apps/orchestrator
+              run: timeout 280 node --test --test-timeout=120000 test/e2e/programs.test.ts test/e2e/supervise.test.ts
+
+    incus:
+        name: Sandboxes on a real Incus
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.3.14
+            - name: Install
+              run: bun install 2>&1 | tail -n 5
+            - name: Incus
+              run: |
+                  sudo apt-get update -qq && sudo apt-get install -y -qq incus 2>&1 | tail -n 2
+                  sudo incus admin init --minimal
+                  sudo chmod 666 /var/lib/incus/unix.socket
+                  sudo iptables -I DOCKER-USER -j ACCEPT || true
+                  incus version
+                  # Something on the host that a sandbox must not reach.
+                  (while true; do printf 'HTTP/1.0 200 OK\r\n\r\nhi' | nc -l -p 6399 -q 1 || sleep 1; done) >/dev/null 2>&1 &
+            - name: Tests
+              working-directory: apps/orchestrator
+              env:
+                  INCUS_TEST_SOCKET: /var/lib/incus/unix.socket
+                  INCUS_TEST_IMAGE: images:debian/13
+              run: timeout 280 node --test --test-timeout=240000 test/integration/incus.test.ts

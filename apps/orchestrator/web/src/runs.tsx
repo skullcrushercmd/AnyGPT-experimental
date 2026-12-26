@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'hono/jsx/dom';
 import { complain, get, post, useAction, useData, type Overview, type Question, type Run, type RunEvent, type RunRow } from './api.ts';
 import { Graph, type GraphData } from './graph.tsx';
 import { QuestionCard, RunItem } from './home.tsx';
+import { useCallback, useEffect, useRef, useState } from './hooks.ts';
 import { Button, count, Empty, go, lasting, Link, Loading, money, pretty, Sheet, State, Tag, Text, when } from './ui.tsx';
 
 export function Runs() {
@@ -192,9 +192,8 @@ function Story({ events }: { events: RunEvent[] }) {
     <ol class="story">
       {lines.map(({ event, line }) => (
         <li key={event.id} class={line!.tone ?? ''}>
-          <span />
-          <span style="overflow-wrap:anywhere">{line!.text}</span>
-          <span class="faint num">{new Date(event.at).toLocaleTimeString()}</span>
+          <span class="text">{line!.text}</span>
+          <time class="faint num">{new Date(event.at).toLocaleTimeString([], { timeStyle: 'medium' })}</time>
           {line!.more ? <details><summary>Show</summary><pre class="box">{pretty(line!.more)}</pre></details> : null}
         </li>
       ))}
@@ -229,13 +228,16 @@ function Waterfall({ id, live }: { id: string; live: boolean }) {
   if (!spans.length) return <Empty>Nothing was measured yet.</Empty>;
   const from = Math.min(...spans.map((span) => span.startedAt));
   const total = Math.max(1, Math.max(...spans.map((span) => span.endedAt)) - from);
-  const parents = new Map(spans.map((span) => [span.id, span.parent]));
-  const depth = (span: string): number => (parents.has(parents.get(span) ?? '') ? 1 + depth(parents.get(span)!) : 0);
+  // Every step stands below the one it belongs to, in the order they started.
+  const known = new Set(spans.map((span) => span.id));
+  const under = new Map<string, Span[]>();
+  for (const span of spans) under.set(known.has(span.parent) ? span.parent : '', [...(under.get(known.has(span.parent) ? span.parent : '') ?? []), span]);
+  const inOrder = (parent: string, depth: number): Array<Span & { depth: number }> => (under.get(parent) ?? []).sort((a, b) => a.startedAt - b.startedAt).flatMap((span) => [{ ...span, depth }, ...inOrder(span.id, depth + 1)]);
   return (
     <div class="waterfall panel">
-      {spans.slice(0, 400).map((span) => (
+      {inOrder('', 0).slice(0, 400).map((span) => (
         <div key={span.id} title={span.error ?? pretty(span.attributes)}>
-          <span class="clip" style={`padding-left:${Math.min(depth(span.id), 6) * 9}px`}>{span.name.replace(/^(invoke_agent|execute_tool|invoke_workflow) /, '')}</span>
+          <span class="clip" style={`padding-left:${Math.min(span.depth, 6) * 9}px`}>{span.name.replace(/^(invoke_agent|execute_tool|invoke_workflow) /, '')}</span>
           <span class="track"><i class={span.error ? 'bad' : span.name.startsWith('chat ') ? 'model' : ''} style={`left:${((span.startedAt - from) / total) * 100}%;width:${((span.endedAt - span.startedAt) / total) * 100}%`} /></span>
           <span class="num faint">{lasting(span.endedAt - span.startedAt)}</span>
         </div>

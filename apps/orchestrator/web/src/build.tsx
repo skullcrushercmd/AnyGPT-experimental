@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'hono/jsx/dom';
 import { api, KINDS, post, useAction, useData, type Kind, type Overview, type Stored } from './api.ts';
 import { asInput } from './home.tsx';
 import { Graph, type GraphData } from './graph.tsx';
+import { useEffect, useState } from './hooks.ts';
 import { Button, count, Empty, go, Link, Loading, money, pretty, Sheet, Tag, when } from './ui.tsx';
 
 const BLANK: Record<Kind, object> = {

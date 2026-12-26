@@ -1,5 +1,5 @@
-import { useState } from 'hono/jsx/dom';
 import { api, post, useAction, useData, type Overview, type Stored } from './api.ts';
+import { useState } from './hooks.ts';
 import { Button, count, Empty, go, lasting, Link, Loading, Meter, money, pretty, Sheet, Tag, when } from './ui.tsx';
 
 const TABS = { ready: 'Ready-made', apis: 'APIs', monitors: 'Monitors', schedules: 'Schedules', hooks: 'Webhooks', keys: 'Keys' } as const;
@@ -88,19 +88,19 @@ function Apis({ admin }: { admin: boolean }) {
   if (!data) return <Loading error={error} />;
   return (
     <div class="stack">
-      <div class="row between"><p class="soft grow">Every run shares these. The engine waits its turn, spreads the load, and rests what fails.</p>{admin && <Button kind="main" onClick={() => setAdding(true)}>Plug in an API</Button>}</div>
+      <div class="row between"><p class="soft grow wide">Every run shares these. The engine waits its turn, spreads the load, and rests what fails.</p>{admin && <Button kind="main" onClick={() => setAdding(true)}>Plug in an API</Button>}</div>
       <div class="cards">
         {data.resources.map((each) => {
           const uses: Array<[string, number, number]> = [];
           if (each.limits.concurrent) uses.push(['at once', each.inUse, each.limits.concurrent]);
           if (each.limits.perMinute) uses.push(['this minute', each.lastMinute, each.limits.perMinute]);
           if (each.limits.perDay) uses.push(['today', each.today.calls, each.limits.perDay]);
-          if (each.limits.dailyUsd) uses.push(['dollars today', each.today.costUsd, each.limits.dailyUsd]);
+          if (each.limits.dailyUsd) uses.push(['spent today', each.today.costUsd, each.limits.dailyUsd]);
           return (
             <div class="panel" key={each.name}>
               <div class="stack">
                 <div class="row between"><h3>{each.name.startsWith('api:') ? <Link to={`/build/api/${each.label}`}>{each.label}</Link> : each.label}</h3><Tag tone={{ good: 'good', shaky: 'wait', resting: 'bad' }[each.health]}>{{ good: 'Fine', shaky: 'Shaky', resting: 'Resting' }[each.health]}</Tag></div>
-                {uses.map(([label, value, max]) => <div><p class="faint num">{Math.round(value * 100) / 100} of {max} {label}</p><Meter value={value} max={max} label={`${each.label} ${label}`} /></div>)}
+                {uses.map(([label, value, max]) => <div><p class="faint num">{label === 'spent today' ? `${money(value)} of ${money(max)}` : `${value} of ${max}`} {label}</p><Meter value={value} max={max} label={`${each.label} ${label}`} /></div>)}
                 <p class="faint num">{count(each.today.calls, 'call')} today{each.today.costUsd ? `, ${money(each.today.costUsd)}` : ''}{each.latencyMs ? `, ${lasting(each.latencyMs)} each` : ''}{each.waiting ? `, ${each.waiting} waiting` : ''}</p>
                 {each.lastError && each.health !== 'good' && <p class="notice bad">{each.lastError}</p>}
               </div>

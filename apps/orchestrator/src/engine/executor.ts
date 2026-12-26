@@ -1,10 +1,8 @@
 import { AppError, CancelledError, errorCode, errorMessage, LeaseLostError, LimitError } from '../errors.ts';
-import { ModelError } from '../gateway/chat.ts';
-import { ResourceRefused } from '../pool/pool.ts';
 import { redactText } from '../redact.ts';
 import { isFinished, type Run, type RunError, type RunStatus } from '../store/runs.ts';
 import { DragonflySaver } from './checkpointer.ts';
-import { PauseRun, RunContext, type Services } from './context.ts';
+import { isPassing, PauseRun, RunContext, type Services } from './context.ts';
 import { runGraph } from './graph.ts';
 
 export interface ExecutorOptions {
@@ -138,7 +136,7 @@ export class Executor {
     const secrets = Object.values(await this.options.services.store.secrets.all().catch(() => ({})));
     const node = (error as { node?: string } | null)?.node;
     const shown: RunError = { code: errorCode(error), message: redactText(errorMessage(error), secrets).slice(0, 4_000), ...(node ? { node } : {}) };
-    const passing = (error instanceof ModelError && error.retry) || (error instanceof ResourceRefused && error.reason === 'rest') || isConnection(error);
+    const passing = isPassing(error);
     if (passing && run.attempt < run.maxAttempts) {
       const delayMs = Math.min(5_000 * 2 ** (run.attempt - 1), 300_000);
       return { status: 'queued', delayMs, error: shown, event: 'run.retrying' };
@@ -185,5 +183,3 @@ export class Executor {
     return [store.kv.key('threads', runId), ...threads.flat(), ...(await store.questions.keys(runId))];
   }
 }
-
-const isConnection = (error: unknown) => error instanceof Error && ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'].includes((error as NodeJS.ErrnoException).code ?? '');

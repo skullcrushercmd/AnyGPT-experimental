@@ -6,6 +6,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { createApp, serve } from '../../src/http/server.ts';
 import { Worker } from '../../src/queue/worker.ts';
 import { testPlatform, type TestPlatform } from '../support/platform.ts';
+import { PRICING } from '../support/stack.ts';
 
 const PICTURES = process.env.PICTURES ?? '/tmp/orchestrator-pictures';
 const PHONE = { width: 390, height: 844 };
@@ -24,7 +25,7 @@ const run = async (workflow: string, input: unknown) => settled((await t.platfor
 
 before(async () => {
   await mkdir(PICTURES, { recursive: true });
-  t = await testPlatform({ env: { ORCH_POLL_MS: '50', ORCH_CARE: 'suggest', ORCH_CARE_REPO: fileURLToPath(new URL('../../../..', import.meta.url)) } });
+  t = await testPlatform({ env: { ORCH_POLL_MS: '50', ANYGPT_PRICING_FILE: PRICING, ORCH_CARE: 'suggest', ORCH_CARE_REPO: fileURLToPath(new URL('../../../..', import.meta.url)) } });
   key = (await t.platform.store.keys.create('skull', 'admin', 'test')).key;
   await t.save(
     { kind: 'agent', spec: { name: 'scout', description: 'Looks things up', instructions: 'Look it up.' } },
@@ -86,7 +87,10 @@ after(async () => {
 
 const picture = (name: string, options: { full?: boolean } = {}) => page.screenshot({ path: `${PICTURES}/${name}.jpg`, type: 'jpeg', quality: 60, fullPage: options.full ?? true });
 /** A phone screen that has to be pushed sideways is broken. */
-const fits = async () => assert.ok(await page.evaluate<boolean>('document.documentElement.scrollWidth <= innerWidth + 1'), `the page is wider than the screen at ${page.url()}`);
+const fits = async () => {
+  assert.ok(await page.evaluate<boolean>('document.documentElement.scrollWidth <= innerWidth + 1'), `the page is wider than the screen at ${page.url()}`);
+  assert.equal(await page.locator('h1').count(), 1, `something of the page before is still there at ${page.url()}`);
+};
 
 describe('the web page', () => {
   it('signs in, and says when the key is wrong', async () => {
@@ -105,7 +109,7 @@ describe('the web page', () => {
 
   it('answers a question', async () => {
     await page.getByLabel('Note').fill('Looks good');
-    await page.getByRole('button', { name: 'ship', exact: true }).click();
+    await page.getByRole('button', { name: 'Ship', exact: true }).click();
     await page.getByRole('heading', { name: 'All quiet' }).waitFor();
     const [last] = await t.platform.store.runs.list({ workflow: 'ship-it', limit: 1 });
     assert.equal((await settled(last!.id)).status, 'succeeded');

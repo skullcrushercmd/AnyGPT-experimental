@@ -40,7 +40,7 @@ export function Graph({ graph, states }: { graph: GraphData; states: Record<stri
   rows.forEach((row, y) => row?.forEach((id, x) => place.set(id, { x: (width - row.length * (WIDTH + GAP_X) + GAP_X) / 2 + x * (WIDTH + GAP_X), y: 4 + y * (HEIGHT + GAP_Y) })));
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
   return (
-    <div class="graph" role="img" aria-label={`Steps: ${graph.nodes.map((node) => node.label).join(', ')}`}>
+    <div class={wide > 3 ? 'graph wide' : 'graph'} role="img" aria-label={`Steps: ${graph.nodes.map((node) => node.label).join(', ')}`}>
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
         <defs>
           <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

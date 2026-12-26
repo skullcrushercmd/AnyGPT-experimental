@@ -47,6 +47,7 @@ code, pre, .mono { font-family: var(--mono); font-size: 0.86em; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .row.between { justify-content: space-between; }
 .grow { flex: 1 1 0; min-width: 0; }
+.grow.wide { flex-basis: 260px; }
 .soft { color: var(--soft); }
 .faint { color: var(--faint); font-size: 0.88rem; }
 .num { font-variant-numeric: tabular-nums; }
@@ -61,6 +62,7 @@ code, pre, .mono { font-family: var(--mono); font-size: 0.86em; }
 a.item:hover, button.item:hover { background: color-mix(in srgb, var(--sunk) 60%, transparent); }
 button.item { cursor: pointer; }
 .item .title { font-weight: 600; }
+.item .state { justify-self: end; }
 .item .sub { grid-column: 1 / -1; color: var(--soft); font-size: 0.9rem; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 8px 16px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); font-weight: 600; cursor: pointer; text-decoration: none; color: var(--ink); }
@@ -78,7 +80,7 @@ textarea { min-height: 92px; resize: vertical; line-height: 1.45; }
 textarea.code { font-family: var(--mono); font-size: 0.84rem; min-height: 46vh; white-space: pre; overflow: auto; tab-size: 2; }
 input[type='checkbox'] { width: 18px; min-height: 18px; height: 18px; accent-color: var(--go); }
 
-.state { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; background: var(--sunk); color: var(--soft); }
+.state { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; flex: none; background: var(--sunk); color: var(--soft); }
 .state::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .state.good { background: var(--go-soft); color: var(--go); }
 .state.wait { background: var(--wait-soft); color: var(--wait); }
@@ -118,6 +120,7 @@ pre.diff .del { color: var(--bad); }
 .story li.wait::before { background: var(--wait); }
 .story li.run::before { background: var(--run); }
 .story details { grid-column: 2 / -1; }
+.story time { white-space: nowrap; }
 .story summary { cursor: pointer; color: var(--soft); font-size: 0.88rem; }
 
 .waterfall { display: grid; gap: 3px; font-size: 0.84rem; }
@@ -128,7 +131,8 @@ pre.diff .del { color: var(--bad); }
 .waterfall .track i.bad { background: var(--bad); }
 
 .graph { overflow: auto; }
-.graph svg { display: block; margin: 0 auto; max-width: none; }
+.graph svg { display: block; margin: 0 auto; height: auto; max-width: 100%; }
+.graph.wide svg { max-width: none; }
 .graph .edge { stroke: var(--faint); fill: none; stroke-width: 1.4; }
 .graph .edge.back { stroke-dasharray: 4 4; }
 .graph rect { fill: var(--panel); stroke: var(--line); stroke-width: 1.4; }

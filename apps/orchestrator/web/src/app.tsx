@@ -1,8 +1,9 @@
-import { render, useEffect, useState } from 'hono/jsx/dom';
+import { render } from 'hono/jsx/dom';
 import { api, KINDS, onSignedOut, onToast, useAction, useData, type Kind, type Overview } from './api.ts';
 import { Build, Definition, Tests } from './build.tsx';
 import { Connect, isConnectTab } from './connect.tsx';
 import { Home } from './home.tsx';
+import { useEffect, useState } from './hooks.ts';
 import { Engine, Settings } from './more.tsx';
 import { RunPage, Runs } from './runs.tsx';
 import { Button, Empty, Link, Loading } from './ui.tsx';
@@ -99,8 +100,9 @@ function App() {
       case 'settings':
         return (
           <div class="stack">
+            <div class="row between"><h1>{section === 'engine' ? 'Engine' : 'Settings'}</h1>{section === 'settings' && <Button onClick={signOut}>Sign out</Button>}</div>
             <div class="tabs"><Link to="/engine" current={section === 'engine'}>Repairs</Link><Link to="/settings" current={section === 'settings'}>Settings</Link></div>
-            {section === 'engine' ? <Engine overview={now} /> : <Settings overview={now} reload={() => void reload()} signOut={signOut} />}
+            {section === 'engine' ? <Engine overview={now} /> : <Settings overview={now} reload={() => void reload()} />}
           </div>
         );
       default:

@@ -4,7 +4,7 @@ import { toGraph } from '../definitions/patterns.ts';
 import { render, templatePaths, toText } from '../definitions/template.ts';
 import type { Graph, Workflow } from '../definitions/schema.ts';
 import { AppError, LimitError } from '../errors.ts';
-import { NeedsAnswer, type Frame, type RunContext } from './context.ts';
+import { mostTelling, NeedsAnswer, type Frame, type RunContext } from './context.ts';
 import { runNode, withRules } from './nodes.ts';
 import { Planner, scopeOf, type GraphState, type StepOutput } from './plan.ts';
 
@@ -100,9 +100,13 @@ export async function runGraph(
   const state = await app.getState(config);
   const open = state.tasks.flatMap((task) => task.interrupts).filter((item) => item.id !== undefined);
   if ((state.values as Partial<GraphState>).over) return { output: finalOutput(graph, state.values as GraphState, ctx, outside) };
-  if (!state.createdAt) await app.invoke({ input: options.input }, config);
-  else if (open.length) await app.invoke(new Command({ resume: Object.fromEntries(open.map((item) => [item.id!, true])) }), config);
-  else if (state.next.length) await app.invoke(null, config);
+  try {
+    if (!state.createdAt) await app.invoke({ input: options.input }, config);
+    else if (open.length) await app.invoke(new Command({ resume: Object.fromEntries(open.map((item) => [item.id!, true])) }), config);
+    else if (state.next.length) await app.invoke(null, config);
+  } catch (error) {
+    throw mostTelling(error);
+  }
 
   const after = await app.getState(config);
   // LangGraph's own list of next steps leaves out a step that was answered once and asks again.

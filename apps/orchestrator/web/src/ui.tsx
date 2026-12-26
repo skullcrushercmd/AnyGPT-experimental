@@ -1,5 +1,6 @@
-import { useEffect, useRef, type Child } from 'hono/jsx/dom';
+import { type Child } from 'hono/jsx/dom';
 import type { Status } from './api.ts';
+import { useEffect, useRef } from './hooks.ts';
 
 export const money = (usd: number) => (usd === 0 ? '$0' : usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(2)}`);
 export const lasting = (ms: number) => (ms < 1_000 ? `${Math.round(ms)} ms` : ms < 60_000 ? `${(ms / 1_000).toFixed(ms < 10_000 ? 1 : 0)} s` : ms < 3_600_000 ? `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1_000)} s` : `${Math.floor(ms / 3_600_000)} h ${Math.round((ms % 3_600_000) / 60_000)} min`);

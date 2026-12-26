@@ -36,8 +36,10 @@ export async function modelServer(script: (request: WireRequest, count: number) 
     requests.push(body);
     const turn = await script(body, requests.length);
     if (typeof turn === 'object' && 'status' in turn) return json(response, { error: { message: turn.error } }, turn.status, turn.headers);
+    const head = { id: `chatcmpl-${requests.length}`, created: Math.floor(Date.now() / 1_000), model: body.model };
+    if (!body.stream && !('cutOff' in Object(turn))) return json(response, { ...head, object: 'chat.completion', ...whole(turn as Exclude<Turn, { status: number } | { cutOff: string }>, requests.length) });
     response.writeHead(200, { 'content-type': 'text/event-stream', 'x-request-id': `req-${requests.length}` });
-    const send = (data: unknown) => response.write(`data: ${JSON.stringify(data)}\n\n`);
+    const send = (data: object) => response.write(`data: ${JSON.stringify({ ...head, object: 'chat.completion.chunk', ...data })}\n\n`);
     if (typeof turn === 'object' && 'cutOff' in turn) {
       send({ choices: [{ index: 0, delta: { content: turn.cutOff } }] });
       return response.end();
@@ -60,3 +62,14 @@ export async function modelServer(script: (request: WireRequest, count: number) 
 
 export const lastText = (request: WireRequest) => request.messages.at(-1)?.content ?? '';
 export const systemText = (request: WireRequest) => request.messages.filter((message) => message.role === 'system').map((message) => message.content).join('\n');
+
+/** The same answer in one piece, for whoever doesn't ask for a stream. */
+function whole(turn: Exclude<Turn, { status: number } | { cutOff: string }>, count: number) {
+  const answer = typeof turn === 'string' ? { text: turn } : turn;
+  const calls = answer.tools?.map(([name, args], index) => ({ id: `call_${count}_${index}`, type: 'function', function: { name, arguments: typeof args === 'string' ? args : JSON.stringify(args) } }));
+  const [input, output] = answer.usage ?? [100, 20];
+  return {
+    choices: [{ index: 0, message: { role: 'assistant', content: answer.text ?? null, ...(calls ? { tool_calls: calls } : {}) }, finish_reason: calls ? 'tool_calls' : 'stop' }],
+    usage: { prompt_tokens: input, completion_tokens: output, total_tokens: input + output },
+  };
+}

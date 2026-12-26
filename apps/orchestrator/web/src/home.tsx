@@ -1,5 +1,5 @@
-import { useState } from 'hono/jsx/dom';
 import { post, useAction, useData, type Overview, type Question, type RunRow, type Stored } from './api.ts';
+import { useState } from './hooks.ts';
 import { Button, count, Empty, go, Link, Meter, money, pretty, Section, State, when } from './ui.tsx';
 
 export function QuestionCard({ question, onDone, bare = false }: { question: Question; onDone: () => void; bare?: boolean }) {
@@ -9,7 +9,7 @@ export function QuestionCard({ question, onDone, bare = false }: { question: Que
     await post(`/api/questions/${question.id}/answer`, { choice, ...(note.trim() ? { note: note.trim() } : {}) });
     onDone();
   });
-  const label = (id: string) => ({ allow: 'Do it', deny: 'Don\'t do it' })[id] ?? id;
+  const label = (id: string) => ({ allow: 'Do it', deny: 'Don\'t do it' })[id] ?? `${id.slice(0, 1).toUpperCase()}${id.slice(1).replace(/[_-]/g, ' ')}`;
   return (
     <div class="panel ask stack">
       <div>
@@ -66,7 +66,7 @@ function Start({ canBuild, canRun }: { canBuild: boolean; canRun: boolean }) {
         <textarea value={text} onInput={(event) => setText((event.target as HTMLTextAreaElement).value)} placeholder={building ? 'Every morning at 7, look up what is new about my projects and send me the three things that matter' : 'What the workflow should work on'} />
       </label>
       <div class="row">
-        <select class="grow" aria-label="What to use" value={chosen} onChange={(event) => setTarget((event.target as HTMLSelectElement).value)}>
+        <select class="grow wide" aria-label="What to use" value={chosen} onChange={(event) => setTarget((event.target as HTMLSelectElement).value)}>
           {canBuild && <option value="+">Build a new workflow for it</option>}
           {data.items.map(({ name }) => <option value={name}>Run {name}</option>)}
         </select>
