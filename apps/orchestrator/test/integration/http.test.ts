@@ -240,7 +240,7 @@ describe('building from plain words', () => {
     await t.platform.store.definitions.saveAll([{ kind: 'api', spec: desk }], 'test');
     const summer = { kind: 'agent', spec: { name: 'summer', instructions: 'Add up.', tools: ['api:desk/list'] } };
     const flow = { kind: 'workflow', spec: { name: 'sums', pattern: { type: 'single', agent: 'summer' }, afterOutside: ['api:desk/list', 'api:desk/remind', 'web-fetch', 'web.fetch', 'api:desk/*'] } };
-    const schedules = [{ name: 'sums-daily', workflow: 'sums', cron: '0 8 * * 1-5', timezone: 'America/New_York' }];
+    const schedules = [{ name: 'sums-daily', workflow: 'sums', cron: '0 8 * * 1-5', timezone: 'America/New_York', input: 'As of {{nodes.current_date}}' }];
     // Each time only what is new or changes. The rest is kept.
     const tries = [
       { items: [summer], starts: 'by hand' },
@@ -279,7 +279,7 @@ describe('building from plain words', () => {
     assert.equal(build.schedules.length, 1);
     // Only what the protection would stop needs leave, so a plan that just reads waits for nobody.
     assert.deepEqual(build.items[1].spec.afterOutside, ['api:desk/remind', 'api:desk/*']);
-    // The plan gave the schedule nothing to say, so the run hears the wish itself.
+    // The plan gave the schedule nothing it can say, so the run hears the wish itself.
     const saved = async () => (await t.platform.store.schedules.list()).find((each) => each.name === 'sums-daily');
     for (let i = 0; i < 100 && !(await saved()); i++) await new Promise((resolve) => setTimeout(resolve, 20));
     assert.match(String((await saved())!.input), /Every weekday at 8, add up the orders[\s\S]*Do it now, once/);

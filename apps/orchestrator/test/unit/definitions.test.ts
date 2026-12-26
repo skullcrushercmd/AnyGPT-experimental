@@ -7,7 +7,7 @@ import { evaluate, parseExpression, test as check } from '../../src/definitions/
 import { toGraph } from '../../src/definitions/patterns.ts';
 import { AgentSchema, WorkflowSchema, type WorkflowInput } from '../../src/definitions/schema.ts';
 import { render, renderValue } from '../../src/definitions/template.ts';
-import { joins, teamCycle, validateGraph, validateWorkflow, type Known } from '../../src/definitions/validate.ts';
+import { joins, notThere, teamCycle, validateGraph, validateWorkflow, type Known } from '../../src/definitions/validate.ts';
 
 const workflow = (pattern: WorkflowInput['pattern']) => WorkflowSchema.parse({ name: 'test', pattern });
 const known = (agents: string[], workflows: ReturnType<typeof workflow>[] = []): Known => ({
@@ -135,6 +135,9 @@ describe('validation', () => {
       edges: [{ from: 'start', to: 'again' }, { from: 'again', to: 'end' }],
     });
     assert.match(validateWorkflow(loop, known([], [loop])).map((problem) => problem.message).join(), /circle/);
+    assert.equal(validateWorkflow(workflow({ type: 'single', agent: 'fetcher' }), known(['writer', 'order-fetcher']))[0]!.message, 'There is no agent "fetcher". Did you mean "order-fetcher"?');
+    assert.equal(notThere('agent', 'fetcher', ['writer', 'critic']), 'There is no agent "fetcher", only "writer", "critic"');
+    assert.equal(notThere('agent', 'fetcher', []), 'There is no agent "fetcher"');
     const teams: Record<string, string[]> = { a: ['b'], b: ['c'], c: ['a'] };
     assert.deepEqual(teamCycle('a', (name) => teams[name] ?? []), ['a', 'b', 'c', 'a']);
   });

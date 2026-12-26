@@ -111,9 +111,9 @@ export function validateGraph(graph: Graph, known?: Known): Problem[] {
       if (node.fallback && !options.has(node.fallback)) add(at, `The fallback "${node.fallback}" is not one of the options`);
     }
     if (!known) continue;
-    for (const name of agentsOf(node)) if (!known.agents.has(name)) add(at, `There is no agent "${name}"`);
+    for (const name of agentsOf(node)) if (!known.agents.has(name)) add(at, notThere('agent', name, known.agents.keys()));
     if (node.type === 'tool' && !known.hasTool(node.tool)) add(at, `There is no tool "${node.tool}"`);
-    if (node.type === 'workflow' && !known.workflows.has(node.workflow)) add(at, `There is no workflow "${node.workflow}"`);
+    if (node.type === 'workflow' && !known.workflows.has(node.workflow)) add(at, notThere('workflow', node.workflow, known.workflows.keys()));
   }
   if (graph.output) checkPaths('output', templatePaths(graph.output));
   return problems;
@@ -148,4 +148,13 @@ export function teamCycle(name: string, teamOf: (agent: string) => string[]): st
     return undefined;
   };
   return visit(name, [name]);
+}
+
+/** Says that a name isn't there, and which one may have been meant. */
+export function notThere(what: string, name: string, names: Iterable<string>): string {
+  const all = [...names];
+  const words = new Set(name.split('-'));
+  const near = all.filter((other) => other.split('-').some((word) => word.length > 2 && words.has(word)));
+  const shown = (near.length ? near : all).slice(0, 5).map((other) => `"${other}"`).join(', ');
+  return `There is no ${what} "${name}"${shown && (near.length ? `. Did you mean ${shown}?` : `, only ${shown}`)}`;
 }

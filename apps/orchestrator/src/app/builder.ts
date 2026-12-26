@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AgentSchema, DEFINITIONS, WorkflowSchema, type Agent, type Api, type DefinitionKind } from '../definitions/schema.ts';
+import { notThere } from '../definitions/validate.ts';
 import { runAgent } from '../engine/agent.ts';
 import type { Frame, RunContext } from '../engine/context.ts';
 import type { Tool } from '../engine/tool.ts';
@@ -254,7 +255,7 @@ export async function checkPlan(platform: Platform, input: unknown): Promise<Pla
   }
   const workflows = new Set([...(await definitions.list('workflow')).map(({ name }) => name), ...plan.items.filter(({ kind }) => kind === 'workflow').map(({ spec }) => String(spec.name))]);
   for (const schedule of plan.schedules) {
-    if (!workflows.has(schedule.workflow)) problems.push(`schedule "${schedule.name}": there is no workflow "${schedule.workflow}". Put it into "items", together with its agents`);
+    if (!workflows.has(schedule.workflow)) problems.push(`schedule "${schedule.name}": ${notThere('workflow', schedule.workflow, workflows)}. Put it into "items", together with its agents, or put "schedule ${schedule.name}" into "drop"`);
     try {
       nextTimes(schedule.cron, schedule.timezone);
     } catch (error) {
@@ -336,8 +337,9 @@ export class Builder {
     const existing = await this.platform.store.schedules.list();
     for (const schedule of plan.schedules) {
       const old = existing.find((each) => each.name === schedule.name);
-      // With nothing else to go by, the agents get the wish in the words of whoever had it.
-      const blank = schedule.input === '' || stable(schedule.input) === '{}';
+      // With nothing else to go by, the agents get the wish in the words of whoever had it. A schedule
+      // has nothing to fill a {{...}} with, so that counts as nothing.
+      const blank = schedule.input === '' || stable(schedule.input) === '{}' || /\{\{/.test(stable(schedule.input) ?? '');
       await this.platform.schedules.save({ ...schedule, ...(blank ? { input: `This was asked for:\n${String(run.input)}\n\nIt is time. Do it now, once.` } : {}), id: old?.id, enabled: true, skipIfRunning: true, createdBy: by });
     }
     const result = { saved, schedules: plan.schedules.map(({ name }) => name), needs: plan.needs };

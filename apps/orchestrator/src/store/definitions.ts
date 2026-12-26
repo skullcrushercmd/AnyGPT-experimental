@@ -3,7 +3,7 @@ import { AppError, conflict, invalid, notFound } from '../errors.ts';
 import { sha256 } from '../ids.ts';
 import { DEFINITIONS, type Agent, type DefinitionKind, type DefinitionOf, type Ability, type Api, type McpServer, type Monitor, type Skill, type Workflow } from '../definitions/schema.ts';
 import { agentsOf, toGraph } from '../definitions/patterns.ts';
-import { teamCycle, validateWorkflow, type Known, type Problem } from '../definitions/validate.ts';
+import { notThere, teamCycle, validateWorkflow, type Known, type Problem } from '../definitions/validate.ts';
 
 export interface Stored<K extends DefinitionKind> {
   name: string;
@@ -102,7 +102,7 @@ export class DefinitionStore {
         if (!known.hasTool(tool)) problems.push({ at: `tools.${index}`, message: `There is no tool "${tool}"` });
       });
       agent.team.forEach((member, index) => {
-        if (member !== agent.name && !known.agents.has(member)) problems.push({ at: `team.${index}`, message: `There is no agent "${member}"` });
+        if (member !== agent.name && !known.agents.has(member)) problems.push({ at: `team.${index}`, message: notThere('agent', member, known.agents.keys()) });
       });
       if (Array.isArray(agent.skills)) {
         agent.skills.forEach((skill, index) => {
@@ -127,8 +127,8 @@ export class DefinitionStore {
       const known = await this.known(drafts);
       const problems: Problem[] = [];
       const { workflow, agent } = monitor.respond;
-      if (workflow && !known.workflows.has(workflow)) problems.push({ at: 'respond.workflow', message: `There is no workflow "${workflow}"` });
-      if (agent && !known.agents.has(agent)) problems.push({ at: 'respond.agent', message: `There is no agent "${agent}"` });
+      if (workflow && !known.workflows.has(workflow)) problems.push({ at: 'respond.workflow', message: notThere('workflow', workflow, known.workflows.keys()) });
+      if (agent && !known.agents.has(agent)) problems.push({ at: 'respond.agent', message: notThere('agent', agent, known.agents.keys()) });
       if (monitor.source.type === 'tool' && !known.hasTool(monitor.source.tool)) {
         problems.push({ at: 'source.tool', message: `There is no tool "${monitor.source.tool}"` });
       }
