@@ -1,0 +1,1 @@
+{ "name": "Orchestrator", "short_name": "Orchestrator", "start_url": "/", "display": "standalone", "background_color": "#f5f6f2", "theme_color": "#0c6b4d", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

@@ -48,7 +48,7 @@ jobs:
                     }'
             - name: Types
               working-directory: apps/orchestrator
-              run: npx tsc --project tsconfig.json
+              run: npx tsc --project tsconfig.json && npx tsc --project web/tsconfig.json
             - name: Unit tests
               if: success() || failure()
               working-directory: apps/orchestrator
@@ -93,3 +93,42 @@ jobs:
             - name: Tests
               working-directory: apps/orchestrator
               run: timeout 240 node --test --test-timeout=60000 ${{ matrix.files }}
+
+    page:
+        name: Web page in a browser
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        services:
+            dragonfly:
+                image: docker.dragonflydb.io/dragonflydb/dragonfly:latest
+                ports:
+                    - 6399:6379
+                options: --ulimit memlock=-1
+        env:
+            TEST_DRAGONFLY_URL: redis://127.0.0.1:6399
+            PICTURES: ${{ github.workspace }}/pictures
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.3.14
+            - name: Install
+              run: bun install 2>&1 | tail -n 5
+            - name: Browser
+              working-directory: apps/orchestrator
+              run: npx playwright install --with-deps chromium 2>&1 | tail -n 3
+            - name: Build
+              working-directory: apps/orchestrator
+              run: node scripts/build.mjs
+            - name: Tests
+              working-directory: apps/orchestrator
+              run: timeout 180 node --test --test-timeout=120000 test/e2e/page.test.ts
+            - uses: actions/upload-artifact@v4
+              if: success() || failure()
+              with:
+                  name: pictures
+                  path: pictures
+                  if-no-files-found: ignore

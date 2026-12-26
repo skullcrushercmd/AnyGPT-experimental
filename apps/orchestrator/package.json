@@ -9,9 +9,9 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "start": "node dist/main.js",
-    "dev": "node --watch src/main.ts",
-    "typecheck": "tsc --project tsconfig.json",
+    "start": "node src/main.ts start",
+    "dev": "node --watch src/main.ts start",
+    "typecheck": "tsc --project tsconfig.json && tsc --project web/tsconfig.json",
     "test": "node --test --test-timeout=60000 'test/unit/*.test.ts' 'test/integration/*.test.ts'",
     "test:unit": "node --test --test-timeout=60000 'test/unit/*.test.ts'",
     "test:e2e": "node --test --test-timeout=60000 'test/e2e/*.test.ts'"
@@ -23,10 +23,6 @@
     "@langchain/langgraph-checkpoint": ">=1.0.5 <2",
     "@modelcontextprotocol/client": "^2.3.1",
     "@opentelemetry/api": "^1.10.0",
-    "@opentelemetry/exporter-logs-otlp-proto": "^0.300.0",
-    "@opentelemetry/exporter-metrics-otlp-proto": "^0.300.0",
-    "@opentelemetry/exporter-trace-otlp-proto": "^0.300.0",
-    "@opentelemetry/resources": "^3.0.0",
     "@opentelemetry/sdk-node": "^0.300.0",
     "croner": "^11.2.0",
     "hono": "^4.12.23",
@@ -36,14 +32,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
-    "@vitejs/plugin-react": "^5.0.0",
-    "@xyflow/react": "^12.0.0",
     "playwright": "^1.63.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "typescript": "^6.0.0",
-    "vite": "^5.4.21"
+    "typescript": "^6.0.0"
   }
 }
