@@ -15,6 +15,8 @@ node src/main.ts check                   # says what is missing
 node src/main.ts start                   # http://127.0.0.1:3400
 ```
 
+DragonflyDB since version 2.1 is free in production for up to 100 vCPUs in the whole company, and reports its usage to its makers. Above that it needs a licence from them.
+
 The first start shows your key once. Sign in with it on the web page.
 
 Start DragonflyDB with `--aof --dir=<folder>`, so that a crash costs a second of work at most. It may be the one AnyGPT uses, since everything here is saved under names that begin with `orch:`.

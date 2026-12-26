@@ -7,7 +7,7 @@ import { functionName, matchesTool, parseJsonAnswer, type Tool } from '../../src
 import { GraphSchema, SkillSchema } from '../../src/definitions/schema.ts';
 import { newId } from '../../src/ids.ts';
 import { applyEdit, checkPath } from '../../src/tools/code/edit.ts';
-import { isSignIn, readPage } from '../../src/tools/web/page.ts';
+import { isCheck, isSignIn, readPage } from '../../src/tools/web/page.ts';
 import { parseDuckDuckGo } from '../../src/tools/web/search.ts';
 import { addresses } from '../../src/tools/web/tools.ts';
 
@@ -164,6 +164,13 @@ describe('reading web pages', () => {
     assert.equal(isSignIn('https://a.test/x', page), true);
     assert.equal(isSignIn('https://a.test/login', { ...page, text: 'x'.repeat(5_000) }), true);
     assert.equal(isSignIn('https://a.test/docs', { title: 'Docs', description: '', text: 'How to sign in with password '.repeat(100), links: [] }), false);
+  });
+  it('knows a page that only checks the visitor', () => {
+    const page = (title: string, text: string) => ({ title, description: '', text, links: [] });
+    assert.equal(isCheck(page('GWS', 'Just a moment\n\nChecking your browser before you continue.')), true);
+    assert.equal(isCheck(page('Shop', 'Please enable JavaScript to continue.')), true);
+    assert.equal(isCheck(page('How bot checks work', `They say "checking your browser". ${'More about it. '.repeat(150)}`)), false);
+    assert.equal(isCheck(page('Node.js 26', 'Released in May.')), false);
   });
   it('reads DuckDuckGo results', () => {
     const html = '<div class="result"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1&amp;rut=x">Example &amp; more</a><a class="result__snippet" href="x">A <b>snippet</b></a></div>';

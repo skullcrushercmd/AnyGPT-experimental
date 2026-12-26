@@ -4,7 +4,7 @@ import type { RunContext } from '../../engine/context.ts';
 import type { Tool } from '../../engine/tool.ts';
 import type { NetGuard } from '../../net/guard.ts';
 import { http } from '../../net/http.ts';
-import { isSignIn, readPage } from './page.ts';
+import { isCheck, isSignIn, readPage } from './page.ts';
 import { SOURCE_KINDS, type SourceKind, type WebSearch } from './search.ts';
 
 const PAGE_CHARS = 20_000;
@@ -68,6 +68,7 @@ export function webTools(options: { search: WebSearch; guard: NetGuard }): Tool[
       const isPage = /html/i.test(type) || /^\s*<(!doctype|html)/i.test(body);
       const page = isPage ? readPage(body, reply.url) : { title: '', description: '', text: body, links: [] };
       if (isPage && isSignIn(reply.url, page)) return { text: 'This page asks to sign in, so its content can\'t be read.', failed: true, outside: false };
+      if (isPage && isCheck(page)) return { text: 'This page only checks the visitor\'s browser and shows nothing else, so its content can\'t be read. Take another page.', failed: true, outside: false };
       const from = Number(args.from ?? 0);
       const part = page.text.slice(from, from + PAGE_CHARS);
       const rest = page.text.length - from - part.length;

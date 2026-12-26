@@ -160,3 +160,8 @@ export function isSignIn(url: string, page: Page): boolean {
   if (/\/(login|signin|sign-in|oauth|sso)(\/|$)/i.test(pathname)) return true;
   return page.text.length < 1_500 && /\b(sign in|log in|create an account|choose an account)\b/i.test(`${page.title} ${page.text}`) && /\b(password|continue with|forgot)\b/i.test(page.text);
 }
+
+/** A page that only checks for a human or a newer browser, and holds nothing of what was asked for. */
+export function isCheck(page: Page): boolean {
+  return page.text.length < 1_500 && /\bchecking your browser|\bjust a moment\b|verify(?:ing)? (?:that )?you are (?:a )?human|are you a robot|enable javascript(?: and cookies)? to (?:continue|view|run)|unusual traffic from/i.test(`${page.title} ${page.text}`);
+}

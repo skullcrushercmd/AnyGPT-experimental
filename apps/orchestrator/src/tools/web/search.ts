@@ -63,6 +63,7 @@ export class WebSearch {
     if (kept) return JSON.parse(kept) as { provider: string; results: SearchResult[] };
 
     const errors: string[] = [];
+    let empty: string | undefined;
     const ways: Array<[string, Policy, () => Promise<SearchResult[]>]> = [
       ...(this.searxng ? [['web:searxng', SEARXNG, () => this.fromSearxng(text, kind, options.context)] as [string, Policy, () => Promise<SearchResult[]>]] : []),
       ['web:duckduckgo', DUCKDUCKGO, () => this.fromDuckDuckGo(text, kind, options.context)],
@@ -81,7 +82,10 @@ export class WebSearch {
         }
         await lease.release({ result: 'ok', latencyMs: Date.now() - started });
         const results = pick(found, kind, count);
-        if (!results.length && more) continue;
+        if (!results.length && more) {
+          empty = resource.slice(4);
+          continue;
+        }
         const answer = { provider: resource.slice(4), results };
         if (results.length) await this.kv.cmd('SET', key, JSON.stringify(answer), 'EX', KEEP_SECONDS);
         return answer;
@@ -90,6 +94,8 @@ export class WebSearch {
         errors.push(errorMessage(error));
       }
     }
+    // One of them did look and found nothing. That the next one turned us away changes nothing about that.
+    if (empty) return { provider: empty, results: [] };
     if (errors.length) throw new AppError('search_failed', `The search did not work. ${errors.join('. ')}`, 502);
     return { provider: 'none', results: [] };
   }

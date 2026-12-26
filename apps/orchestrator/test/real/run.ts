@@ -142,7 +142,8 @@ const JOBS: Record<string, () => Promise<void>> = {
     if (HOSTED || process.env.REAL_LONG) {
       const second = await start({ workflow: 'look-up', input: 'We want to run DragonflyDB inside our own app, on our own servers. Does its licence allow that for a business, what does it forbid, and does it ever turn into an open-source licence?' });
       check('it finished the second one', second.run.status === 'succeeded');
-      check('it found the licence: BSL', /business source|BSL/i.test(second.text));
+      check('it knows the licence of today: source-available since version 2.1', /source.available|DSAL/i.test(second.text) && /2\.1/.test(second.text));
+      check('it knows the limit: free up to 100 vCPUs', /\b100\b/.test(second.text));
       check('it names sources, and it has read each of them', sources(second.text).length > 0 && sources(second.text).every((url) => seen(second.calls).has(url)));
     }
   },
