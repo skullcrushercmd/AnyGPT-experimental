@@ -1,121 +1,175 @@
 # AnyGPT Orchestrator: the plan
 
-A platform that runs teams of AI agents. Every model call goes through AnyGPT, every agent is a LangGraph graph, every step is traced with OpenTelemetry, and agents that run code do it inside throwaway Incus machines.
+A platform that runs AI agents and connects them to models, APIs, apps and each other. You tell it what you want done or what to watch. It decides, acts and reports, and it rarely stops to ask. Every model call goes through AnyGPT.
 
-## What it does
+*Second version, December 26, 2026. It follows your message: DragonflyDB, more of the control plane reused, anything orchestrated with anything, little human input, and web search built in.*
 
-- You describe **agents** (instructions, model, tools, limits) and **workflows** (how agents work together).
-- You start a **run** from the web page, the API, a schedule, a webhook, or any chat app that speaks the OpenAI API.
-- The platform runs it, survives restarts, stops at your limits, and asks you before risky steps.
-- You watch it live, step by step, with cost and a full trace.
+## What you can do with it
 
-## What I found in AnyGPT, and what I'm reusing
+- **Develop code:** give it a task and a repo. Agents plan, edit, test in a sandbox, fix what fails, and undo what doesn't work.
+- **Maintain other platforms:** it checks your sites, services and APIs, finds out why something broke, and carries out the fix you allow.
+- **Connect apps:** GitHub, Discord, Slack, Telegram, or anything with an API, a webhook or an MCP server. It watches them and responds.
+- **Research:** agents search the web, read the pages and answer with their sources.
+- **Mix all of it:** one workflow can use several models, call APIs, run other workflows and hand results on.
 
-AnyGPT already has a LangGraph service, `apps/langgraph-control-plane` (about 26,000 lines). It is one fixed graph of 26 steps, built to repair, test and deploy the AnyGPT repo itself, and 15,000 of its lines sit in a single file. It can't define new agents or workflows, has no API or web page, saves its state in JSON files, and reports only to LangSmith.
+## What changed from the first plan
 
-**Decision:** build a new app, `apps/orchestrator`, in TypeScript, and leave the control plane as it is. TypeScript because you chose to keep the LangGraph side in it, and LangGraph has no Rust version.
-
-| Idea from the control plane | What happens to it |
+| Before | Now |
 |---|---|
-| Approval step before risky actions | Rebuilt as a rule on any tool, answered from the web page or API |
-| MCP servers for extra tools | Rebuilt, configurable per agent |
-| Notes it remembers between runs | Rebuilt on Postgres in place of a JSON file |
-| Hiding keys in logs | Rebuilt, applied to logs, events and traces |
-| Evaluation gate | Rebuilt as test sets you can run on any workflow |
-| Repairing the AnyGPT repo | Stays there. It could move here later as one workflow |
+| Postgres held everything | DragonflyDB holds everything, and Postgres is gone |
+| New code, with the control plane left alone | Its best parts are lifted into the new app |
+| Risky steps wait for you | A deciding model settles them. You are asked only where you say so |
+| Page fetching only | Web search and full research, built in |
+| Webhooks and schedules | Monitors too: they watch an app, notice a change and respond |
 
-## Is Incus needed?
+## DragonflyDB
 
-**Yes, for agents that run commands, write files or test code. No, for everything else.** An agent that only talks, searches or calls APIs never touches it, and the platform starts without it.
+**It is the only database.** AnyGPT already runs on Dragonfly, so there is nothing new to install.
 
-Incus is there because a model decides what those commands are, so they must not run on your server. It gives each run its own machine with CPU, memory, disk and process limits, its own network rules, snapshots to roll back to, and one API for both containers (start in seconds) and full VMs (for code you trust least). Docker shares more with the host, and access to its socket is the same as root.
+- **What it holds:** the queue, locks, live events, saved steps, run history, definitions, memory, search cache, monitors and traces.
+- **Safe across restarts:** Dragonfly 2.2 can log every write to disk (the `--aof` setting), and the platform's set-up turns it on. Your current AnyGPT settings only save a snapshot every 15 minutes, which could lose 15 minutes of work.
+- **What it costs:** a power cut can lose about the last second of writes. Postgres would lose none. For agent runs I think that is a fair trade for one database and more speed.
+- **Memory use:** everything lives in RAM, so finished runs are kept for 14 days by default and then cleared. You can change that.
+- **Shared or separate:** it can use AnyGPT's Dragonfly under its own name prefix, or one of its own. I suggest its own, so a busy agent can't slow the gateway.
 
-- **Version:** Incus 7.0 LTS, supported until June 2031. It needs Linux 6.12 or newer and cgroup v2.
-- **Connection:** the REST API, over the local socket or HTTPS with a client certificate.
-- **Safety:** a separate, restricted Incus project, so the platform can only see and create its own machines.
+## What is reused from the control plane
+
+I went through all of `apps/langgraph-control-plane`. The new app is still separate, because the old graph is wired to repairing AnyGPT alone, but these parts come across.
+
+**Lifted, with small changes**
+
+| Part | Where it goes |
+|---|---|
+| Web search through SearXNG and DuckDuckGo, with filters for docs, GitHub, papers and YouTube | The built-in search tool |
+| Code editing that finds the right place even when spacing differs, and explains a miss | The code editing tool |
+| Path rules that keep agents out of keys, logs and build output | The same tool |
+| Memory ranking (meaning, words, age, how often seen), and its offline fallback | Agent memory, on Dragonfly in place of a file |
+| Reading a page's text, and spotting sign-in pages | The research tool |
+
+**Adapted**
+
+| Part | What changes |
+|---|---|
+| Research scout | Works for any topic. The scores tuned to AnyGPT's own subjects are gone |
+| Repair loop: edit, check, judge, keep or undo | A template any repo or service can use |
+| Skills: guidance picked by matching the task | You can write your own |
+| MCP connections | Remote servers as well as local ones |
+| Approval gate | Decides by itself first, asks a person only by rule |
+| Secret masking | Also covers events and traces |
+
+**Left behind**
+
+| Part | Why |
+|---|---|
+| The 14,900-line workflow file | Its steps are written for AnyGPT's own folders and services |
+| LangSmith client | A paid outside service. OpenTelemetry covers tracing, and test sets cover checks |
+| OpenHands bridge | Needs a second language and runtime. Agents now edit and test code themselves |
+| State saved in a JSON file | Replaced by Dragonfly |
+
+The control plane itself is not touched and keeps working.
+
+## How it decides without you
+
+Runs go start to finish by default.
+
+1. **Ordinary steps just happen:** reading, searching, writing files in the sandbox, calling your APIs.
+2. **Risky steps go to a deciding model:** deleting, or a tool marked destructive. It sees the goal and the step, can search the web first, then allows it, refuses it or changes it, and writes down why.
+3. **You are asked only by rule:** if you want a say on something, add a rule for it. A question can have a time limit, after which the model decides, so nothing hangs.
+4. **Some things are never up to a model:** spending limits, blocked tools, private network addresses and the sandbox walls.
+
+Every decision is on the run's page with its reason.
+
+## Watch and respond
+
+A **monitor** looks at something on a timer and starts a workflow when it matters.
+
+- **What it can watch:** a web address (up, slow, or changed), a feed, any API, any MCP tool, or a web search.
+- **When it acts:** something new appears, a value changes, a condition is met, or a check fails several times in a row.
+- **No noise:** the same thing never triggers twice, and a rest period keeps a flapping service from starting a flood.
+- **Webhooks:** GitHub, Slack, Discord and anything that can sign a request can push events straight in.
+- **How it responds:** the event goes to a workflow, which can look into it, search for the cause, call your APIs, and post the result to your app.
 
 ## Features
 
 ### Agents and workflows
 
-- **Agents:** instructions, model, backup models, temperature, tools, memory, sandbox profile, output format, limits.
+- **Agents:** instructions, model, backup models, tools, skills, memory, sandbox, output format, limits.
 - **Ready-made patterns:** single agent, supervisor with a team, pipeline, parallel with a merge, router, and writer with a reviewer.
-- **Custom graphs:** steps and connections you draw up yourself, with agent, tool, condition, approval, fan-out and nested-workflow steps.
-- **Versions:** every save is a new version. A run keeps the version it started with.
-- **Templates:** working examples to copy.
+- **Custom graphs:** agent, tool, decision, fan-out, nested-workflow and set-value steps, joined with conditions.
+- **Versions:** every save is a new version. A run keeps the one it started with.
 
 ### Running
 
-- **Durable:** state is saved after every step, so a run carries on after a crash or a deploy.
-- **No double actions:** each tool call is recorded, so resuming never runs the same one twice.
-- **Queue and workers:** many workers can share one Postgres queue, with limits on how many runs go at once.
-- **Control:** pause for approval, resume, cancel, retry, and branch a new run from any earlier step.
-- **Limits:** steps, tokens, dollars and time per run, checked before every model call.
-- **Triggers:** API, web page, schedules, and signed webhooks. Finished runs can call a webhook of yours.
+- **Durable:** a run carries on after a crash or a deploy.
+- **No double actions:** each tool call is recorded, so resuming never repeats one.
+- **Many workers:** they share one queue, with limits on how much runs at once.
+- **Control:** cancel, retry, or branch a new run from an earlier step.
+- **Limits:** steps, tokens, dollars and time, checked before every model call.
+- **Starts from:** the web page, the API, a chat app, a schedule, a webhook or a monitor.
 
 ### Tools
 
-- **Sandbox:** run a command, read, write and list files.
-- **Web:** fetch a page, with private and internal addresses blocked.
+- **Web:** search, read a page, and full research with sources.
+- **Code:** clone, read, search, edit, run and undo, inside the sandbox.
+- **Sandbox:** commands and files.
 - **Memory:** save and search notes.
-- **HTTP tools:** describe any API once and agents can call it. Keys stay encrypted and the model never sees them.
-- **MCP:** any MCP server, local or remote.
-- **Approval rules:** always, never or by pattern, per tool.
+- **HTTP tools:** describe any API once. Keys stay encrypted, and the model never sees them.
+- **MCP:** any MCP server.
+- **Ready-made connections:** GitHub, Discord, Slack and Telegram.
 
 ### AnyGPT as the gateway
 
 - All chat, tool calling, streaming and embeddings go to AnyGPT's `/v1`, on the Rust or the TypeScript server.
 - Backup models are tried in order when one fails.
-- Cost uses AnyGPT's own `pricing.json`.
-- **Workflows appear as models:** the platform has its own `/v1/chat/completions`, so LibreChat (your current chat page) can talk to a workflow by picking it from the model list.
+- Cost comes from AnyGPT's own `pricing.json`.
+- **Workflows appear as models,** so LibreChat can talk to one by picking it from the list.
 
 ### Seeing what happened
 
-- **Traces:** one trace per run, with a span for each workflow, agent, model call, tool call and sandbox action, named by OpenTelemetry's GenAI rules.
-- **Metrics:** tokens, cost, durations, failures, queue length, sandboxes in use.
-- **Logs:** carry the trace id, so a log line leads to its trace.
+- **OpenTelemetry:** one trace per run, with every workflow, agent, model call, tool call and decision, plus metrics and logs.
 - **Private by default:** prompts and answers stay out of traces unless you turn that on.
-- **Two ways to look:** a trace page built into the web app, and an optional Grafana set-up in one command.
+- **Two ways to look:** a trace page in the web app, and an optional Grafana set-up.
 
 ### Web page
 
-Works on a phone. Runs with live progress, approvals, agents, workflows with a drawing of the graph, schedules, test sets, sandboxes and costs.
+Works on a phone. Runs with live progress, decisions, agents, workflows drawn as a graph, monitors, schedules, test sets and costs.
 
 ### Security
 
-- Keys for the API with three roles: viewer, operator, admin. Only hashes are stored.
-- Tool secrets encrypted at rest.
-- A log of who changed or approved what.
-- Private-address blocking on every outside call an agent can trigger.
+- API keys with three roles, stored only as hashes. Tool secrets encrypted. A log of who changed what.
+- Text from web pages, webhooks and apps is marked as outside content, and agents are told never to take orders from it.
+
+## Is Incus needed?
+
+**Yes, for agents that run commands or work on code. No, for everything else.** The platform starts without it.
+
+A model decides what those commands are, so they must not run on your server. Incus gives each run its own throwaway machine with limits on CPU, memory, disk and network, as a fast container or a full VM. Runs that decide for themselves make this matter more.
+
+It needs Incus 7.0 LTS on Linux 6.12 or newer, reached over its REST API.
 
 ## Libraries, and why each is there
 
-The versions shown are releases I confirmed on December 26, 2026. Where none is shown, the lockfile pins the one current at install.
+The versions shown are releases I confirmed on December 26, 2026. Where it says current, the lockfile pins the one at install.
 
 | Library | Version | Why |
 |---|---|---|
-| `@langchain/langgraph` | 1.8.2 | Runs the graphs: steps, branches, pauses for approval, retries, timeouts per step |
-| `@langchain/langgraph-checkpoint-postgres` | | Saves a run's state after each step |
-| `@langchain/core`, `@langchain/openai` | | Messages, and the client that talks to AnyGPT |
-| `@modelcontextprotocol/client` | 2.3 | Connects to MCP tool servers |
-| `@opentelemetry/api` | 1.10 | The tracing and metrics calls in the code |
-| `@opentelemetry/sdk-node` and OTLP exporters | 3.0 line | Sends traces, metrics and logs out. Needs Node 22.15 or newer |
-| `hono`, `@hono/node-server`, `@hono/zod-openapi` | 4.13 | The API, live streams, and API docs made from the code |
-| `zod` | 4.6 | Checks every input |
-| `pg` | | Postgres |
-| `ws` | | Live output from Incus commands |
-| `croner` | | Schedules |
-| `pino`, `yaml` | | Logs, and importing definitions from files |
-| `react`, `@xyflow/react`, `vite` | | The web page and the graph drawing |
-| `vitest`, `playwright` | | Tests, including the web page in a real browser |
+| `@langchain/langgraph` | 1.8.2 | Runs the graphs: steps, branches, pauses, fan-out |
+| `@langchain/core` | current | LangGraph needs it |
+| `redis` | current | Talks to Dragonfly. The control plane uses it too |
+| `@modelcontextprotocol/client` | 2.3 | Connects to MCP servers |
+| `@opentelemetry/api` | 1.10 | Tracing and metrics calls in the code |
+| `@opentelemetry/sdk-node` and OTLP exporters | 3.0 line | Sends traces, metrics and logs out |
+| `hono`, `@hono/node-server` | 4.13 | The API and live streams |
+| `zod` | 4.6 | Checks every input and writes the API docs |
+| `ws` | current | Live output from Incus commands |
+| `croner` | current | Schedules |
+| `pino`, `yaml` | current | Logs, and definitions as files |
+| `react`, `@xyflow/react`, `vite` | current | The web page and the graph drawing |
+| `playwright` | current | Tests the web page in a real browser |
 
-**Services:** Postgres (required), AnyGPT (required), Incus 7.0 LTS (for code-running agents), OpenTelemetry Collector with Grafana, Tempo and Prometheus (optional).
+**Services:** DragonflyDB 2.2 and AnyGPT are required. Incus is for code and commands. SearXNG is optional and makes search better: without it, search uses DuckDuckGo. Grafana, Tempo and Prometheus are optional.
 
-**Left out on purpose**
-
-- **Redis:** Postgres handles the queue, so there is one less thing to run.
-- **LangSmith and LangGraph's paid server:** OpenTelemetry and the parts above cover them, with your data staying on your machines.
-- **Temporal:** LangGraph's saved steps already give restarts and retries.
+**Dropped since the first plan:** Postgres and its LangGraph saver, because Dragonfly does both jobs. The OpenAI client from LangChain, because a small one of our own gives exact control over streaming, backup models and cost.
 
 ## Improvements and suggestions
 
@@ -129,39 +183,28 @@ The versions shown are releases I confirmed on December 26, 2026. Where none is 
 
 **Suggested next, not in this build**
 
-1. **Tracing inside the Rust gateway:** one trace from the agent through AnyGPT to the provider. Small change, and I'd do it first.
-2. **Move the control plane here:** its repo-repair job becomes one workflow with a web page and safe sandboxes.
-3. **Warm sandboxes:** a few Incus machines kept ready, so code-running agents start at once.
+1. **Tracing inside the Rust gateway:** one trace from the agent through AnyGPT to the provider.
+2. **Move the control plane's repair job here** as one workflow, then retire the old service.
+3. **Warm sandboxes:** a few machines kept ready, so code agents start at once.
 4. **Image, audio and video tools:** AnyGPT already serves those models.
-5. **Approvals in Discord or Slack:** today they go to the web page and a webhook.
-6. **Teams and single sign-on:** if more people will use it.
-
-## How it fits together
-
-| Part | Job |
-|---|---|
-| API | Takes requests, streams live progress, serves the web page and `/v1` |
-| Worker | Takes runs from the queue and executes the graphs. Can run in the same process or on many machines |
-| Postgres | Definitions, queue, saved steps, events, memory, traces, audit log |
-| AnyGPT | Every model call |
-| Incus | One throwaway machine per run that needs it |
-| Collector | Optional: passes telemetry on to Grafana or any other tool |
+5. **Teams and single sign-on,** if more people will use it.
 
 ## Build order
 
-1. Database, definitions, API with roles.
-2. Agent and workflow graphs on LangGraph, with AnyGPT.
-3. Queue, workers, resume, approvals, limits.
-4. Tools, MCP and Incus.
-5. OpenTelemetry and the trace page.
-6. Workflows as models, schedules, webhooks, test sets.
-7. Web page.
-8. Tests end to end: agents running through a real AnyGPT gateway, crash and resume, approvals, limits, sandboxes, load.
-9. Docker Compose, service files, guide.
+1. Dragonfly storage, definitions, queue.
+2. Agents and workflows on LangGraph, with AnyGPT.
+3. Decisions, limits, resume.
+4. Search, research, code, MCP, HTTP and Incus.
+5. Monitors, webhooks, schedules and ready-made connections.
+6. OpenTelemetry and the trace page.
+7. Workflows as models, and test sets.
+8. Web page.
+9. Tests end to end: agents through a real AnyGPT gateway, crash and resume, decisions, monitors, sandboxes, load.
+10. Docker Compose, service files, guide.
 
-**Done means:** a fresh checkout starts with one command, every pattern above runs through the AnyGPT gateway, a killed worker's run finishes on another worker, and the tests for all of it pass.
+**Done means:** a fresh checkout starts with one command, every pattern runs through the AnyGPT gateway on real Dragonfly, a killed worker's run finishes on another, and the tests for all of it pass.
 
 ## What only you can settle
 
-1. **An Incus host.** The platform needs one address for a machine with Incus 7.0.
-2. **A key for real models.** Tests use a stand-in provider behind AnyGPT. A key with a real provider shows how real models behave.
+1. **An Incus host:** one address for a machine with Incus 7.0.
+2. **A key for real models:** tests use a stand-in provider behind AnyGPT.
