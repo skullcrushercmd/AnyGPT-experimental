@@ -278,18 +278,17 @@ The versions shown are releases I confirmed on December 26, 2026. Where it says 
 | `redis` | current | Talks to Dragonfly. The control plane uses it too |
 | `@modelcontextprotocol/client` | 2.3 | Connects to MCP servers |
 | `@opentelemetry/api` | 1.10 | Tracing and metrics calls in the code |
-| `@opentelemetry/sdk-node` and OTLP exporters | 3.0 line | Sends traces, metrics and logs out |
-| `hono`, `@hono/node-server` | 4.13 | The API and live streams |
+| `@opentelemetry/sdk-node` | 0.300 | Sends traces and metrics out |
+| `hono`, `@hono/node-server` | 4.12 | The API and live streams |
 | `zod` | 4.6 | Checks every input and writes the API docs |
-| `ws` | current | Live output from Incus commands |
 | `croner` | current | Schedules |
-| `pino`, `yaml` | current | Logs, and definitions as files |
-| `react`, `@xyflow/react`, `vite` | current | The web page and the graph drawing |
+| `yaml` | current | Definitions as files |
+| `hono/jsx/dom` | 4.12 | The web page. It comes with Hono, so the page needs no other library and no bundler |
 | `playwright` | current | Tests the web page in a real browser |
 
 **Services:** DragonflyDB 2.2 and AnyGPT are required. Incus is for code and commands. SearXNG is optional and makes search better: without it, search uses DuckDuckGo. Grafana, Tempo and Prometheus are optional.
 
-**Dropped since the first plan:** Postgres and its LangGraph saver, because Dragonfly does both jobs. The OpenAI client from LangChain, because a small one of our own gives exact control over streaming, backup models and cost.
+**Dropped since the first plan:** Postgres and its LangGraph saver, because Dragonfly does both jobs. React, Vite and the graph library, because Hono brings what a page of this size needs. The OpenAI client from LangChain, because a small one of our own gives exact control over streaming, backup models and cost.
 
 ## Improvements and suggestions
 
@@ -312,8 +311,10 @@ The versions shown are releases I confirmed on December 26, 2026. Where it says 
 
 ## Build order
 
-1. Dragonfly storage, definitions, queue. *Done.*
-2. The shared API pool, since every later part calls through it. *Done.*
+Everything below is built.
+
+1. Dragonfly storage, definitions, queue.
+2. The shared API pool, since every later part calls through it.
 3. Agents and workflows on LangGraph, with AnyGPT.
 4. Decisions, limits, resume, and protection from outside text.
 5. Search, research, code, MCP and Incus.
@@ -334,4 +335,4 @@ The versions shown are releases I confirmed on December 26, 2026. Where it says 
 
 1. **An Incus host:** one address for a machine with Incus 7.0.
 2. **A key for real models:** tests use a stand-in provider behind AnyGPT.
-3. **How far self-repair may go:** I'm building it to take up proven fixes by itself. One setting changes that.
+3. **How far self-repair may go:** it is off until you set `ORCH_CARE` to `suggest` or `auto`.

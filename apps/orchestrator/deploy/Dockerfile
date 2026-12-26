@@ -3,14 +3,12 @@
 FROM oven/bun:1.3.14-debian AS packages
 WORKDIR /repo
 COPY package.json bun.lock ./
-# Bun wants to see every part of the workspace, though it installs only this one.
-COPY apps/anyscan/package.json apps/anyscan/
+# Bun wants to see every part of the workspace that its lock file names, though it installs only this one.
 COPY apps/api/package.json apps/api/
 COPY apps/homepage/package.json apps/homepage/
 COPY apps/langgraph-control-plane/package.json apps/langgraph-control-plane/
 COPY apps/ui/package.json apps/ui/
 COPY apps/orchestrator/package.json apps/orchestrator/
-COPY packages packages
 RUN bun install --frozen-lockfile --ignore-scripts --filter anygpt-orchestrator
 
 FROM node:24-trixie-slim AS page

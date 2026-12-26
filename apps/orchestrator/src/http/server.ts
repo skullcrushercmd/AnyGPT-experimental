@@ -122,7 +122,7 @@ export function createApp(options: HttpOptions): Hono<Env> {
     // A cookie is sent by the browser on its own, so another site must not be able to use it.
     if (!['GET', 'HEAD'].includes(c.req.method)) {
       const origin = c.req.header('origin');
-      if (!origin || (origin !== publicOrigin && new URL(origin).host !== c.req.header('host'))) throw new AppError('wrong_origin', 'This request came from another site', 403);
+      if (!origin || (origin !== publicOrigin && (!URL.canParse(origin) || new URL(origin).host !== c.req.header('host')))) throw new AppError('wrong_origin', 'This request came from another site', 403);
     }
     c.set('caller', { id: found.id, name: found.name, role: found.role });
     return next();
@@ -135,10 +135,10 @@ export function createApp(options: HttpOptions): Hono<Env> {
   if (options.webFolder) {
     const folder = options.webFolder;
     app.get('*', async (c) => {
-      const path = normalize(decodeURIComponent(c.req.path)).replace(/^(\.\.[/\\])+/, '');
-      const file = extname(path) ? path : '/index.html';
-      if (file.includes('..')) return c.notFound();
       try {
+        const path = normalize(decodeURIComponent(c.req.path));
+        const file = extname(path) ? path : '/index.html';
+        if (file.includes('..') || file.includes('\0')) return c.notFound();
         const content = await readFile(join(folder, file));
         const named = /\/assets\//.test(file);
         return c.body(new Uint8Array(content), 200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': named ? 'public, max-age=31536000, immutable' : 'no-cache' });

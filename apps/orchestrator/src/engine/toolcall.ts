@@ -75,7 +75,12 @@ export async function callTool(ctx: RunContext, input: CallInput): Promise<CallO
     });
     if (answer.choice === 'deny') return refuse(`${answer.by} said no${answer.note ? `: ${answer.note}` : '.'}`);
     decide = answer.choice === 'decide';
-    if (isRecord(answer.args)) args = answer.args;
+    if (isRecord(answer.args)) {
+      const wrong = schemaProblems(tool.parameters, answer.args);
+      const unsafe = guard(answer.args);
+      if (wrong.length || unsafe) return refuse(`${answer.by} changed the call, but it can't be made like that: ${unsafe ?? wrong.join('; ')}`);
+      args = answer.args;
+    }
   }
   if (decide) {
     const decision = await decideStep(ctx, { ...input, args });

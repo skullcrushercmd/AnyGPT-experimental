@@ -22,7 +22,16 @@ head -c "$5" "$d/out"
 head -c "$5" "$d/err" >&2
 rm -rf "$d"
 exit $c`;
-const KILLER = `p=$(cat /var/tmp/.orch-$1/pid 2>/dev/null) && kill -9 "-$p"`;
+/** The command may only be on its way when it is no longer wanted, so this waits for it for a moment. */
+const KILLER = `i=0
+while [ $i -lt 50 ]; do
+  p=$(cat /var/tmp/.orch-$1/pid 2>/dev/null)
+  if [ -n "$p" ]; then kill -9 "-$p"; exit; fi
+  sleep 0.2; i=$((i+1))
+done`;
+/** Waits until the sandbox has an address, and says what it looks like inside when it gets none. */
+const NETWORK = `for i in $(seq 60); do grep -q "^[^ ]*\\s00000000\\s" /proc/net/route && exit 0; sleep 0.5; done
+ip -br addr >&2; systemctl --failed --no-legend --plain >&2; exit 1`;
 
 export interface IncusOptions extends IncusConnection {
   pool: string;
@@ -151,7 +160,7 @@ export class IncusDriver implements SandboxDriver {
     );
     // A container takes commands at once, a virtual machine only after it has booted.
     const until = Date.now() + (vm ? 180_000 : 30_000);
-    const ready = profile.network === 'internet' ? 'mkdir -p /workspace && for i in $(seq 60); do grep -q "^[^ ]*\\s00000000\\s" /proc/net/route && exit 0; sleep 0.5; done; exit 1' : 'mkdir -p /workspace';
+    const ready = profile.network === 'internet' ? `mkdir -p /workspace\n${NETWORK}` : 'mkdir -p /workspace';
     for (;;) {
       try {
         const result = await this.exec(id, ready, { cwd: '/', timeoutMs: 40_000 });
@@ -205,12 +214,13 @@ export class IncusDriver implements SandboxDriver {
   }
 
   async read(id: string, path: string, maxBytes: number): Promise<Buffer> {
-    const reply = await this.client.raw('GET', `/1.0/instances/${id}/files?path=${encodeURIComponent(path)}`, { maxBytes: maxBytes + 1 }).catch((error: unknown) => {
+    const reply = await this.client.raw('GET', `/1.0/instances/${id}/files?path=${encodeURIComponent(path)}`, { maxBytes: maxBytes + 1_000_000 }).catch((error: unknown) => {
       throw error instanceof IncusError && /bigger than/.test(error.message) ? new Error(`${path} is too big to read`) : error;
     });
     if (reply.status === 404) throw new Error(`There is no file ${path}`);
     if (reply.status !== 200) throw new IncusError(`${path} could not be read (HTTP ${reply.status})`, reply.status);
     if (reply.headers['x-incus-type'] !== 'file') throw new Error(`${path} is not a file`);
+    if (reply.body.length > maxBytes) throw new Error(`${path} is too big to read`);
     return reply.body;
   }
 

@@ -77,6 +77,7 @@ describe('who may do what', () => {
     const stop = (origin?: string) => call('POST', '/api/go-on', {}, { key: '', headers: { ...headers, ...(origin ? { origin } : {}) } });
     assert.equal((await stop('https://evil.example')).status, 403);
     assert.equal((await stop()).status, 403);
+    assert.equal((await stop('null')).status, 403);
     assert.equal((await stop(server.url)).status, 200);
     const [hash, until] = headers.cookie.split('=')[1]!.split('.');
     assert.equal((await call('GET', '/api/overview', undefined, { key: '', headers: { cookie: `orch_session=${hash}.${Number(until) + 9}.xx` } })).status, 401);

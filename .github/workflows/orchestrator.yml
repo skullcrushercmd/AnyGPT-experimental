@@ -17,6 +17,11 @@ on:
 permissions:
     contents: read
 
+# Without this a failing command goes unnoticed when its output is cut with tail.
+defaults:
+    run:
+        shell: bash
+
 concurrency:
     group: orchestrator-${{ github.ref }}
     cancel-in-progress: true
@@ -37,7 +42,7 @@ jobs:
             - name: Install
               run: bun install 2>&1 | tail -n 5
             - name: Lock file
-              run: git diff --stat bun.lock; git diff bun.lock | gzip | base64 -w 4000
+              run: git diff --exit-code --stat bun.lock || { git diff bun.lock | gzip | base64 -w 4000; exit 1; }
             - name: Versions in use
               working-directory: apps/orchestrator
               run: |
@@ -210,6 +215,15 @@ jobs:
                   INCUS_TEST_SOCKET: /var/lib/incus/unix.socket
                   INCUS_TEST_IMAGE: images:debian/13
               run: timeout 280 node --test --test-timeout=240000 test/integration/incus.test.ts
+            - name: What it looks like inside
+              if: failure()
+              run: |
+                  sudo nft list ruleset | grep -A40 orchbr0 | head -n 80 || true
+                  incus launch images:debian/13 probe --network orchbr0 && sleep 12
+                  incus list
+                  incus exec probe -- sh -c 'ip -br addr; systemctl --failed --no-pager; systemctl status systemd-networkd --no-pager | tail -n 20; journalctl -b --no-pager | grep -iE "networkd|credential|denied" | tail -n 30'
+                  sudo journalctl -u incus --no-pager | tail -n 20
+                  sudo dmesg | grep -i apparmor | tail -n 10
 
     compose:
         name: Docker Compose, from nothing to a run
