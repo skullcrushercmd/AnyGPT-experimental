@@ -1,0 +1,278 @@
+import { z } from 'zod';
+import { parseExpression } from './expression.ts';
+import { parseTemplate } from './template.ts';
+
+const checked = (check: (value: string) => unknown) => (value: string, ctx: z.core.$RefinementCtx<string>) => {
+  try {
+    check(value);
+  } catch (error) {
+    ctx.addIssue({ code: 'custom', message: error instanceof Error ? error.message : String(error) });
+  }
+};
+
+export const NameSchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9-]{0,62}$/, 'Use lower-case letters, digits and dashes, starting with a letter (63 characters at most)');
+export const NodeIdSchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]{0,39}$/, 'Use lower-case letters, digits and underscores, starting with a letter (40 characters at most)');
+export const ExpressionSchema = z.string().min(1).max(2_000).superRefine(checked(parseExpression));
+export const TemplateSchema = z.string().max(100_000).superRefine(checked(parseTemplate));
+const JsonSchemaSchema = z.record(z.string(), z.unknown());
+
+export const LimitsSchema = z
+  .object({
+    /** Model calls in the whole run. */
+    maxModelCalls: z.number().int().min(1).max(10_000).optional(),
+    maxToolCalls: z.number().int().min(1).max(10_000).optional(),
+    maxTokens: z.number().int().min(1).optional(),
+    maxCostUsd: z.number().positive().optional(),
+    /** Time spent working. Waiting for an approval doesn't count. */
+    timeoutMs: z.number().int().min(1_000).max(7 * 24 * 3_600_000).optional(),
+  })
+  .strict();
+export type Limits = z.output<typeof LimitsSchema>;
+
+export const ApprovalRuleSchema = z
+  .object({
+    /** Tool name, with * as a wildcard: `sandbox.*`, `mcp:github/*`. */
+    tool: z.string().min(1).max(200),
+    action: z.enum(['ask', 'allow', 'deny']),
+    /** Optional condition on the call, for example `args.command contains "rm "`. */
+    when: ExpressionSchema.optional(),
+  })
+  .strict();
+export type ApprovalRule = z.output<typeof ApprovalRuleSchema>;
+
+export const SandboxProfileSchema = z
+  .object({
+    image: z.string().min(1).max(200).optional(),
+    type: z.enum(['container', 'virtual-machine']).default('container'),
+    cpus: z.number().int().min(1).max(64).default(1),
+    memoryMb: z.number().int().min(128).max(262_144).default(1_024),
+    diskGb: z.number().int().min(1).max(1_024).default(5),
+    maxProcesses: z.number().int().min(16).max(32_768).default(512),
+    /** `none`: no network. `internet`: public addresses only, private ranges blocked. */
+    network: z.enum(['none', 'internet']).default('none'),
+    /** Commands to run once, right after the sandbox starts. */
+    setup: z.array(z.string().min(1).max(10_000)).max(20).default([]),
+    /** `run`: agents in a run share one. `agent`: each agent gets its own. */
+    scope: z.enum(['run', 'agent']).default('run'),
+    commandTimeoutMs: z.number().int().min(1_000).max(3_600_000).default(120_000),
+  })
+  .strict();
+export type SandboxProfile = z.output<typeof SandboxProfileSchema>;
+
+export const OutputSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text') }).strict(),
+  z.object({ type: z.literal('json'), schema: JsonSchemaSchema }).strict(),
+]);
+
+export const AgentSchema = z
+  .object({
+    name: NameSchema,
+    description: z.string().max(2_000).default(''),
+    instructions: z.string().min(1).max(100_000),
+    /** Empty means the platform's default model. */
+    model: z.string().max(200).optional(),
+    fallbackModels: z.array(z.string().min(1).max(200)).max(5).default([]),
+    temperature: z.number().min(0).max(2).optional(),
+    maxOutputTokens: z.number().int().min(1).optional(),
+    /** Built-in (`web.fetch`), HTTP (`http:weather`) or MCP (`mcp:github/search_issues`, `mcp:github/*`). */
+    tools: z.array(z.string().min(1).max(200)).max(100).default([]),
+    /** Agents this one can hand work to. */
+    team: z.array(NameSchema).max(20).default([]),
+    approvals: z.array(ApprovalRuleSchema).max(50).default([]),
+    sandbox: SandboxProfileSchema.optional(),
+    /** Notes saved here are visible to every agent with the same namespace. */
+    memory: z.string().regex(/^[\w./:-]{1,100}$/).optional(),
+    output: OutputSchema.default({ type: 'text' }),
+    /** Model calls this agent may make for one piece of work. */
+    maxSteps: z.number().int().min(1).max(200).default(25),
+    /** Older messages are summarised once the conversation passes this many tokens. */
+    contextTokens: z.number().int().min(2_000).default(96_000),
+  })
+  .strict();
+export type Agent = z.output<typeof AgentSchema>;
+export type AgentInput = z.input<typeof AgentSchema>;
+
+const base = {
+  label: z.string().max(120).optional(),
+  /** `all` waits for every branch that leads here. `any` runs on the first. */
+  join: z.enum(['all', 'any']).default('all'),
+};
+
+export const NodeSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('agent'),
+      agent: NameSchema,
+      prompt: TemplateSchema.default('{{input}}'),
+      team: z.array(NameSchema).max(20).optional(),
+      output: OutputSchema.optional(),
+      ...base,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('tool'),
+      tool: z.string().min(1).max(200),
+      args: z.record(z.string(), z.unknown()).default({}),
+      approval: z.enum(['ask', 'allow']).optional(),
+      sandbox: SandboxProfileSchema.optional(),
+      ...base,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('router'),
+      model: z.string().max(200).optional(),
+      prompt: TemplateSchema.default('{{input}}'),
+      choices: z
+        .array(z.object({ id: NodeIdSchema, description: z.string().min(1).max(1_000) }).strict())
+        .min(2)
+        .max(30),
+      fallback: NodeIdSchema.optional(),
+      ...base,
+    })
+    .strict(),
+  z.object({ type: z.literal('approval'), title: TemplateSchema, details: TemplateSchema.optional(), ...base }).strict(),
+  z
+    .object({
+      type: z.literal('map'),
+      /** A path to a list, for example `nodes.plan.data.tasks`. */
+      items: z.string().regex(/^[A-Za-z_][\w]*(\.[\w-]+|\[\d+\])*$/),
+      agent: NameSchema,
+      prompt: TemplateSchema.default('{{item}}'),
+      maxItems: z.number().int().min(1).max(500).default(50),
+      ...base,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('workflow'),
+      workflow: NameSchema,
+      input: z.union([TemplateSchema, z.record(z.string(), z.unknown())]).default('{{input}}'),
+      ...base,
+    })
+    .strict(),
+  z.object({ type: z.literal('set'), values: z.record(NodeIdSchema, z.unknown()), ...base }).strict(),
+]);
+export type WorkflowNode = z.output<typeof NodeSchema>;
+
+export const EdgeSchema = z
+  .object({
+    from: NodeIdSchema,
+    to: NodeIdSchema,
+    /** Follow this edge only when the condition holds. `else` follows it when no other condition did. */
+    when: z.union([z.literal('else'), ExpressionSchema]).optional(),
+  })
+  .strict();
+export type WorkflowEdge = z.output<typeof EdgeSchema>;
+
+export const GraphSchema = z
+  .object({
+    type: z.literal('graph'),
+    nodes: z.record(NodeIdSchema, NodeSchema),
+    edges: z.array(EdgeSchema).min(1).max(1_000),
+    /** What the run returns. Default: the last step's result. */
+    output: TemplateSchema.optional(),
+  })
+  .strict();
+export type Graph = z.output<typeof GraphSchema>;
+
+const Step = z.union([
+  NameSchema.transform((agent) => ({ agent, prompt: undefined as string | undefined })),
+  z.object({ agent: NameSchema, prompt: TemplateSchema.optional() }).strict(),
+]);
+
+export const PatternSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('single'), agent: NameSchema }).strict(),
+  z.object({ type: z.literal('supervisor'), supervisor: NameSchema, team: z.array(NameSchema).min(1).max(20) }).strict(),
+  z.object({ type: z.literal('pipeline'), steps: z.array(Step).min(1).max(30) }).strict(),
+  z.object({ type: z.literal('parallel'), branches: z.array(Step).min(2).max(20), merge: Step }).strict(),
+  z
+    .object({
+      type: z.literal('router'),
+      model: z.string().max(200).optional(),
+      routes: z
+        .array(z.object({ id: NodeIdSchema, description: z.string().min(1).max(1_000), agent: NameSchema }).strict())
+        .min(2)
+        .max(20),
+      fallback: NodeIdSchema.optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('review'),
+      writer: NameSchema,
+      reviewer: NameSchema,
+      maxRounds: z.number().int().min(1).max(20).default(3),
+    })
+    .strict(),
+  GraphSchema,
+]);
+export type Pattern = z.output<typeof PatternSchema>;
+
+export const WorkflowSchema = z
+  .object({
+    name: NameSchema,
+    description: z.string().max(2_000).default(''),
+    pattern: PatternSchema,
+    limits: LimitsSchema.default({}),
+    /** Runs of this workflow that may work at the same time. */
+    maxConcurrentRuns: z.number().int().min(1).max(1_000).optional(),
+    sandbox: SandboxProfileSchema.optional(),
+    /** Called when a run finishes or waits for an approval. */
+    notifyUrl: z.string().url().max(2_000).optional(),
+    /** Show this workflow in /v1/models. */
+    exposeAsModel: z.boolean().default(true),
+  })
+  .strict();
+export type Workflow = z.output<typeof WorkflowSchema>;
+export type WorkflowInput = z.input<typeof WorkflowSchema>;
+
+export const HttpToolSchema = z
+  .object({
+    name: NameSchema,
+    description: z.string().min(1).max(2_000),
+    method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).default('GET'),
+    /** Templates can use {{args.name}}. Values placed in the address are encoded. */
+    url: z.string().min(1).max(2_000),
+    /** Header values can hold {{secrets.NAME}}. The model never sees them. */
+    headers: z.record(z.string().regex(/^[A-Za-z0-9-]+$/), z.string().max(4_000)).default({}),
+    query: z.record(z.string(), z.string()).default({}),
+    /** Sent as JSON. Default for methods with a body: all arguments. */
+    body: z.unknown().optional(),
+    parameters: JsonSchemaSchema.default({ type: 'object', properties: {} }),
+    timeoutMs: z.number().int().min(100).max(300_000).default(30_000),
+    maxResponseBytes: z.number().int().min(1).max(5_000_000).default(200_000),
+  })
+  .strict();
+export type HttpTool = z.output<typeof HttpToolSchema>;
+
+export const McpServerSchema = z
+  .object({
+    name: NameSchema,
+    description: z.string().max(2_000).default(''),
+    transport: z.discriminatedUnion('type', [
+      z
+        .object({ type: z.literal('http'), url: z.string().url(), headers: z.record(z.string(), z.string()).default({}) })
+        .strict(),
+      z
+        .object({
+          type: z.literal('stdio'),
+          command: z.string().min(1),
+          args: z.array(z.string()).default([]),
+          env: z.record(z.string(), z.string()).default({}),
+        })
+        .strict(),
+    ]),
+    timeoutMs: z.number().int().min(1_000).max(600_000).default(60_000),
+  })
+  .strict();
+export type McpServer = z.output<typeof McpServerSchema>;
+
+export const DEFINITIONS = { agent: AgentSchema, workflow: WorkflowSchema, 'http-tool': HttpToolSchema, 'mcp-server': McpServerSchema } as const;
+export type DefinitionKind = keyof typeof DEFINITIONS;
+export type DefinitionOf<K extends DefinitionKind> = z.output<(typeof DEFINITIONS)[K]>;
