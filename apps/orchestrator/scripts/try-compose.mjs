@@ -39,6 +39,13 @@ const search = await until('search answers', async () => {
 });
 console.log(`    ${search.trim()}`);
 
+await call('POST', '/api/definitions', { items: [{ kind: 'workflow', spec: { name: 'look', pattern: { type: 'graph', nodes: { look: { type: 'tool', tool: 'web.search', args: { query: 'dragonfly insect' } } }, edges: [{ from: 'start', to: 'look' }, { from: 'look', to: 'end' }] } } }] });
+const { run: looked } = await call('POST', '/api/runs', { workflow: 'look', input: '', waitMs: 60_000 });
+const found = looked.output?.text ?? looked.error?.message ?? '';
+if (/private address/.test(found)) throw new Error(found);
+// Search engines may turn a machine at GitHub away, so what they find is only shown.
+console.log(`ok  the search tool reaches the search server (${looked.status}): ${found.slice(0, 200).replace(/\s+/g, ' ')}`);
+
 await new Promise((resolve) => setTimeout(resolve, 2_000));
 compose('kill', '-s', 'KILL', 'dragonfly');
 compose('up', '-d', '--wait', 'dragonfly');

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
 import { parseEnv } from 'node:util';
 import { loadConfig } from '../../src/config.ts';
-import { describe, it } from 'node:test';
 import { evaluate, parseExpression, test as check } from '../../src/definitions/expression.ts';
 import { toGraph } from '../../src/definitions/patterns.ts';
 import { AgentSchema, WorkflowSchema, type WorkflowInput } from '../../src/definitions/schema.ts';
