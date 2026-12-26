@@ -44,8 +44,9 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
               run: |
                   ARCH=$([ "$(uname -m)" = aarch64 ] && echo arm64 || echo x64)
-                  gh release view -R ggml-org/llama.cpp --json tagName,assets --jq '.tagName, (.assets[].name|select(test("ubuntu")))'
-                  gh release download -R ggml-org/llama.cpp -p "llama-*-bin-ubuntu-$ARCH.tar.gz" -O llama.tar.gz
+                  # Its newest release holds no programs. Those are under the build numbers.
+                  URL=$(gh api 'repos/ggml-org/llama.cpp/releases?per_page=30' --jq "[.[].assets[]|select(.name|test(\"-bin-ubuntu-$ARCH.tar.gz$\"))][0].browser_download_url")
+                  echo "$URL"; curl -fsSL "$URL" -o llama.tar.gz
                   mkdir llama && tar xzf llama.tar.gz -C llama --strip-components=1 && ls llama | head -50
                   ./llama/llama-server --version
                   ./llama/llama-server --help | grep -A3 -iE -- '--reasoning|--cache-ram|--parallel|--ctx-size|--swa-full' | head -60
