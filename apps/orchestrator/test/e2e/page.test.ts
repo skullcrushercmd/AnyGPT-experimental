@@ -86,7 +86,7 @@ after(async () => {
 
 const picture = (name: string, options: { full?: boolean } = {}) => page.screenshot({ path: `${PICTURES}/${name}.png`, fullPage: options.full ?? true });
 /** A phone screen that has to be pushed sideways is broken. */
-const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `the page is wider than the screen at ${page.url()}`);
+const fits = async () => assert.ok(await page.evaluate<boolean>('document.documentElement.scrollWidth <= innerWidth + 1'), `the page is wider than the screen at ${page.url()}`);
 
 describe('the web page', () => {
   it('signs in, and says when the key is wrong', async () => {
