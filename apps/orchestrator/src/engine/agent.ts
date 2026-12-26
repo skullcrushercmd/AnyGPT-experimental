@@ -113,7 +113,8 @@ async function loop(ctx: RunContext, task: AgentTask): Promise<AgentResult> {
     const system = await ctx.once(`${frame.path}/system`, async () => systemText(ctx, task, output));
     messages = [{ role: 'system', content: system }, ...(task.history ?? []).map((turn): Message => ({ role: turn.role, content: turn.content }))];
   }
-  messages.push({ role: 'user', content: task.prompt });
+  // Some models refuse an empty message, and others make something up about it.
+  messages.push({ role: 'user', content: task.prompt.trim() ? task.prompt : 'Do your work now, as your instructions say.' });
 
   let repairs = 0;
   let objections = 0;

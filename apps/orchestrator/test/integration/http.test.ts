@@ -277,6 +277,10 @@ describe('building from plain words', () => {
     assert.deepEqual(build.items.map((item: { kind: string }) => item.kind), ['agent', 'workflow']);
     assert.match(build.items[0].spec.instructions, /biggest amount first/);
     assert.equal(build.schedules.length, 1);
+    // The plan gave the schedule nothing to say, so the run hears the wish itself.
+    const saved = async () => (await t.platform.store.schedules.list()).find((each) => each.name === 'sums-daily');
+    for (let i = 0; i < 100 && !(await saved()); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.match(String((await saved())!.input), /Every weekday at 8, add up the orders[\s\S]*Do it now, once/);
     assert.equal((await t.platform.store.definitions.get('api', 'desk')).version, 1);
   });
 

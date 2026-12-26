@@ -320,7 +320,9 @@ export class Builder {
     const existing = await this.platform.store.schedules.list();
     for (const schedule of plan.schedules) {
       const old = existing.find((each) => each.name === schedule.name);
-      await this.platform.schedules.save({ ...schedule, id: old?.id, enabled: true, skipIfRunning: true, createdBy: by });
+      // With nothing else to go by, the agents get the wish in the words of whoever had it.
+      const blank = schedule.input === '' || stable(schedule.input) === '{}';
+      await this.platform.schedules.save({ ...schedule, ...(blank ? { input: `This was asked for:\n${String(run.input)}\n\nIt is time. Do it now, once.` } : {}), id: old?.id, enabled: true, skipIfRunning: true, createdBy: by });
     }
     const result = { saved, schedules: plan.schedules.map(({ name }) => name), needs: plan.needs };
     await this.platform.store.runs.addEvent(runId, 'builder.saved', result);
