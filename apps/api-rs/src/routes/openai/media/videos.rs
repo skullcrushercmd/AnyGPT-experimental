@@ -6,11 +6,13 @@
 use bytes::Bytes;
 use serde_json::{json, Value};
 
+use super::local;
 use super::shared::{content_type, log_route_error, multipart_boundary, reject_if_model_not_allowed, send_error, upstream_timeout_ms};
 use super::video_cache::{
     dedupe_video_retry_providers, delete_video_request_cache, get_local, get_video_request_cache, normalize_positive_whole_number,
     set_video_request_cache, VIDEO_REQUEST_CACHE_TTL_MS,
 };
+use crate::local_models::{is_local_model, videos::is_local_video};
 use crate::modules::video_ownership;
 use crate::modules::error_classification::js_trim;
 use crate::modules::error_logger::log_error;
@@ -548,6 +550,10 @@ async fn attempt_failed_video_retry(
 // ---------------------------------------------------------------------------
 
 async fn list(req: Request, res: Response) -> anyhow::Result<()> {
+    // On the first page: the videos that were made on this machine.
+    let own = if req.query_str("after").is_none() { video_ownership::filter_list_for_request(&req, local::with_own(local::videos().await, Value::Null)).await } else { Value::Null };
+    let own: Vec<Value> = own["data"].as_array().cloned().unwrap_or_default();
+    let has_own = !own.is_empty();
     let result: anyhow::Result<()> = async {
         let (provider, upstream_res) = forward_video_request_to_providers(ForwardParams {
             providers_to_try: get_openai_video_providers_to_try(None, None).await,
@@ -571,11 +577,16 @@ async fn list(req: Request, res: Response) -> anyhow::Result<()> {
         // Fix: only the caller's own jobs are listed (the TS listed every job on the
         // provider key, other users' included).
         let res_json = video_ownership::filter_list_for_request(&req, res_json).await;
-        res.json(&res_json);
+        res.json(local::with_own(own.clone(), res_json));
         Ok(())
     }
     .await;
     if let Err(e) = result {
+        if has_own && !res.completed() {
+            // No provider answered, or there is none.
+            res.json(local::with_own(own, Value::Null));
+            return Ok(());
+        }
         send_route_error(&req, &res, &e, "Video list", "Video list failed");
     }
     Ok(())
@@ -654,6 +665,17 @@ async fn generation_inner(req: &Request, res: &Response) -> anyhow::Result<()> {
         return Ok(());
     }
 
+    if let Some(raw) = multipart_body.clone().filter(|_| is_local_model(&model)) {
+        if let Some(answer) = local::forward(res, "/videos", &ct, raw).await {
+            let made = answer.json();
+            if let Some(id) = made["id"].as_str() {
+                video_ownership::record_owner_for_request(req, id).await;
+            }
+            bill_video(req, &prompt, Some(model), &billing_body, &made).await;
+        }
+        return Ok(());
+    }
+
     let result = match multipart_body {
         Some(raw) => {
             request_video_generation_multipart(RequestVideoGenerationMultipartParams {
@@ -708,6 +730,9 @@ async fn edit_or_extension(req: Request, res: Response, kind: ForwardKind) -> an
             return Ok(());
         }
         let source_video_id = parsed.field("video");
+        if local::refuse_video(&res, &source_video_id, label) || local::refuse_video(&res, &model, label) {
+            return Ok(());
+        }
         let source = (!source_video_id.is_empty()).then_some(source_video_id.as_str());
         if let Some(src) = source {
             if deny_unless_owner(&req, &res, src).await {
@@ -813,7 +838,7 @@ async fn remix(req: Request, res: Response) -> anyhow::Result<()> {
             send_error(&res, 400, "Bad Request: videoId is required");
             return Ok(());
         }
-        if deny_unless_owner(&req, &res, &video_id).await {
+        if deny_unless_owner(&req, &res, &video_id).await || local::refuse_video(&res, &video_id, "Video remix") {
             return Ok(());
         }
         let body = match req.json().await {
@@ -883,6 +908,10 @@ async fn status(req: Request, res: Response) -> anyhow::Result<()> {
 async fn status_inner(req: &Request, res: &Response) -> anyhow::Result<()> {
     let Some(request_id) = request_id_param(req, res) else { return Ok(()) };
     if deny_unless_owner(req, res, &request_id).await {
+        return Ok(());
+    }
+    if is_local_video(&request_id) {
+        local::video(res, reqwest::Method::GET, &request_id, false).await;
         return Ok(());
     }
     let timeout = upstream_timeout_ms();
@@ -961,6 +990,10 @@ async fn delete(req: Request, res: Response) -> anyhow::Result<()> {
         if deny_unless_owner(&req, &res, &request_id).await {
             return Ok(());
         }
+        if is_local_video(&request_id) {
+            local::video(&res, reqwest::Method::DELETE, &request_id, false).await;
+            return Ok(());
+        }
         let cached = get_video_request_cache(&request_id).await;
         if is_gemini_video_cache_provider(cached.as_ref()) {
             send_error(&res, 405, "Gemini Veo operations do not support DELETE /v1/videos/{id} in this API.");
@@ -1007,6 +1040,10 @@ async fn content(req: Request, res: Response) -> anyhow::Result<()> {
 async fn content_inner(req: &Request, res: &Response) -> anyhow::Result<()> {
     let Some(request_id) = request_id_param(req, res) else { return Ok(()) };
     if deny_unless_owner(req, res, &request_id).await {
+        return Ok(());
+    }
+    if is_local_video(&request_id) {
+        local::video(res, reqwest::Method::GET, &request_id, true).await;
         return Ok(());
     }
     let timeout = upstream_timeout_ms();

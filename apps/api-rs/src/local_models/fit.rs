@@ -1,6 +1,7 @@
 //! How much memory a model needs, and how much context it can have on this machine.
 
 use super::plan::Want;
+use super::store::Kind;
 
 pub const MIB: u64 = 1024 * 1024;
 /// What a model takes beside its weights and its context: working memory, and what the
@@ -48,6 +49,9 @@ pub struct Choice {
 }
 
 pub fn gb(bytes: u64) -> String {
+    if bytes < 100 << 20 {
+        return format!("{} MB", bytes.div_ceil(1 << 20));
+    }
     format!("{:.1} GB", bytes as f64 / (1u64 << 30) as f64)
 }
 
@@ -85,6 +89,27 @@ pub fn choose(cost: &Cost, wanted: u64, capacity: &[u64], ram_free: u64, may_sha
     Err(format!("it needs about {} and there is {have} for local models", gb(cost.bytes(top.min(SMALLEST)))))
 }
 
+/// The room for a model that isn't a text model. Models of pictures and videos work with
+/// less than they would like: their program keeps to its share and moves parts in and out.
+pub fn choose_other(kind: Kind, weights: u64, capacity: &[u64], ram_free: u64, may_share: bool) -> Result<Choice, String> {
+    const GB: u64 = 1 << 30;
+    let largest = capacity.iter().copied().max().unwrap_or(0);
+    let need = match kind {
+        Kind::Image => weights + weights / 50 + 4 * GB,
+        Kind::Video => weights + weights / 50 + 6 * GB,
+        _ => weights + weights / 5 + 800 * MIB,
+    };
+    if need <= largest {
+        return Ok(Choice { want: Want::One(need), context: 0, partly: false });
+    }
+    let moves_parts = matches!(kind, Kind::Image | Kind::Video);
+    if moves_parts && may_share && largest >= 3 * GB && weights + 2 * GB <= largest.saturating_add(ram_free) {
+        return Ok(Choice { want: Want::One(largest), context: 0, partly: true });
+    }
+    let more = if moves_parts && may_share { format!(" and {} of free system memory", gb(ram_free)) } else { String::new() };
+    Err(format!("it needs about {} and there is {} on the GPU{more} for local models", gb(need), gb(largest)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,6 +128,17 @@ mod tests {
         assert_eq!(at(18, 20).context, 4_096);
         let c = at(18, 18);
         assert_eq!((c.want, c.context, c.partly), (Want::All, 8_192, true));
+    }
+
+    #[test]
+    fn pictures_and_speech() {
+        let of = |kind, w: u64, ram: u64| choose_other(kind, w * GB, &[23 * GB, 8 * GB], ram * GB, true);
+        assert_eq!(of(Kind::Image, 10, 64).map(|c| c.partly), Ok(false));
+        // 32 GB of FLUX.2 on a card with 23: the rest waits in system memory.
+        assert_eq!(of(Kind::Image, 32, 48).map(|c| (c.want, c.partly)), Ok((Want::One(23 * GB), true)));
+        assert!(of(Kind::Image, 32, 4).is_err());
+        assert!(matches!(of(Kind::Speech, 1, 64), Ok(Choice { want: Want::One(b), .. }) if b < 3 * GB));
+        assert!(of(Kind::Transcription, 30, 64).is_err());
     }
 
     #[test]

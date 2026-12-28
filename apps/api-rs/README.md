@@ -26,18 +26,45 @@ watchdog). `CLUSTER_WORKERS=N` sets the number of worker threads in one process;
 
 ## Local models
 
-AnyGPT can run models you downloaded on this machine's GPU and serve them like any other
-model: same routes, keys, plans and limits, streaming included.
+AnyGPT gets models from Hugging Face, runs them on this machine's GPU and serves them like
+any other model: same routes, keys, plans and limits.
 
 ```bash
-apps/api-rs/scripts/local-models.sh install   # gets llama-server (llama.cpp) for your GPU
-echo LOCAL_MODELS=1 >> apps/api/.env          # then start AnyGPT as usual
+echo LOCAL_MODELS=1 >> apps/api/.env                       # once; then start AnyGPT as usual
+apps/api-rs/scripts/local-models.sh pull z-image-turbo     # or any other model, see below
 ```
 
-They are in `/v1/models` as `local/<file name>`, for example
-`local/qwen3-8b-q4_k_m`. AnyGPT finds GGUF files where Hugging Face, llama.cpp, LM Studio,
-Ollama, Jan and GPT4All keep them, in `~/models`, and in the folders of
-`LOCAL_MODELS_DIRS`. New downloads show up within 30 seconds.
+`pull` picks the version that suits your GPU, gets the other files the model needs, checks
+them, and tells a running AnyGPT, which serves the model right away as `local/z-image-turbo`.
+A stopped download goes on where it was. The program that runs a kind of model comes along
+with the first one.
+
+| Kind | Pull, for example | Use it with | Runs on |
+|---|---|---|---|
+| Text, reading pictures | `unsloth/Qwen3-8B-GGUF`, `Qwen/Qwen3-8B`, `llama3.2:3b` | `/v1/chat/completions` and the other chat routes, `/v1/embeddings` | [llama.cpp](https://github.com/ggml-org/llama.cpp) |
+| Making and changing pictures | `z-image-turbo`, `flux2-klein-4b`, `qwen-image-edit`, `sdxl` | `/v1/images/generations`, `/v1/images/edits` | [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) |
+| Making videos | `wan2.2-ti2v-5b`, `wan2.1-t2v-1.3b`, `ltx-2.3` | `/v1/videos` | stable-diffusion.cpp |
+| Text to speech | `supertonic` (31 languages), `kokoro`, `qwen3-tts` | `/v1/audio/speech` | [CrispASR](https://github.com/CrispStrobe/CrispASR) |
+| Speech to text | `whisper-large-v3-turbo`, `parakeet` | `/v1/audio/transcriptions` | CrispASR |
+
+What you can name:
+
+- **A short name** of the models that AnyGPT knows with all their parts.
+  `local-models.sh search --kind image` lists them (also `video`, `speech`,
+  `transcription`).
+- **A repository or a link** on Hugging Face, with a version if you want a certain one:
+  `unsloth/Qwen3-8B-GGUF:Q5_K_M`. For text, any GGUF repository works; the original
+  repository leads to its GGUF version. For pictures and videos, variants of the known
+  models work too, such as a GGUF version or an SDXL model in one `.safetensors` file.
+- **A model of Ollama's library**, such as `llama3.2:3b`.
+
+`local-models.sh search WORDS` looks on Hugging Face and says what runs here, `pull --plan`
+shows what a pull would download, `list` and `remove` do what they say. Models whose owner
+asks who downloads them need your token as `HF_TOKEN` in `apps/api/.env`.
+
+Models you already have work as well. AnyGPT finds GGUF files of text models where Hugging
+Face, llama.cpp, LM Studio, Ollama, Jan and GPT4All keep them, in `~/models`, and in the
+folders of `LOCAL_MODELS_DIRS`, within 30 seconds. They are called `local/<file name>`.
 
 **Switching.** Ask for another model and AnyGPT makes room for it:
 
@@ -46,12 +73,14 @@ Ollama, Jan and GPT4All keep them, in `~/models`, and in the folders of
 - With an NVIDIA GPU on Linux (driver 570 or later), a model that makes way moves to
   system memory and comes back from there, with what it had already read. Elsewhere it is
   stopped and loaded again from its file, which the system usually still has in memory.
+- All kinds of models share the GPU this way. A picture or video model that is larger than
+  the GPU keeps a part of itself in system memory while the other parts work.
 - When models have been taking turns, one that is idle for 5 seconds makes way ahead of
   time. A model you stay with is left where it is.
 
 `scripts/local-models.sh test` measures this on your machine, with your models.
 
-A model that is too big for the GPU gets a smaller context first, then shares the work
+A text model that is too big for the GPU gets a smaller context first, then shares the work
 with the processor. One that can't run at all, or doesn't load, answers with an error
 that says why; everything else goes on.
 
@@ -59,10 +88,13 @@ that says why; everything else goes on.
 |---|---|---|
 | `LOCAL_MODELS` | off | `1` turns local models on (so does `LOCAL_MODELS_DIRS`) |
 | `LOCAL_MODELS_DIRS` | | folders to look in, separated by `:` or `,` |
+| `LOCAL_MODELS_DOWNLOAD_DIR` | first folder of `LOCAL_MODELS_DIRS`, else in the state folder | where pulled models go |
+| `HF_TOKEN` | | your Hugging Face token, for models that need one |
 | `LOCAL_MODELS_USUAL_PLACES` | `1` | `0` looks in those folders only |
 | `LOCAL_MODELS_CONTEXT` | `32768` | context to aim for, in tokens |
 | `LOCAL_MODELS_ARGS` | | more arguments for `llama-server`; `LLAMA_ARG_*` variables work too |
 | `LOCAL_MODELS_LLAMA_SERVER` | found by itself | path of `llama-server` |
+| `LOCAL_MODELS_SD_SERVER`, `LOCAL_MODELS_CRISPASR` | installed by `pull` | paths of stable-diffusion.cpp's `sd-server` and of `crispasr` |
 | `LOCAL_MODELS_DEVICES` | all | GPUs to use, such as `CUDA0,CUDA1` |
 | `LOCAL_MODELS_GPU_MEMORY_GB` | what is free | most memory to use on each GPU |
 | `LOCAL_MODELS_GPU_RESERVE_GB` | `0.5` | memory to leave free on each GPU |
@@ -102,10 +134,26 @@ model, such as vLLM for safetensors files: anything with the OpenAI API and `/he
 
 Admin routes: `GET /api/admin/local-models` (GPU, where each model is, the last
 switches), `POST /api/admin/local-models/load` and `/unload` with `{"model": "..."}`,
-`POST /api/admin/local-models/rescan`.
+`POST /api/admin/local-models/rescan`. To get models without a shell:
+`GET .../search?q=words&kind=image`, `POST .../pull` with `{"model": "..."}` (add
+`"plan": true` to only see what it would download), `GET .../pulls` for the progress,
+`POST .../pulls/cancel` with `{"pull": 1}`, `POST .../remove` with `{"model": "..."}`.
 
 Good to know:
 
+- Only files that hold numbers are downloaded (GGUF, safetensors, whisper.cpp's format),
+  never code that comes with a model, and each is checked against its hash. Only admins can
+  pull and remove models.
+- Pictures take `size`, `n`, `seed`, `steps`, `guidance_scale` and `negative_prompt`; edits
+  also `mask` and `strength`, where the model can do it. Videos take `seconds`, `size` and
+  `input_reference`, come as WebM, and are kept for a day.
+- Voices have the names the model gives them. OpenAI's names (`alloy`, ...) get the usual
+  one; an unknown name gets an error that lists them. Requests can also say `language`
+  (`fr`), for speech as for transcription.
+- Making music or sounds and copying a voice don't work here yet.
+- The programs for pictures and videos need Ubuntu 24.04, Debian 13 or a newer system; the
+  one for speech Ubuntu 22.04. Without a ready-made build, build them yourself and name them
+  with the variables above.
 - Windows: run AnyGPT in WSL2. Whether models can wait in system memory there depends on
   the driver; when it says no, they are loaded from their files instead.
 - Several AnyGPT processes on one machine share the GPU: one runs the models, the others

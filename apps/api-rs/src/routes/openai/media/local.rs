@@ -1,0 +1,71 @@
+//! Pictures, videos and speech from models on this machine (`crate::local_models`).
+
+use bytes::Bytes;
+use reqwest::Method;
+use serde_json::{json, Value};
+
+use super::shared::send_error;
+use crate::local_models::ask::{ask, Answer};
+use crate::local_models::{self, videos::is_local_video};
+use crate::support::compat::Response;
+
+/// Sends a request on as it came, and the answer back. `None`: the client was told what
+/// went wrong, and there is nothing to bill.
+pub(super) async fn forward(res: &Response, path: &str, content_type: &str, body: Bytes) -> Option<Answer> {
+    match ask(Method::POST, path, Some((content_type, body))).await {
+        Ok(answer) => {
+            send(res, &answer);
+            Some(answer)
+        }
+        Err((status, message)) => {
+            send_error(res, status, &message);
+            None
+        }
+    }
+}
+
+fn send(res: &Response, answer: &Answer) {
+    if !res.completed() {
+        res.status(answer.status).set_header("Content-Type", &answer.content_type);
+        res.end(Some(answer.body.clone()));
+    }
+}
+
+/// `GET /videos/{id}`, `GET /videos/{id}/content` and `DELETE /videos/{id}`.
+pub(super) async fn video(res: &Response, method: Method, id: &str, content: bool) {
+    let path = format!("/videos/{id}{}", if content { "/content" } else { "" });
+    match ask(method, &path, None).await {
+        Ok(answer) => send(res, &answer),
+        Err((status, message)) => send_error(res, status, &message),
+    }
+}
+
+/// All videos of this machine, newest first.
+pub(super) async fn videos() -> Vec<Value> {
+    if local_models::link().is_none() {
+        return Vec::new();
+    }
+    let list = ask(Method::GET, "/videos", None).await.map(|a| a.json()).unwrap_or(Value::Null);
+    list["data"].as_array().cloned().unwrap_or_default()
+}
+
+/// What can't be done with a video that was made here: tells the client, and returns
+/// whether it is one.
+pub(super) fn refuse_video(res: &Response, id: &str, what: &str) -> bool {
+    let ours = is_local_video(id) || local_models::is_local_model(id);
+    if ours {
+        send_error(res, 400, &format!("Bad Request: {what} isn't available for models on this machine. Start a new one with /v1/videos."));
+    }
+    ours
+}
+
+/// Puts the videos of this machine in front of a provider's list.
+pub(super) fn with_own(own: Vec<Value>, mut list: Value) -> Value {
+    if own.is_empty() {
+        return list;
+    }
+    let data = list.get_mut("data").and_then(Value::as_array_mut).map(std::mem::take).unwrap_or_default();
+    let mut out = if list.is_object() { list } else { json!({ "object": "list" }) };
+    out["data"] = own.into_iter().chain(data).collect();
+    out
+}

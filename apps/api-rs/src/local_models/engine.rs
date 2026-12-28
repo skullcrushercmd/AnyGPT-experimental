@@ -1,5 +1,6 @@
-//! Runs `llama-server` (llama.cpp) for the models: finds the program and the GPUs, starts
-//! one process per model, and moves models between the GPU and system memory.
+//! Runs a model server for each model: `llama-server` for text, `sd-server` for pictures
+//! and videos, `crispasr` for speech. Finds the programs and the GPUs, starts one process
+//! per model, and moves models between the GPU and system memory.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -19,7 +20,10 @@ use super::child::{Child, Launch};
 use super::config::Config;
 use super::gpu::{self, Gpu};
 use super::park::{Helper, Move, ParkError};
+use super::programs::{self, Runner};
 use super::scheduler::{Measured, Memory, Model, Ops, Running, Start, StartError};
+use super::speech;
+use super::store;
 
 const PROGRAM: &str = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
 /// How often a starting model is asked whether it is ready.
@@ -188,6 +192,7 @@ fn card_of(d: &Gpu) -> Option<usize> {
 // ---------------------------------------------------------------------------
 
 pub struct Engine {
+    config: Config,
     machine: Machine,
     http: reqwest::Client,
     children: Mutex<HashMap<u64, Option<Child>>>,
@@ -212,6 +217,7 @@ impl Engine {
             ram_reserve: config.ram_reserve.unwrap_or_else(|| (total / 10).max(2 << 30)),
             measured: Mutex::new(measured),
             measured_file,
+            config: config.clone(),
             machine,
         }
     }
@@ -245,9 +251,48 @@ impl Engine {
         bytes
     }
 
-    async fn healthy(&self, url: &str) -> bool {
-        let asked = self.http.get(format!("{url}/health")).timeout(Duration::from_secs(5)).send().await;
+    async fn healthy(&self, url: &str, key: &str, runner: Runner) -> bool {
+        // sd-server has no page of its own for this; it listens once the model is loaded.
+        let page = if runner == Runner::Pictures { "/v1/models" } else { "/health" };
+        let asked = self.http.get(format!("{url}{page}")).bearer_auth(key).timeout(Duration::from_secs(5)).send().await;
         asked.is_ok_and(|r| r.status().is_success())
+    }
+
+    /// The file with the key of a server that takes it no other way.
+    fn key_file(&self, serial: u64) -> PathBuf {
+        self.config.state_dir.join("tmp").join(format!("key-{}-{serial}", std::process::id()))
+    }
+
+    fn launch(&self, start: &Start, port: u16, key: &str) -> Result<Launch, String> {
+        let model = &start.model;
+        if model.custom() {
+            return Ok(custom_launch(start, port, key));
+        }
+        let runner = model.found.kind().runner();
+        if runner == Runner::Llama {
+            return Ok(llama_launch(&self.machine.server, &self.machine.devices, start, port, key));
+        }
+        let program = programs::find(&self.config, runner).ok_or_else(|| programs::missing(&self.config, runner))?;
+        let tmp = self.config.state_dir.join("tmp");
+        let tmp = std::path::absolute(&tmp).unwrap_or(tmp);
+        // They write nothing there, but both want a folder.
+        let empty = tmp.join("empty");
+        std::fs::create_dir_all(&empty).map_err(|e| format!("{} can't be written: {e}", empty.display()))?;
+        let mut launch = if runner == Runner::Pictures {
+            let file = self.key_file(start.serial);
+            super::write_file(&file, format!("{key}\n").as_bytes()).map_err(|e| format!("{} can't be written: {e}", file.display()))?;
+            let file = std::path::absolute(&file).unwrap_or(file);
+            pictures_launch(&self.config.downloads, &self.machine.devices, start, port, &file, &empty)?
+        } else {
+            let words = programs::words_folder(&self.config);
+            speech_launch(&self.config.downloads, &self.machine.devices, start, port, key, &std::path::absolute(&words).unwrap_or(words))?
+        };
+        if let (true, Some(folders)) = (cfg!(target_os = "linux"), programs::library_path(&self.config, &program)) {
+            launch.env.push(("LD_LIBRARY_PATH".into(), folders));
+        }
+        launch.env.push(("CUDA_DEVICE_ORDER".into(), "PCI_BUS_ID".into()));
+        launch.program = program;
+        Ok(launch)
     }
 
     async fn move_it(&self, what: Move, serial: u64) -> Result<(), ParkError> {
@@ -326,6 +371,95 @@ fn llama_launch(server: &Path, devices: &[Gpu], start: &Start, port: u16, key: &
     Launch { program: server.to_path_buf(), args, env, gentle: false }
 }
 
+/// The device that a model has to itself.
+fn device<'a>(devices: &'a [Gpu], start: &Start) -> Option<(&'a Gpu, u64)> {
+    devices.iter().zip(&start.share).filter(|(d, _)| !d.is_cpu()).max_by_key(|(_, b)| **b).map(|(d, b)| (d, *b))
+}
+
+/// What the files of a picture model can be for: the arguments that name them.
+const PICTURE_ROLES: &[&str] = &["model", "diffusion-model", "high-noise-diffusion-model", "llm", "llm_vision", "vae", "clip_l", "clip_g", "t5xxl", "embeddings-connectors", "audio-vae"];
+
+fn known(start: &Start) -> Result<(&store::Record, Option<&'static super::catalog::Family>), String> {
+    let record = start.model.found.record.as_deref().ok_or("it has no record")?;
+    Ok((record, speech::family(&start.model)))
+}
+
+fn part_path(downloads: &Path, part: &store::Part) -> Result<PathBuf, String> {
+    let path = store::inside(downloads, &part.file).ok_or("its record names a file outside its folder")?;
+    Ok(std::path::absolute(&path).unwrap_or(path))
+}
+
+fn pictures_launch(downloads: &Path, devices: &[Gpu], start: &Start, port: u16, key_file: &Path, empty: &Path) -> Result<Launch, String> {
+    let (record, family) = known(start)?;
+    let family = family.ok_or("AnyGPT doesn't know this kind of model any more")?;
+    let mut args: Vec<OsString> = ["--listen-ip", "127.0.0.1", "--listen-port", &port.to_string(), "--eager-load", "--no-media-view", "--completed-ttl-seconds", "120"].iter().map(OsString::from).collect();
+    let mut arg = |name: &str, value: OsString| args.extend([OsString::from(name), value]);
+    arg("--api-key-file", key_file.into());
+    arg("--output-dir", empty.into());
+    arg("--model-dir", empty.into());
+    if let Some((d, share)) = device(devices, start).filter(|_| !cfg!(target_os = "macos")) {
+        let name = d.name.to_lowercase();
+        arg("--backend", name.clone().into());
+        // What the driver takes for the program itself isn't counted there.
+        let most = (share as f64 / (1u64 << 30) as f64 - 0.5).max(1.0);
+        arg("--max-vram", format!("{name}={most:.2}").into());
+    }
+    for part in &record.parts {
+        if !PICTURE_ROLES.contains(&part.role.as_str()) {
+            return Err(format!("its record has a file for an unknown purpose ({})", part.role));
+        }
+        arg(&format!("--{}", part.role), part_path(downloads, part)?.into());
+    }
+    args.extend(family.options.iter().chain(&start.model.args).map(OsString::from));
+    Ok(Launch { args, ..Launch::default() })
+}
+
+fn speech_launch(downloads: &Path, devices: &[Gpu], start: &Start, port: u16, key: &str, words: &Path) -> Result<Launch, String> {
+    let (record, family) = known(start)?;
+    let mut args: Vec<OsString> = ["--server", "--host", "127.0.0.1", "--port", &port.to_string(), "--punc-model", "none", "--no-warmup"].iter().map(OsString::from).collect();
+    let mut arg = |name: &str, value: OsString| args.extend([OsString::from(name), value]);
+    arg("--cache-dir", words.into());
+    let model = record.part("model").ok_or("its record names no model file")?;
+    arg("-m", part_path(downloads, model)?.into());
+    if let Some(backend) = family.and_then(|f| f.backend.as_deref()) {
+        arg("--backend", backend.into());
+    }
+    // Tells the language of a recording to models that must be told.
+    if let Some(language) = record.part("language") {
+        arg("--lid-model", part_path(downloads, language)?.into());
+    }
+    if let Some(codec) = record.part("codec") {
+        arg("--codec-model", part_path(downloads, codec)?.into());
+    }
+    let voices: Vec<&store::Part> = record.parts.iter().filter(|p| p.role == "voice").collect();
+    let usual = family.and_then(|f| Some(format!("{}{}.gguf", f.voice_files.as_deref()?, f.voice.as_deref()?)));
+    if let Some(voice) = voices.iter().find(|p| usual.as_deref().is_some_and(|u| p.file.ends_with(u))).or(voices.first()) {
+        let path = part_path(downloads, voice)?;
+        if let Some(folder) = path.parent() {
+            arg("--voice-dir", folder.into());
+        }
+        arg("--voice", path.into());
+    }
+    let mut args_without_gpu = false;
+    match device(devices, start).filter(|_| !cfg!(target_os = "macos")) {
+        Some((d, _)) => {
+            let at = d.name.find(|c: char| c.is_ascii_digit()).unwrap_or(d.name.len());
+            arg("--gpu-backend", d.name[..at].to_lowercase().into());
+            arg("-dev", (if at < d.name.len() { &d.name[at..] } else { "0" }).into());
+        }
+        None => args_without_gpu = devices.iter().all(Gpu::is_cpu),
+    }
+    if args_without_gpu {
+        args.push("-ng".into());
+    }
+    args.extend(start.model.args.iter().map(OsString::from));
+    let var = |k: &str, v: &str| (k.to_string(), v.to_string());
+    // All its files are here. What it might want to load by itself doesn't get through.
+    let nowhere = "http://127.0.0.1:9";
+    let env = vec![var("CRISPASR_API_KEYS", key), var("CRISPASR_CACHE_DIR", &words.to_string_lossy()), var("https_proxy", nowhere), var("http_proxy", nowhere), var("all_proxy", nowhere)];
+    Ok(Launch { args, env, ..Launch::default() })
+}
+
 fn custom_launch(start: &Start, port: u16, key: &str) -> Launch {
     let fill = |word: &String| word.replace("{port}", &port.to_string()).replace("{key}", key);
     let mut words = start.model.settings.command.iter().map(fill);
@@ -337,6 +471,10 @@ fn custom_launch(start: &Start, port: u16, key: &str) -> Launch {
 /// Finds the reason in the last words of a model server that didn't start.
 fn reason(log: &[String], how: &str) -> StartError {
     let find = |words: &[&str]| log.iter().rev().find(|l| { let l = l.to_lowercase(); words.iter().any(|w| l.contains(w)) });
+    if let Some(line) = find(&["glibc_"]) {
+        let version = line.split("GLIBC_").nth(1).map_or("newer", |v| v.split(['\'', ' ', ')']).next().unwrap_or("newer"));
+        return StartError { out_of_memory: false, message: format!("its program needs a newer Linux (glibc {version}), such as Ubuntu 24.04") };
+    }
     if find(&["out of memory", "outofdevicememory", "failed to allocate", "unable to allocate", "failed to fit params", "insufficient memory"]).is_some() {
         return StartError { out_of_memory: true, message: "the memory ran out while it was loaded".into() };
     }
@@ -348,7 +486,7 @@ fn reason(log: &[String], how: &str) -> StartError {
         return StartError { out_of_memory: false, message: "its file is damaged or not completely downloaded".into() };
     }
     // The line that says most: without time stamps and function names.
-    let line = find(&["error while loading shared libraries", "invalid argument", "error loading model", "failed to load", "error:", "exception"]).map(|l| {
+    let line = find(&["error while loading shared libraries", "invalid argument", "error loading model", "failed to load", "[error", "error:", "exception"]).map(|l| {
         let l = l.trim();
         let at = ["error while", "error:", "error loading model:", "invalid argument"].iter().filter_map(|w| l.find(w)).min().unwrap_or(0);
         l[at..].chars().take(240).collect::<String>()
@@ -378,13 +516,14 @@ impl Ops for Engine {
             tokio::spawn(async move { helper.warm().await });
         }
         let model = &start.model;
+        let runner = if model.custom() { Runner::Llama } else { model.found.kind().runner() };
         // Slow disks are given their time.
         let limit = Duration::from_secs(120 + model.found.bytes / (40 << 20));
         let deadline = Instant::now() + limit;
         for attempt in 0.. {
             let port = free_port().map_err(|e| error(format!("no free port: {e}")))?;
             let key = random_key();
-            let launch = if model.custom() { custom_launch(start, port, &key) } else { llama_launch(&self.machine.server, &self.machine.devices, start, port, &key) };
+            let launch = self.launch(start, port, &key).map_err(error)?;
             let program = launch.program.display().to_string();
             let child = Child::start(launch).await.map_err(|e| error(format!("{program} didn't start: {e}")))?;
             {
@@ -406,10 +545,19 @@ impl Ops for Engine {
                         break;
                     }
                     self.children.lock().remove(&start.serial);
+                    let _ = std::fs::remove_file(self.key_file(start.serial));
                     return Err(reason(&log, &how));
                 }
-                if self.healthy(&url).await {
+                if self.healthy(&url, &key, runner).await {
                     let log = child.log();
+                    if runner != Runner::Llama {
+                        // It has read the key. How much memory it takes changes with every request.
+                        let _ = std::fs::remove_file(self.key_file(start.serial));
+                        if self.machine.devices.iter().any(Gpu::is_cuda) && log.iter().any(|l| l.contains("[backends: cpu]")) {
+                            tracing::warn!("[LocalModels] {} runs on the processor: its program found no CUDA libraries.", model.id);
+                        }
+                        return Ok(Running { url, key, bytes: Vec::new(), cache: 0, ended: child.watch() });
+                    }
                     let cache = log.iter().filter(|l| l.contains(" KV buffer size")).filter_map(|l| gpu::parse_buffer_line(l)).map(|(_, bytes)| bytes).sum();
                     return Ok(Running { url, key, bytes: self.reported(model, &log), cache, ended: child.watch() });
                 }
@@ -417,6 +565,7 @@ impl Ops for Engine {
                     child.kill();
                     child.wait().await;
                     self.children.lock().remove(&start.serial);
+                    let _ = std::fs::remove_file(self.key_file(start.serial));
                     return Err(error(format!("it wasn't ready after {} s", limit.as_secs())));
                 }
                 tokio::time::sleep(ASK_EVERY).await;
@@ -520,6 +669,7 @@ mod tests {
             modified_ms: 1,
             info: GgufInfo::default(),
             problem: None,
+            record: None,
         };
         let model = Model { id: "local/a".into(), found, settings: Default::default(), args: vec!["--temp".into(), "0.5".into()], context: 4096 };
         Start { serial: 1, model: Arc::new(model), context: 4096, partly, share }
@@ -545,6 +695,39 @@ mod tests {
         assert!(cpu.contains("-ngl 0") && !cpu.contains("-dev"), "{cpu}");
     }
 
+    fn pulled(kind: store::Kind, family: &str, parts: &[(&str, &str)], share: Vec<u64>) -> Start {
+        let parts = parts.iter().map(|(role, file)| store::Part { role: role.to_string(), file: file.to_string(), bytes: 1, sha256: None, from: "x".into() }).collect();
+        let mut s = start(share, false);
+        let model = Arc::make_mut(&mut s.model);
+        model.args.clear();
+        model.found.record = Some(Arc::new(store::Record { id: "a".into(), kind, family: Some(family.into()), source: "s".into(), license: None, pulled: 1, parts }));
+        s
+    }
+    fn words(l: &Launch) -> String {
+        l.args.iter().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn programs_for_pictures_and_speech() {
+        let (d, e) = (Path::new("/d"), Path::new("/e"));
+        let cards = [gpu("CUDA0"), gpu("CUDA1")];
+        let s = pulled(store::Kind::Image, "qwen-image-edit", &[("diffusion-model", "a/b/q.gguf"), ("llm", "a/c/l.gguf"), ("vae", "a/d/v.safetensors")], vec![0, 20 << 30]);
+        let l = words(&pictures_launch(d, &cards, &s, 7, Path::new("/k"), e).unwrap());
+        assert!(l.contains("--listen-ip 127.0.0.1 --listen-port 7") && l.contains("--api-key-file /k"), "{l}");
+        assert!(l.contains("--backend cuda1 --max-vram cuda1=19.50 --diffusion-model /d/a/b/q.gguf --llm /d/a/c/l.gguf --vae /d/a/d/v.safetensors"), "{l}");
+        assert!(l.ends_with("--model-args qwen_image_zero_cond_t=true"), "{l}");
+        assert!(!words(&pictures_launch(d, &[gpu("CPU")], &s, 7, Path::new("/k"), e).unwrap()).contains("--backend"));
+        // A record can't bring arguments of its own.
+        let s = pulled(store::Kind::Image, "sdxl", &[("model", "a/b/q.gguf"), ("output-dir", "a/x")], vec![1]);
+        assert!(pictures_launch(d, &cards, &s, 7, Path::new("/k"), e).is_err());
+        let s = pulled(store::Kind::Speech, "kokoro", &[("model", "a/k/k.gguf"), ("voice", "a/v/kokoro-voice-ff_siwis.gguf"), ("voice", "a/v/kokoro-voice-af_heart.gguf")], vec![1 << 30, 0]);
+        let l = speech_launch(d, &cards, &s, 7, "secret", e).unwrap();
+        assert!(words(&l).ends_with("-m /d/a/k/k.gguf --backend kokoro --voice-dir /d/a/v --voice /d/a/v/kokoro-voice-af_heart.gguf --gpu-backend cuda -dev 0"), "{}", words(&l));
+        assert!(!words(&l).contains("secret") && l.env.contains(&("CRISPASR_API_KEYS".into(), "secret".into())));
+        assert!(words(&speech_launch(d, &[gpu("CPU")], &s, 7, "secret", e).unwrap()).ends_with(" -ng"));
+    }
+
     #[test]
     fn a_command_of_its_own() {
         let mut s = start(vec![50], false);
@@ -567,6 +750,7 @@ mod tests {
         );
         assert_eq!(say(&["error: invalid argument: --nope"]).message, "error: invalid argument: --nope (it stopped with exit code 1)");
         assert_eq!(say(&["hello"]).message, "it stopped with exit code 1");
+        assert!(say(&["sd-server: /lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.38' not found (required by sd-server)"]).message.contains("glibc 2.38"));
     }
 
     #[test]

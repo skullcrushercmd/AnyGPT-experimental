@@ -22,6 +22,7 @@ use super::discover::Found;
 use super::fit::{self, Cost};
 use super::park::ParkError;
 use super::plan::{self, Action, Limits, Phase, Slot, Want};
+use super::store::Kind;
 
 const MIB: u64 = 1024 * 1024;
 /// Requests for a model that didn't start fail right away for this long.
@@ -513,6 +514,11 @@ impl Scheduler {
         Ok(())
     }
 
+    /// Whether a model holds nothing: no process, no memory.
+    pub fn is_off(&self, id: &str) -> bool {
+        self.state.lock().entries.get(id).map_or(true, |e| e.phase == Phase::Off)
+    }
+
     /// Ends every model.
     pub async fn shutdown(&self) {
         let running: Vec<u64> = {
@@ -670,6 +676,13 @@ impl Scheduler {
             e.partly = false;
             return Ok(model.settings.memory_gb.map_or(Want::All, |gb| Want::One((gb * (1u64 << 30) as f64) as u64)));
         }
+        let kind = model.found.kind();
+        if kind != Kind::Text {
+            let choice = fit::choose_other(kind, model.found.bytes, capacity, ram_free, self.options.cpu_offload).map_err(|why| Fail::too_large(&model.id, &why))?;
+            e.context = 0;
+            e.partly = choice.partly;
+            return Ok(choice.want);
+        }
         let cost = model.cost(self.ops.measured(model));
         let choice = fit::choose(&cost, model.context, capacity, ram_free, self.options.cpu_offload, now < e.tight_until).map_err(|why| Fail::too_large(&model.id, &why))?;
         e.context = choice.context;
@@ -766,7 +779,11 @@ impl Scheduler {
                 e.running = Some(running);
                 e.grant();
                 let took = format!("{} ms", e.move_ms);
-                tracing::info!("[LocalModels] {id} is up after {took} (context {}{}).", start.context, if start.partly { ", partly on the CPU" } else { "" });
+                if start.model.found.kind() == Kind::Text {
+                    tracing::info!("[LocalModels] {id} is up after {took} (context {}{}).", start.context, if start.partly { ", partly on the CPU" } else { "" });
+                } else {
+                    tracing::info!("[LocalModels] {id} is up after {took}{}.", if start.partly { " (parts of it wait in system memory)" } else { "" });
+                }
                 self.note(&mut st, id, "file", None);
                 self.watch_for_end(id, start.serial, ended);
             }
@@ -923,6 +940,7 @@ impl Scheduler {
                 };
                 let mut m = json!({
                     "id": e.model.id,
+                    "kind": e.model.found.kind(),
                     "state": state,
                     "bytes": e.model.found.bytes,
                     "requests": e.in_flight,
@@ -930,7 +948,9 @@ impl Scheduler {
                 });
                 if let Some(m) = m.as_object_mut() {
                     if e.phase != Phase::Off {
-                        m.insert("context".into(), json!(e.context));
+                        if e.context > 0 {
+                            m.insert("context".into(), json!(e.context));
+                        }
                         m.insert("gpuBytes".into(), json!(e.share.iter().sum::<u64>()));
                         m.insert("partlyOnCpu".into(), json!(e.partly));
                         m.insert("lastMoveMs".into(), json!(e.move_ms));
@@ -1130,6 +1150,7 @@ mod tests {
                 modified_ms: 1,
                 info: GgufInfo { architecture: "llama".into(), context_length: 8192, ..GgufInfo::default() },
                 problem: None,
+                record: None,
             },
             settings: ModelSettings::default(),
             args: Vec::new(),

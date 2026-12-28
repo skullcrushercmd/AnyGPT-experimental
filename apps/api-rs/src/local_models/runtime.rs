@@ -30,8 +30,14 @@ use super::config::{self, Config, ModelSettings, SettingsFile};
 use super::discover::{self, Found};
 use super::engine::{self, Engine};
 use super::gguf::GgufInfo;
-use super::scheduler::{Fail, Lease, Model, Options, Scheduler};
-use super::{Link, Listed};
+use super::media::{self, Form};
+use super::programs;
+use super::pull::{self, Wish};
+use super::pulls::{self, Pulls};
+use super::scheduler::{Fail, Model, Options, Scheduler};
+use super::store::{self, Kind};
+use super::videos::Videos;
+use super::{pictures, speech, Link, Listed};
 
 const LARGEST_BODY: usize = 512 * 1024 * 1024;
 
@@ -64,6 +70,8 @@ pub struct Local {
     inner: RwLock<Inner>,
     headers: Arc<Mutex<discover::Cache>>,
     looking: tokio::sync::Mutex<()>,
+    pulls: Pulls,
+    videos: Arc<Videos>,
 }
 
 /// The endpoint's owner in this process, when it is this one.
@@ -78,6 +86,10 @@ fn capabilities(found: &Found, settings: &ModelSettings) -> Vec<String> {
     if !settings.capabilities.is_empty() {
         return settings.capabilities.clone();
     }
+    if found.kind() != Kind::Text {
+        let family = found.record.as_ref().and_then(|r| r.family.as_deref()).and_then(super::catalog::family);
+        return found.kind().capabilities(family.is_some_and(|f| f.edits.is_some()));
+    }
     let info = &found.info;
     let mut out = vec!["text"];
     if info.vision {
@@ -90,6 +102,24 @@ fn capabilities(found: &Found, settings: &ModelSettings) -> Vec<String> {
         out.push("tool_calling");
     }
     out.into_iter().map(String::from).collect()
+}
+
+/// What a model does. For one with a command of its own its capabilities say it.
+fn kind(found: &Found, settings: &ModelSettings) -> Kind {
+    let has = |c: &str| settings.capabilities.iter().any(|x| x == c);
+    if settings.command.is_empty() {
+        found.kind()
+    } else if has("image_output") {
+        Kind::Image
+    } else if has("video_output") {
+        Kind::Video
+    } else if has("audio_output") {
+        Kind::Speech
+    } else if has("audio_input") && !has("text") {
+        Kind::Transcription
+    } else {
+        Kind::Text
+    }
 }
 
 fn catalog(found: Vec<Found>, settings: &SettingsFile, config: &Config) -> (Catalog, Vec<String>) {
@@ -108,7 +138,7 @@ fn catalog(found: Vec<Found>, settings: &SettingsFile, config: &Config) -> (Cata
             // A model that only its command knows.
             let bytes = s.memory_gb.map_or(0, |gb| (gb * (1u64 << 30) as f64) as u64);
             let path = PathBuf::from(s.command.first().cloned().unwrap_or_default());
-            all.push(Found { id: id.clone(), path, files: Vec::new(), projector: None, bytes, modified_ms: 0, info: GgufInfo::default(), problem: None });
+            all.push(Found { id: id.clone(), path, files: Vec::new(), projector: None, bytes, modified_ms: 0, info: GgufInfo::default(), problem: None, record: None });
         }
         own.insert(id, s.clone());
     }
@@ -123,12 +153,20 @@ fn catalog(found: Vec<Found>, settings: &SettingsFile, config: &Config) -> (Cata
             continue;
         }
         let context = s.context.unwrap_or(config.context);
-        let args = config.args.iter().chain(&s.args).cloned().collect();
+        // The general arguments are llama-server's.
+        let general = if f.kind() == Kind::Text { config.args.as_slice() } else { &[] };
+        let args = general.iter().chain(&s.args).cloned().collect();
+        let kind = kind(&f, &s);
         let mut listed = Listed {
             id: f.id.clone(),
             created: f.modified_ms / 1000,
             capabilities: capabilities(&f, &s),
-            context: if f.info.context_length > 0 { context.min(f.info.context_length) } else { context },
+            context: match (kind, f.info.context_length) {
+                (Kind::Text, 0) => context,
+                (Kind::Text, most) => context.min(most),
+                _ => 0,
+            },
+            kind,
         };
         out.names.insert(f.id.to_lowercase(), f.id.clone());
         out.listed.push(listed.clone());
@@ -170,43 +208,86 @@ async fn check_key(State(local): State<Arc<Local>>, request: Request, next: Next
     next.run(request).await
 }
 
-/// How a model server ended, when it did so just now.
-async fn last_words(lease: &Lease) -> Option<String> {
-    let mut ended = lease.ended.clone();
-    let how = tokio::time::timeout(Duration::from_secs(1), ended.wait_for(Option::is_some)).await.ok()?.ok()?.clone();
-    how
+/// What a path is for.
+fn kind_of_path(path: &str) -> Kind {
+    match path {
+        "/v1/images/generations" | "/v1/images/edits" => Kind::Image,
+        "/v1/audio/speech" => Kind::Speech,
+        "/v1/audio/transcriptions" => Kind::Transcription,
+        "/v1/videos" => Kind::Video,
+        _ => Kind::Text,
+    }
+}
+
+fn wrong_path(id: &str, kind: Kind) -> Fail {
+    let (does, path) = match kind {
+        Kind::Text => ("is a text model", "/v1/chat/completions"),
+        Kind::Image => ("makes pictures", "/v1/images/generations or /v1/images/edits"),
+        Kind::Video => ("makes videos", "/v1/videos"),
+        Kind::Speech => ("turns text into speech", "/v1/audio/speech"),
+        Kind::Transcription => ("turns speech into text", "/v1/audio/transcriptions"),
+    };
+    media::bad(format!("{id} {does}. Use it with {path}."))
 }
 
 async fn serve(State(local): State<Arc<Local>>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     let Ok(body) = axum::body::to_bytes(body, LARGEST_BODY).await else { return bad(413, "The request is too large.") };
-    let Ok(mut json) = serde_json::from_slice::<Value>(&body) else { return bad(400, "The request is not valid JSON.") };
-    let Some(name) = json.get("model").and_then(Value::as_str) else { return bad(400, "The request names no model.") };
-    let (scheduler, model) = match local.find(name) {
+    let is_form = parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.to_ascii_lowercase().starts_with("multipart/form-data"));
+    let path = parts.uri.path().to_string();
+    let wanted = kind_of_path(&path);
+    // Requests for media are read here; a conversation goes on as it is.
+    let (form, name, mut json) = if is_form || wanted != Kind::Text {
+        let form = match Form::read(&parts.headers, &body) {
+            Ok(form) => form,
+            Err(fail) => return fail.into_response(),
+        };
+        let name = form.text("model").map(str::to_string);
+        (Some(form), name, None)
+    } else {
+        let Ok(json) = serde_json::from_slice::<Value>(&body) else { return bad(400, "The request is not valid JSON.") };
+        let name = json.get("model").and_then(Value::as_str).map(str::to_string);
+        (None, name, Some(json))
+    };
+    let Some(name) = name else { return bad(400, "The request names no model.") };
+    let (scheduler, model) = match local.find(&name) {
         Ok(found) => found,
         Err(fail) => return fail.into_response(),
     };
+    let kind = kind(&model.found, &model.settings);
+    if kind != wanted {
+        return wrong_path(&name, kind).into_response();
+    }
+    if let (Some(form), false) = (&form, model.custom()) {
+        let go = media(&local, scheduler, model, &name, form, path == "/v1/images/edits");
+        return go.await.unwrap_or_else(IntoResponse::into_response);
+    }
+    if wanted == Kind::Video {
+        return bad(400, "Videos need a model that was pulled. One with a command of its own can't make them here.");
+    }
     let lease = match scheduler.acquire(&model.id).await {
         Ok(lease) => lease,
         Err(fail) => return fail.into_response(),
     };
-    let body = match &model.settings.upstream_model {
-        Some(name) => {
+    let mut content_type = header::HeaderValue::from_static("application/json");
+    let body = match (&model.settings.upstream_model, &mut json) {
+        (Some(name), Some(json)) => {
             json["model"] = json!(name);
             serde_json::to_vec(&json).unwrap_or_default().into()
         }
-        None => body,
+        (_, sent) => {
+            if let (None, Some(own)) = (sent, parts.headers.get(header::CONTENT_TYPE)) {
+                content_type = own.clone();
+            }
+            body
+        }
     };
     drop(json);
     let path = parts.uri.path_and_query().map_or("/", |p| p.as_str());
-    let sent = local.http.request(parts.method, format!("{}{path}", lease.url)).header(header::CONTENT_TYPE, "application/json").bearer_auth(&lease.key).body(body).send().await;
+    let sent = local.http.request(parts.method, format!("{}{path}", lease.url)).header(header::CONTENT_TYPE, content_type).bearer_auth(&lease.key).body(body).send().await;
     let answer = match sent {
         Ok(answer) => answer,
-        Err(e) => {
-            let how = last_words(&lease).await.unwrap_or_else(|| e.without_url().to_string());
-            tracing::error!("[LocalModels] {} didn't answer: {how}", model.id);
-            return Fail { status: 502, code: "local_model_failed", message: format!("{} stopped while it answered: {how}.", model.id) }.into_response();
-        }
+        Err(e) => return media::lost(&lease, &model.id, e).await.into_response(),
     };
     let mut response = Response::builder().status(answer.status());
     if let Some(kind) = answer.headers().get(header::CONTENT_TYPE) {
@@ -218,6 +299,52 @@ async fn serve(State(local): State<Arc<Local>>, request: Request) -> Response {
         chunk
     });
     response.body(Body::from_stream(stream)).unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
+}
+
+/// Pictures, videos and speech. Mistakes in a request are told before a model moves.
+async fn media(local: &Arc<Local>, scheduler: Arc<Scheduler>, model: Model, name: &str, form: &Form, edit: bool) -> Result<Response, Fail> {
+    let audio = |a: speech::Answer| ([(header::CONTENT_TYPE, a.content_type)], a.body).into_response();
+    match model.found.kind() {
+        Kind::Image => {
+            let wish = pictures::read_pictures(&model, form, edit)?;
+            let lease = scheduler.acquire(&model.id).await?;
+            Ok(Json(pictures::make(&local.http, &model, lease, &wish).await?).into_response())
+        }
+        Kind::Video => {
+            let wish = pictures::read_video(&model, form)?;
+            Ok(Json(local.videos.start(local.http.clone(), scheduler, model, name, wish)?).into_response())
+        }
+        Kind::Speech => {
+            speech::check_speak(&model, form)?;
+            let lease = scheduler.acquire(&model.id).await?;
+            speech::speak(&local.http, &model, &lease, form).await.map(audio)
+        }
+        Kind::Transcription => {
+            speech::check_listen(form)?;
+            let lease = scheduler.acquire(&model.id).await?;
+            speech::listen(&local.http, &model, &lease, form).await.map(audio)
+        }
+        Kind::Text => Err(wrong_path(name, Kind::Text)),
+    }
+}
+
+async fn video(State(local): State<Arc<Local>>, axum::extract::Path(id): axum::extract::Path<String>, method: axum::http::Method) -> Response {
+    let answer = if method == axum::http::Method::DELETE { local.videos.delete(&id) } else { local.videos.show(&id) };
+    answer.map_or_else(IntoResponse::into_response, |v| Json(v).into_response())
+}
+
+async fn video_list(State(local): State<Arc<Local>>) -> Json<Value> {
+    Json(json!({ "object": "list", "data": local.videos.all() }))
+}
+
+async fn video_content(State(local): State<Arc<Local>>, axum::extract::Path(id): axum::extract::Path<String>) -> Response {
+    match local.videos.content(&id) {
+        Ok((path, kind)) => match tokio::fs::read(path).await {
+            Ok(bytes) => ([(header::CONTENT_TYPE, kind)], bytes).into_response(),
+            Err(e) => bad(500, &format!("The video can't be read: {e}.")),
+        },
+        Err(fail) => fail.into_response(),
+    }
 }
 
 async fn status(State(local): State<Arc<Local>>) -> Json<Value> {
@@ -252,8 +379,101 @@ async fn rescan(State(local): State<Arc<Local>>) -> Json<Value> {
     Json(local.status())
 }
 
+// ---------------------------------------------------------------------------
+// Getting models
+// ---------------------------------------------------------------------------
+
+fn no(status: u16, message: impl Into<String>) -> Fail {
+    Fail { status, code: "pull_failed", message: message.into() }
+}
+
+async fn search(axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>) -> Response {
+    let go = async {
+        let kind = match q.get("kind").filter(|k| !k.is_empty()) {
+            Some(k) => Some(Kind::parse(k).ok_or_else(|| no(400, "kind is text, image, video, speech or transcription."))?),
+            None => None,
+        };
+        let hub = pulls::hub().map_err(|e| no(500, e))?;
+        pull::search(&hub, q.get("q").map_or("", String::as_str), kind).await.map_err(|e| no(502, e))
+    };
+    go.await.map_or_else(IntoResponse::into_response, |hits| Json(json!({ "models": hits })).into_response())
+}
+
+/// `{"model": "...", "name": "...", "plan": true}`: with `plan` it only says what it
+/// would download.
+async fn start_pull(State(local): State<Arc<Local>>, Json(body): Json<Value>) -> Response {
+    let go = async {
+        let text = |k: &str| body.get(k).and_then(Value::as_str).map(str::to_string);
+        let wish = Wish { what: named(&body)?.to_string(), name: text("name") };
+        let machine = local.inner.read().engine.as_ref().map(|e| e.machine().clone());
+        let machine = machine.ok_or_else(|| no(503, "Local models can't run on this machine yet, so there is nothing to pull them for. GET /api/admin/local-models says why."))?;
+        let hub = pulls::hub().map_err(|e| no(500, e))?;
+        let plan = pulls::plan(&hub, &local.config, &machine, &wish).await.map_err(|e| no(422, e))?;
+        let shown = pulls::shown(&plan, &local.config, &machine);
+        if body.get("plan") == Some(&json!(true)) {
+            return Ok::<_, Fail>(json!({ "plan": shown }));
+        }
+        let this = local.clone();
+        let pull = local.pulls.start(hub, plan, local.config.clone(), machine, async move { this.look().await });
+        let mut out = pull.show();
+        out["plan"] = shown;
+        Ok(out)
+    };
+    go.await.map_or_else(IntoResponse::into_response, |v| Json(v).into_response())
+}
+
+async fn show_pulls(State(local): State<Arc<Local>>) -> Json<Value> {
+    Json(json!({ "pulls": local.pulls.show() }))
+}
+
+async fn stop_pull(State(local): State<Arc<Local>>, Json(body): Json<Value>) -> Response {
+    let number = body.get("pull").and_then(Value::as_u64).unwrap_or(0);
+    if local.pulls.stop(number) {
+        Json(json!({ "pull": number, "state": "stopped" })).into_response()
+    } else {
+        no(404, "No such download is under way.").into_response()
+    }
+}
+
+/// Removes a model that was pulled, with its files.
+async fn remove(State(local): State<Arc<Local>>, Json(body): Json<Value>) -> Response {
+    let go = async {
+        let name = named(&body)?;
+        let id = local.inner.read().catalog.names.get(&name.to_lowercase()).cloned().unwrap_or_else(|| name.to_lowercase());
+        let bare = id.strip_prefix(&local.config.prefix).unwrap_or(&id).to_string();
+        let folder = local.config.downloads.clone();
+        if !store::records(&folder).iter().any(|r| r.id == bare) {
+            return Err(no(404, format!("{name} was not pulled by AnyGPT, so it doesn't remove it.")));
+        }
+        let scheduler = local.inner.read().scheduler.clone();
+        if let Some(scheduler) = scheduler {
+            // Running requests are answered first.
+            let begin = std::time::Instant::now();
+            while !scheduler.is_off(&id) {
+                if begin.elapsed() > Duration::from_secs(45) {
+                    return Err(no(409, format!("{id} is in use. Try again when its requests are answered.")));
+                }
+                let _ = scheduler.unload(&id);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
+        let freed = tokio::task::spawn_blocking(move || store::remove(&folder, &bare)).await.map_err(|e| no(500, e.to_string()))?.map_err(|e| no(500, e))?;
+        local.look().await;
+        Ok::<_, Fail>(json!({ "model": id, "freedBytes": freed }))
+    };
+    go.await.map_or_else(IntoResponse::into_response, |v| Json(v).into_response())
+}
+
 fn router(local: Arc<Local>) -> Router {
     Router::new()
+        .route("/v1/videos", get(video_list).post(serve))
+        .route("/v1/videos/{id}", get(video).delete(video))
+        .route("/v1/videos/{id}/content", get(video_content))
+        .route("/search", get(search))
+        .route("/pull", post(start_pull))
+        .route("/pulls", get(show_pulls))
+        .route("/pulls/cancel", post(stop_pull))
+        .route("/remove", post(remove))
         .route("/v1/{*path}", any(serve))
         .route("/status", get(status))
         .route("/load", post(load))
@@ -282,6 +502,8 @@ impl Local {
             "enabled": true,
             "running": inner.scheduler.is_some(),
             "problems": inner.problems,
+            "downloads": self.config.downloads.display().to_string(),
+            "pulls": self.pulls.show(),
             "unavailable": inner.catalog.unavailable.iter().map(|(id, why)| json!({ "id": id, "problem": why })).collect::<Vec<_>>(),
         });
         if let Some(engine) = &inner.engine {
@@ -343,7 +565,13 @@ impl Local {
         let (headers, config) = (self.headers.clone(), self.config.clone());
         let found = tokio::task::spawn_blocking(move || {
             let places = discover::places(&config, &|name| std::env::var(name).ok());
-            discover::scan(&places, &config.prefix, &mut headers.lock())
+            let mut found = discover::scan(&places, &config.downloads, &config.prefix, &mut headers.lock());
+            for f in found.iter_mut().filter(|f| f.problem.is_none() && f.kind() != Kind::Text) {
+                if programs::find(&config, f.kind().runner()).is_none() {
+                    f.problem = Some(programs::missing(&config, f.kind().runner()));
+                }
+            }
+            found
         })
         .await
         .unwrap_or_default();
@@ -414,6 +642,8 @@ async fn own(config: Config, ready: watch::Sender<bool>) -> std::io::Result<()> 
         inner: RwLock::new(Inner::default()),
         headers: Arc::new(Mutex::new(discover::Cache::default())),
         looking: tokio::sync::Mutex::new(()),
+        pulls: Pulls::default(),
+        videos: Arc::new(Videos::new(&config.state_dir)),
         config,
     });
     *OWN.write() = Some(local.clone());
@@ -519,7 +749,7 @@ mod tests {
 
     fn found(id: &str) -> Found {
         let info = GgufInfo { architecture: "llama".into(), context_length: 8192, chat_template: true, ..GgufInfo::default() };
-        Found { id: id.into(), path: "/m/x.gguf".into(), files: Vec::new(), projector: None, bytes: 1, modified_ms: 5_000, info, problem: None }
+        Found { id: id.into(), path: "/m/x.gguf".into(), files: Vec::new(), projector: None, bytes: 1, modified_ms: 5_000, info, problem: None, record: None }
     }
     fn config() -> Config {
         config::read(&|n| (n == "LOCAL_MODELS").then(|| "1".to_string())).unwrap()

@@ -1,7 +1,8 @@
 //! Models that were downloaded to this machine, served on its GPU.
 //!
-//! The gateway finds the models, runs `llama-server` (llama.cpp) for them, and switches
-//! between them as requests come in. To the rest of the gateway they are one more
+//! The gateway finds the models, or pulls them from Hugging Face, runs a program for each
+//! (llama.cpp for text, stable-diffusion.cpp for pictures and videos, CrispASR for
+//! speech), and switches between them as requests come in. To the rest of the gateway they are one more
 //! provider, `local`, that only exists in memory: it is added to what the data manager
 //! loads (`overlay`) and never saved, because the stored files can be shared with
 //! gateways on machines that don't have these models.
@@ -10,20 +11,38 @@
 //! - `gpu` and `fit`: how much room there is and how much a model needs;
 //! - `plan`: which models should be on the GPU; `scheduler`: makes it so, request by
 //!   request; `engine`, `child` and `park`: the processes and the NVIDIA driver;
-//! - `runtime`: the endpoint on 127.0.0.1 that the `local` provider points to.
+//! - `runtime`: the endpoint on 127.0.0.1 that the `local` provider points to; `media`,
+//!   `pictures`, `videos` and `speech`: requests that aren't text; `ask`: the gateway's
+//!   side of those;
+//! - `pull`: gets models: `hub` asks Hugging Face and Ollama's library, `catalog` knows
+//!   which files belong together, `download` gets them, `store` keeps records of them, and
+//!   `programs` installs what runs them.
 
+pub mod ask;
 pub mod bench;
+pub mod catalog;
 pub mod child;
+pub mod commands;
 pub mod config;
 pub mod discover;
+pub mod download;
 pub mod engine;
 pub mod fit;
 pub mod gguf;
 pub mod gpu;
+pub mod hub;
+pub mod media;
 pub mod park;
+pub mod pictures;
 pub mod plan;
+pub mod programs;
+pub mod pull;
+pub mod pulls;
 pub mod runtime;
 pub mod scheduler;
+pub mod speech;
+pub mod store;
+pub mod videos;
 
 use std::io;
 use std::path::Path;
@@ -37,6 +56,7 @@ use serde_json::{json, Map, Value};
 
 use crate::modules::data_manager::DataType;
 use crate::modules::error_classification::DetailedError;
+use store::Kind;
 
 /// The provider's id. It holds "local", which keeps it out of what gateways on several
 /// machines coordinate with each other.
@@ -49,6 +69,8 @@ pub struct Listed {
     pub created: u64,
     pub capabilities: Vec<String>,
     pub context: u64,
+    #[serde(default)]
+    pub kind: Kind,
 }
 
 /// Where the models are served, and which.
@@ -97,6 +119,11 @@ pub fn is_local_url(url: &str) -> bool {
 /// Whether a model is served on this machine.
 pub fn is_local_model(id: &str) -> bool {
     LINK.read().as_ref().is_some_and(|l| l.models.iter().any(|m| m.id == id))
+}
+
+/// What a model of this machine does.
+pub fn kind_of(id: &str) -> Option<Kind> {
+    LINK.read().as_ref().and_then(|l| l.models.iter().find(|m| m.id == id).map(|m| m.kind))
 }
 
 /// How long a request may take in all: it can wait for other models and for loading.
@@ -222,7 +249,7 @@ mod tests {
     use super::*;
 
     fn a_link() -> Link {
-        let m = |id: &str| Listed { id: id.into(), created: 1, capabilities: vec!["text".into()], context: 4096 };
+        let m = |id: &str| Listed { id: id.into(), created: 1, capabilities: vec!["text".into()], context: 4096, kind: Kind::Text };
         Link { base: "http://127.0.0.1:4100".into(), key: "k".into(), request_timeout_ms: 5, models: vec![m("local/a"), m("gpt-x")] }
     }
 
