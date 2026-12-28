@@ -68,12 +68,14 @@ asset() {
 
 download() { # address, sha256, file
     say "Getting ${1##*/} ..."
-    curl -fL --retry 3 --progress-bar -o "$3" "$1"
+    # Under another name until it is whole, so a stopped download isn't taken for a file.
+    curl -fL --retry 3 --progress-bar -o "$3.part" "$1"
     if [ -n "$2" ]; then
         local got
-        if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$3" | cut -d ' ' -f 1)"; else got="$(shasum -a 256 "$3" | cut -d ' ' -f 1)"; fi
+        if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$3.part" | cut -d ' ' -f 1)"; else got="$(shasum -a 256 "$3.part" | cut -d ' ' -f 1)"; fi
         [ "$got" = "$2" ] || fail "${1##*/} arrived damaged. Try again."
     fi
+    mv -f "$3.part" "$3"
 }
 
 install() {
