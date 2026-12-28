@@ -1,0 +1,23 @@
+name: Lab
+on:
+    push:
+        branches: [local-models-lab]
+permissions:
+    contents: read
+jobs:
+    all:
+        name: All tests of the gateway
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        steps:
+            - uses: actions/checkout@v4
+            - uses: dtolnay/rust-toolchain@stable
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: apps/api-rs
+                  shared-key: debug
+                  save-if: false
+            - run: sudo apt-get update && sudo apt-get install -y redis-server
+            - run: sudo mkdir -p /home/claude && sudo ln -s "$PWD" /home/claude/anygpt-experimental
+            - working-directory: apps/api-rs
+              run: cargo test --all-targets --no-fail-fast
