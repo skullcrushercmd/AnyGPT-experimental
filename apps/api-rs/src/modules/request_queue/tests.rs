@@ -305,6 +305,11 @@ fn memory_reasons() {
     let t = thresholds();
     let healthy = MemoryPressureSnapshot { rss_bytes: 200 * MB, heap_used_bytes: 150 * MB, system_available_bytes: 8000 * MB, swap_used_bytes: Some(0), ..Default::default() };
     assert!(build_memory_pressure_reasons_with(&healthy, &t).is_empty());
+    // On a Mac neither the total nor the free memory is known.
+    let unknown = MemoryPressureSnapshot::default();
+    assert!(build_memory_pressure_reasons_with(&unknown, &t).is_empty());
+    let none_left = MemoryPressureSnapshot { system_total_bytes: 16384 * MB, ..unknown };
+    assert_eq!(build_memory_pressure_reasons_with(&none_left, &t), vec!["available_system_mb=0<=1310".to_string()]);
     let low = MemoryPressureSnapshot { system_available_bytes: 1000 * MB, ..healthy };
     assert_eq!(build_memory_pressure_reasons_with(&low, &t), vec!["available_system_mb=1000<=1310".to_string()]);
     let swap = MemoryPressureSnapshot { system_available_bytes: 2000 * MB, swap_used_bytes: Some(9000 * MB), ..healthy };

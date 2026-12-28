@@ -8,7 +8,7 @@
 //! itself: whatever happens in the driver can't take the gateway down, and a call that
 //! hangs can be ended.
 
-use std::ffi::{c_int, c_uint, c_void, CString};
+use std::ffi::{c_int, c_uint, c_void};
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -88,6 +88,7 @@ struct Driver {
 impl Driver {
     #[cfg(target_os = "linux")]
     fn load() -> Result<Driver, String> {
+        use std::ffi::CString;
         let own = std::env::var("LOCAL_MODELS_LIBCUDA").ok();
         let names = own.iter().map(String::as_str).chain(["libcuda.so.1", "/usr/lib/wsl/lib/libcuda.so.1", "libcuda.so"]);
         let mut lib = std::ptr::null_mut();

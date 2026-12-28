@@ -330,6 +330,8 @@ pub fn memory_pressure_thresholds() -> MemoryPressureThresholds {
 /// `buildMemoryPressureReasons(snapshot)` with explicit thresholds.
 pub fn build_memory_pressure_reasons_with(snapshot: &MemoryPressureSnapshot, t: &MemoryPressureThresholds) -> Vec<String> {
     let mut reasons = Vec::new();
+    // Only Linux says how much memory there is. Elsewhere it isn't known, which is not "none".
+    let known = snapshot.system_total_bytes > 0 || snapshot.system_available_bytes > 0;
     let available_system_mb = bytes_to_megabytes(snapshot.system_available_bytes as f64);
     let swap_used_mb = snapshot.swap_used_bytes.map(|b| bytes_to_megabytes(b as f64));
     let rss_mb = bytes_to_megabytes(snapshot.rss_bytes as f64);
@@ -338,12 +340,12 @@ pub fn build_memory_pressure_reasons_with(snapshot: &MemoryPressureSnapshot, t: 
     let array_buffers_mb = bytes_to_megabytes(snapshot.array_buffers_bytes as f64);
     let active_runtime_mb = heap_used_mb + external_mb + array_buffers_mb;
     let rss_near_swap_gate = rss_mb >= t.min_rss_mb_for_swap_gate;
-    let low_available = available_system_mb <= t.min_available_system_mb * 2.0;
+    let low_available = known && available_system_mb <= t.min_available_system_mb * 2.0;
     let runtime_swap_gate = rss_near_swap_gate && active_runtime_mb >= t.min_active_runtime_mb_for_swap_gate;
     let actionable_swap_pressure = swap_used_mb.is_some_and(|s| s >= t.max_swap_used_mb && (low_available || runtime_swap_gate));
     let elevated_swap_pressure = swap_used_mb.is_some_and(|s| s >= (t.max_swap_used_mb * 0.5).floor() && (low_available || runtime_swap_gate));
 
-    if available_system_mb <= t.min_available_system_mb {
+    if known && available_system_mb <= t.min_available_system_mb {
         reasons.push(format!("available_system_mb={}<={}", js_to_fixed(available_system_mb, 0), js_number_to_string(t.min_available_system_mb)));
     }
     if actionable_swap_pressure {

@@ -35,7 +35,7 @@ jobs:
                   cache-on-failure: true
             - name: Unit tests
               working-directory: apps/api-rs
-              run: cargo test --lib local_models
+              run: cargo test --lib -- local_models request_queue
             - name: The gateway with a stand-in GPU
               if: success() || failure()
               working-directory: apps/api-rs
