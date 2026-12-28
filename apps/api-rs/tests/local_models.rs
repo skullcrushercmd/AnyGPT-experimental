@@ -798,9 +798,12 @@ async fn models_of_every_kind_are_pulled_and_used() {
     assert_eq!(gone.status().as_u16(), 200);
     assert_eq!(lab.get(&g, USER_KEY, &page).await.0, 404);
 
+    // AnyGPT answers a conversation with a picture when the model makes pictures.
+    let (status, v) = lab.chat(&g, "local/sdxs-512", "a boat").await;
+    assert!(status == 200 && v["choices"][0]["message"]["content"].as_str().unwrap().contains("![generated image]"), "{status} {v}\n{}", g.log());
     // The wrong door has a sign to the right one.
-    let (status, v) = lab.chat(&g, "local/sdxs-512", "hi").await;
-    assert!((400..500).contains(&status) && v.to_string().contains("images"), "{status} {v}");
+    let (status, v) = lab.chat(&g, "local/kokoro", "hi").await;
+    assert!(status == 400 && v.to_string().contains("/v1/audio/speech"), "{status} {v}");
     let (status, v) = lab.post(&g, USER_KEY, "/v1/images/generations", json!({ "model": "local/tiny", "prompt": "x" })).await;
     assert_eq!(status, 400, "{v}");
 

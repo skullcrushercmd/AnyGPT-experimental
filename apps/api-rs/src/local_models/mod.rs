@@ -12,11 +12,13 @@
 //! - `plan`: which models should be on the GPU; `scheduler`: makes it so, request by
 //!   request; `engine`, `child` and `park`: the processes and the NVIDIA driver;
 //! - `runtime`: the endpoint on 127.0.0.1 that the `local` provider points to; `media`,
-//!   `pictures`, `videos` and `speech`: requests that aren't text;
+//!   `pictures`, `videos` and `speech`: requests that aren't text; `ask`: the gateway's
+//!   side of those;
 //! - `pull`: gets models: `hub` asks Hugging Face and Ollama's library, `catalog` knows
 //!   which files belong together, `download` gets them, `store` keeps records of them, and
 //!   `programs` installs what runs them.
 
+pub mod ask;
 pub mod bench;
 pub mod catalog;
 pub mod child;

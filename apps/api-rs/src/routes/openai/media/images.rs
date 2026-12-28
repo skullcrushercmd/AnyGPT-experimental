@@ -114,12 +114,6 @@ async fn generations_inner(req: &Request, res: &Response) -> anyhow::Result<()> 
     if !enforce_model_capabilities(&model, &["image_output".to_string()], res).await {
         return Ok(());
     }
-    if is_local_model(&model) {
-        if let Some(answer) = local::forward(res, "/images/generations", "application/json", Bytes::from(serde_json::to_vec(&body)?)).await {
-            bill_images(req, &model, &prompt, image_count(&answer.json(), &body)).await;
-        }
-        return Ok(());
-    }
     let result = request_image_generation(RequestImageGenerationParams {
         model_id: model.clone(),
         prompt: prompt.clone(),

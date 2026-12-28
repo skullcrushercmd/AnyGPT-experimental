@@ -162,7 +162,7 @@ pub async fn make(http: &reqwest::Client, model: &Model, lease: Lease, wish: &Pi
     if made.is_empty() {
         return Err(media::refused(&model.id, 502, b"it made no picture"));
     }
-    let one = |b64: &str| if wish.as_url { json!({ "url": format!("data:image/{};base64,{b64}", wish.format) }) } else { json!({ "b64_json": b64 }) };
+    let one = |b64: &str| if wish.as_url { json!({ "url": format!("data:image/{};base64,{b64}", wish.format) }) } else { json!({ "b64_json": b64, "mime_type": format!("image/{}", wish.format) }) };
     Ok(json!({
         "created": chrono::Utc::now().timestamp(),
         "data": made.into_iter().map(one).collect::<Vec<_>>(),

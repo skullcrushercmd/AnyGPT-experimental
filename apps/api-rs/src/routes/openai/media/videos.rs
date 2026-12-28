@@ -665,12 +665,8 @@ async fn generation_inner(req: &Request, res: &Response) -> anyhow::Result<()> {
         return Ok(());
     }
 
-    if is_local_model(&model) {
-        let (kind, sent) = match multipart_body {
-            Some(raw) => (ct.as_str(), raw),
-            None => ("application/json", Bytes::from(serde_json::to_vec(&body)?)),
-        };
-        if let Some(answer) = local::forward(res, "/videos", kind, sent).await {
+    if let Some(raw) = multipart_body.clone().filter(|_| is_local_model(&model)) {
+        if let Some(answer) = local::forward(res, "/videos", &ct, raw).await {
             let made = answer.json();
             if let Some(id) = made["id"].as_str() {
                 video_ownership::record_owner_for_request(req, id).await;

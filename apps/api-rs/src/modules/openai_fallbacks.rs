@@ -38,6 +38,7 @@ use once_cell::sync::Lazy;
 use regex::Regex;
 use serde_json::{json, Map, Value};
 
+use crate::local_models::is_local_model;
 use crate::modules::error_classification::{is_insufficient_credits_error, is_rate_limit_or_quota_error, js_trim, DetailedError};
 use crate::modules::gemini_video::{request_gemini_video_generation, GeminiVideoGenerationParams};
 use crate::modules::generated_image_store::format_generated_image_markdown;
@@ -962,6 +963,11 @@ async fn request_openai_compatible_image_edit(
 /// the message handler with the caller's key.
 pub async fn request_image_generation(params: RequestImageGenerationParams) -> anyhow::Result<ImageGenerationResult> {
     let RequestImageGenerationParams { model_id, prompt, request_body, upstream_timeout_ms, user_api_key, request_id } = params;
+    if is_local_model(&model_id) {
+        let response_json = ask_local_model("/images/generations", &model_id, &prompt, None, &request_body).await?;
+        let image_ref = extract_image_reference_from_generation_response(&response_json);
+        return Ok(ImageGenerationResult { response_json, image_ref });
+    }
     let providers = list_image_gen_providers(&model_id, &["image_output".to_string()]).await;
     if providers.is_empty() {
         anyhow::bail!("No available provider for image generation");
@@ -991,6 +997,11 @@ pub async fn request_image_generation(params: RequestImageGenerationParams) -> a
         }
     }
     Err(last_error.unwrap_or_else(|| anyhow::anyhow!("No available provider for image generation")))
+}
+
+/// A picture or a video from a model on this machine.
+async fn ask_local_model(path: &str, model_id: &str, prompt: &str, picture: Option<(&str, &str)>, request_body: &Value) -> anyhow::Result<Value> {
+    crate::local_models::ask::make(path, model_id, prompt, picture, request_body).await.map_err(|(status, message)| status_error(message, status, None))
 }
 
 /// `requestImageEdit(params)`: forward an image-edit body (JSON or multipart) to the
@@ -1112,6 +1123,11 @@ fn build_json_image_edit_request(model_id: &str, prompt: &str, image_url: &str, 
 /// (data URLs go upstream as multipart, other URLs as JSON `images`).
 pub async fn request_image_edit_from_reference(params: RequestImageEditFromReferenceParams) -> anyhow::Result<ImageGenerationResult> {
     let RequestImageEditFromReferenceParams { model_id, prompt, image_url, mut request_body, upstream_timeout_ms } = params;
+    if is_local_model(&model_id) {
+        let response_json = ask_local_model("/images/edits", &model_id, &prompt, Some(("image", &image_url)), &request_body).await?;
+        let image_ref = extract_image_reference_from_generation_response(&response_json);
+        return Ok(ImageGenerationResult { response_json, image_ref });
+    }
     if let Some(o) = request_body.as_object_mut() {
         o.remove("stream");
     }
@@ -1303,6 +1319,13 @@ fn provider_signature(base_url: &str, api_key: &str) -> String {
 /// The returned cache entry carries the retry state used by the status route.
 pub async fn request_video_generation(params: RequestVideoGenerationParams) -> anyhow::Result<VideoGenerationResult> {
     let RequestVideoGenerationParams { model_id, prompt, image_url, request_body, upstream_timeout_ms, exclude_providers } = params;
+    if is_local_model(&model_id) {
+        let picture = image_url.as_deref().filter(|u| !u.is_empty()).map(|u| ("input_reference", u));
+        let response_json = ask_local_model("/videos", &model_id, &prompt, picture, &request_body).await?;
+        let request_id = response_json["id"].as_str().unwrap_or("").to_string();
+        let provider = VideoRequestCacheProvider { active_request_id: Some(request_id.clone()), ..Default::default() };
+        return Ok(VideoGenerationResult { response_json, request_id, provider });
+    }
     let availability = inspect_video_gen_provider_availability(&model_id).await;
     let excluded: std::collections::HashSet<String> =
         exclude_providers.unwrap_or_default().iter().map(|p| provider_signature(&p.base_url, &p.api_key)).collect();
