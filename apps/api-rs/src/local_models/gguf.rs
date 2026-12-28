@@ -45,9 +45,12 @@ pub struct GgufInfo {
     /// The context the model was trained for (0 = not stated).
     pub context_length: u64,
     pub layers: u64,
-    /// Bytes one token of context costs with a 16-bit cache in every layer. An upper
-    /// bound: sliding-window and recurrent layers need less.
+    /// Bytes one token of context costs with a 16-bit cache, in the layers that keep all
+    /// of it. An upper bound for kinds of layers that aren't known here.
     pub cache_bytes_per_token: u64,
+    /// The same for layers that only look back `window` tokens.
+    pub window_bytes_per_token: u64,
+    pub window: u64,
     /// `<arch>.pooling_type`: only embedding and reranking models have one.
     pub pooling_type: Option<u64>,
     pub chat_template: bool,
@@ -152,13 +155,16 @@ impl<R: Read + Seek> Reader<R> {
             }
             other => return Err(bad(format!("unknown list type {other} in the header"))),
         };
-        if len > KEEP_ARRAY || matches!(item, 6 | 7 | 12) {
+        if len > KEEP_ARRAY || matches!(item, 6 | 12) {
             self.skip(len * width)?;
             return Ok(Meta::Other);
         }
         let mut out = Vec::with_capacity(len as usize);
         for _ in 0..len {
-            out.push(self.scalar(item)?.as_u64().unwrap_or(0));
+            out.push(match self.scalar(item)? {
+                Meta::Bool(b) => u64::from(b),
+                other => other.as_u64().unwrap_or(0),
+            });
         }
         Ok(Meta::Uints(out))
     }
@@ -193,6 +199,11 @@ fn tensor_bytes(ty: u32, n: u64) -> Option<u64> {
     };
     n.div_ceil(block).checked_mul(bytes)
 }
+
+/// All but every n-th layer look back a limited way, where the file doesn't say it.
+const WINDOWED: &[(&str, u64)] = &[("gemma2", 2), ("gemma3", 6), ("gemma3n", 5), ("cohere2", 4), ("gpt-oss", 2), ("exaone4", 4), ("olmo2", 4), ("afmoe", 4)];
+/// Only every n-th layer has a cache that grows.
+const RECURRENT: &[(&str, u64)] = &[("qwen3next", 4), ("qwen35", 4), ("qwen35moe", 4), ("qwen4exp", 4)];
 
 fn read_info<R: Read + Seek>(r: R) -> io::Result<GgufInfo> {
     let mut r = Reader { r };
@@ -249,14 +260,30 @@ fn read_info<R: Read + Seek>(r: R) -> io::Result<GgufInfo> {
     };
     let layers = num("block_count").unwrap_or(0).min(100_000);
     let embedding = num("embedding_length").unwrap_or(0);
-    let mut cache = 0u64;
-    for i in 0..layers as usize {
+    // Layers that only see the last tokens, and layers without a cache that grows.
+    let window = num("attention.sliding_window").unwrap_or(0);
+    let every = |known: &[(&str, u64)]| known.iter().find(|(a, _)| *a == architecture).map(|(_, n)| *n);
+    let windowed = |i: usize| match meta.get(&format!("{architecture}.attention.sliding_window_pattern")) {
+        _ if window == 0 => false,
+        Some(Meta::Uints(v)) => v.get(i).is_some_and(|w| *w != 0),
+        Some(Meta::Uint(n)) if *n > 0 => i as u64 % n < n - 1,
+        _ => every(WINDOWED).is_some_and(|n| i as u64 % n < n - 1),
+    };
+    let interval = num("full_attention_interval").or_else(|| every(RECURRENT)).filter(|n| *n > 0);
+    let recurrent = |i: usize| match meta.get(&format!("{architecture}.attention.recurrent_layers")) {
+        Some(Meta::Uints(v)) => v.get(i).is_some_and(|r| *r != 0),
+        _ => interval.is_some_and(|n| (i as u64 + 1) % n != 0),
+    };
+    let (mut cache, mut in_window) = (0u64, 0u64);
+    for i in (0..layers as usize).filter(|i| !recurrent(*i)) {
         let heads = per_layer("attention.head_count", i).unwrap_or(0);
         let kv_heads = per_layer("attention.head_count_kv", i).unwrap_or(heads);
         let default = if heads > 0 { embedding / heads } else { 0 };
         let k = num("attention.key_length").unwrap_or(default);
         let v = num("attention.value_length").unwrap_or(default);
-        cache = cache.saturating_add(kv_heads.saturating_mul(k.saturating_add(v)).saturating_mul(2));
+        let bytes = kv_heads.saturating_mul(k.saturating_add(v)).saturating_mul(2);
+        let sum = if windowed(i) { &mut in_window } else { &mut cache };
+        *sum = sum.saturating_add(bytes);
     }
     Ok(GgufInfo {
         kind: text("general.type").unwrap_or_else(|| "model".into()),
@@ -264,6 +291,8 @@ fn read_info<R: Read + Seek>(r: R) -> io::Result<GgufInfo> {
         context_length: num("context_length").unwrap_or(0),
         layers,
         cache_bytes_per_token: cache,
+        window_bytes_per_token: in_window,
+        window,
         pooling_type: num("pooling_type"),
         chat_template: meta.contains_key("tokenizer.chat_template"),
         vision: flag("clip.has_vision_encoder"),
@@ -291,6 +320,7 @@ pub mod testdata {
         Text(&'a str),
         Bool(bool),
         U32s(&'a [u32]),
+        Bools(&'a [bool]),
         Texts(usize),
     }
 
@@ -325,6 +355,12 @@ pub mod testdata {
                     for n in *list {
                         b.extend(n.to_le_bytes());
                     }
+                }
+                V::Bools(list) => {
+                    b.extend(9u32.to_le_bytes());
+                    b.extend(7u32.to_le_bytes());
+                    b.extend((list.len() as u64).to_le_bytes());
+                    b.extend(list.iter().map(|x| u8::from(*x)));
                 }
                 V::Texts(n) => {
                     b.extend(9u32.to_le_bytes());
@@ -407,6 +443,34 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(i.cache_bytes_per_token, (4 + 2) * 24 * 2);
+    }
+
+    #[test]
+    fn layers_that_need_less_cache() {
+        let of = |arch: &str, more: &[(&str, V)]| {
+            let name = |k: &str| format!("{arch}.{k}");
+            let keys: Vec<String> = ["block_count", "embedding_length", "attention.head_count"].iter().map(|k| name(k)).chain(more.iter().map(|(k, _)| name(k))).collect();
+            let mut entries = vec![("general.architecture", V::Text(arch)), (&keys[0], V::U32(12)), (&keys[1], V::U32(64)), (&keys[2], V::U32(8))];
+            for ((_, v), k) in more.iter().zip(&keys[3..]) {
+                entries.push((k, match v {
+                    V::U32(n) => V::U32(*n),
+                    V::Bools(b) => V::Bools(b),
+                    _ => unreachable!(),
+                }));
+            }
+            let i = parse(gguf(&entries, None)).unwrap();
+            // Every layer takes 8 x 16 x 2 bytes.
+            (i.cache_bytes_per_token / 256, i.window_bytes_per_token / 256, i.window)
+        };
+        assert_eq!(of("llama", &[]), (12, 0, 0));
+        assert_eq!(of("gemma3", &[("attention.sliding_window", V::U32(1024))]), (2, 10, 1024));
+        assert_eq!(of("gemma3", &[]), (12, 0, 0));
+        let mixed = [true, false, true, true, true, true, true, true, true, true, true, false];
+        assert_eq!(of("gemma4", &[("attention.sliding_window", V::U32(512)), ("attention.sliding_window_pattern", V::Bools(&mixed))]), (2, 10, 512));
+        assert_eq!(of("other", &[("attention.sliding_window", V::U32(512)), ("attention.sliding_window_pattern", V::U32(3))]), (4, 8, 512));
+        assert_eq!(of("qwen35", &[]), (3, 0, 0));
+        assert_eq!(of("qwen35", &[("full_attention_interval", V::U32(6))]), (2, 0, 0));
+        assert_eq!(of("other", &[("attention.recurrent_layers", V::Bools(&mixed))]), (2, 0, 0));
     }
 
     #[test]

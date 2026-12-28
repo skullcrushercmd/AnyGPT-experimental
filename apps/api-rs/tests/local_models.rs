@@ -396,8 +396,11 @@ async fn local_models_end_to_end() {
     // The other ways to ask for a chat.
     let (status, v) = lab.post(&g, USER_KEY, "/v1/responses", json!({ "model": "local/alpha-q4_k_m", "input": "hi" })).await;
     assert!(status == 200 && v["output"].to_string().contains("hello from Alpha"), "{status} {v}\n{}", g.log());
-    let (status, v) = lab.post(&g, USER_KEY, "/v3/messages", json!({ "model": "local/alpha-q4_k_m", "max_tokens": 50, "messages": [{ "role": "user", "content": "hi" }] })).await;
+    let (status, v) = lab.post(&g, USER_KEY, "/v3/v3/messages", json!({ "model": "local/alpha-q4_k_m", "max_tokens": 50, "messages": [{ "role": "user", "content": "hi" }] })).await;
     assert!(status == 200 && v["content"].to_string().contains("hello from Alpha"), "{status} {v}\n{}", g.log());
+
+    let (status, v) = lab.post(&g, USER_KEY, "/v5/v5/api/chat", json!({ "model": "local/alpha-q4_k_m", "stream": false, "messages": [{ "role": "user", "content": "hi" }] })).await;
+    assert!(status == 200 && v.to_string().contains("hello from Alpha"), "{status} {v}\n{}", g.log());
 
     let (status, v) = lab.post(&g, USER_KEY, "/v1/embeddings", json!({ "model": "local/embed-q8_0", "input": "hi" })).await;
     assert_eq!((status, v["data"][0]["embedding"][1].as_f64()), (200, Some(1.5)), "{v}\n{}", g.log());

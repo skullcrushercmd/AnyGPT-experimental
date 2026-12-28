@@ -12,6 +12,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use indexmap::IndexMap;
 use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
@@ -55,10 +56,36 @@ impl Model {
     pub fn custom(&self) -> bool {
         !self.settings.command.is_empty()
     }
-    fn cost(&self, measured: Option<(u64, u64)>) -> Cost {
+    fn cost(&self, measured: Option<Measured>) -> Cost {
         let projector = self.found.projector.as_ref().and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len());
-        Cost { weights: self.found.bytes + projector, cache_per_token: self.found.info.cache_bytes_per_token, max_context: self.found.info.context_length, measured }
+        let info = &self.found.info;
+        let mut cost = Cost {
+            weights: self.found.bytes + projector,
+            cache_per_token: info.cache_bytes_per_token,
+            window_per_token: info.window_bytes_per_token,
+            window: info.window,
+            max_context: info.context_length,
+            measured: measured.map(|m| (m.context, m.bytes)),
+        };
+        // It may keep less for each token than its header lets one think.
+        if let Some(seen) = measured.filter(|m| m.cache > 0 && m.context > 0).map(|m| m.cache.div_ceil(m.context)) {
+            if seen < cost.cache_per_token {
+                cost.cache_per_token = seen;
+                cost.window_per_token = 0;
+            }
+        }
+        cost
     }
+}
+
+/// What a model took on the GPU when it ran before.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Measured {
+    pub context: u64,
+    pub bytes: u64,
+    /// The part of `bytes` that remembers the context.
+    #[serde(default)]
+    pub cache: u64,
 }
 
 /// What the engine is asked to start.
@@ -80,6 +107,8 @@ pub struct Running {
     pub key: String,
     /// What it holds per device, as the engine reported it (empty = not known).
     pub bytes: Vec<u64>,
+    /// The part of it that remembers the context.
+    pub cache: u64,
     /// Turns to how it ended.
     pub ended: watch::Receiver<Option<String>>,
 }
@@ -106,11 +135,10 @@ pub trait Ops: Send + Sync + 'static {
     fn ram_free(&self) -> i64;
     /// A model will be started soon: get its file into memory.
     fn prefetch(&self, _model: &Arc<Model>) {}
-    /// What a model took on the GPU: (context, bytes).
-    fn measured(&self, _model: &Model) -> Option<(u64, u64)> {
+    fn measured(&self, _model: &Model) -> Option<Measured> {
         None
     }
-    fn remember(&self, _model: &Model, _context: u64, _bytes: u64) {}
+    fn remember(&self, _model: &Model, _measured: Measured) {}
 }
 
 /// Why a request can't be served, in words for the person who sent it.
@@ -726,7 +754,7 @@ impl Scheduler {
                 if known > 0 && running.bytes.len() == e.share.len() {
                     let one = running.bytes.iter().filter(|b| **b > 0).count() == 1;
                     if one && !start.partly {
-                        self.ops.remember(&start.model, start.context, known + PROGRAM_BYTES);
+                        self.ops.remember(&start.model, Measured { context: start.context, bytes: known + PROGRAM_BYTES, cache: running.cache });
                     }
                     for (share, bytes) in e.share.iter_mut().zip(&running.bytes) {
                         let measured = if *bytes > 0 { bytes + PROGRAM_BYTES } else { 0 };
@@ -1028,7 +1056,7 @@ mod tests {
                 return Err(e);
             }
             w.ends.insert(s.serial, tx);
-            Ok(Running { url: format!("fake://{}", s.serial), key: String::new(), bytes: Vec::new(), ended })
+            Ok(Running { url: format!("fake://{}", s.serial), key: String::new(), bytes: Vec::new(), cache: 0, ended })
         }
         async fn stop(&self, serial: u64) {
             self.world.lock().idle(serial);
@@ -1135,6 +1163,17 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(ms)).await;
         *fake.world.lock().busy.get_mut(&lease.serial).unwrap() -= 1;
         Ok(waited)
+    }
+
+    #[test]
+    fn what_was_measured_corrects_the_header() {
+        let mut m = model("a", 8);
+        m.found.info.cache_bytes_per_token = 1000;
+        assert_eq!(m.cost(None).cache_per_token, 1000);
+        let seen = |cache| Some(Measured { context: 100, bytes: 5, cache });
+        assert_eq!((m.cost(seen(25_000)).cache_per_token, m.cost(seen(25_000)).measured), (250, Some((100, 5))));
+        assert_eq!(m.cost(seen(0)).cache_per_token, 1000);
+        assert_eq!(m.cost(seen(900_000)).cache_per_token, 1000);
     }
 
     #[tokio::test(start_paused = true)]

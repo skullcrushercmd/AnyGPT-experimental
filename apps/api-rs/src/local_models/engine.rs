@@ -12,7 +12,6 @@ use std::time::Duration;
 use async_trait::async_trait;
 use parking_lot::Mutex;
 use rand::RngCore;
-use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 use tokio::time::Instant;
 
@@ -20,7 +19,7 @@ use super::child::{Child, Launch};
 use super::config::Config;
 use super::gpu::{self, Gpu};
 use super::park::{Helper, Move, ParkError};
-use super::scheduler::{Memory, Model, Ops, Running, Start, StartError};
+use super::scheduler::{Measured, Memory, Model, Ops, Running, Start, StartError};
 
 const PROGRAM: &str = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
 /// How often a starting model is asked whether it is ready.
@@ -187,12 +186,6 @@ fn card_of(d: &Gpu) -> Option<usize> {
 // ---------------------------------------------------------------------------
 // The engine
 // ---------------------------------------------------------------------------
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-struct Measured {
-    context: u64,
-    bytes: u64,
-}
 
 pub struct Engine {
     machine: Machine,
@@ -416,7 +409,9 @@ impl Ops for Engine {
                     return Err(reason(&log, &how));
                 }
                 if self.healthy(&url).await {
-                    return Ok(Running { url, key, bytes: self.reported(model, &child.log()), ended: child.watch() });
+                    let log = child.log();
+                    let cache = log.iter().filter(|l| l.contains(" KV buffer size")).filter_map(|l| gpu::parse_buffer_line(l)).map(|(_, bytes)| bytes).sum();
+                    return Ok(Running { url, key, bytes: self.reported(model, &log), cache, ended: child.watch() });
                 }
                 if Instant::now() > deadline {
                     child.kill();
@@ -491,15 +486,14 @@ impl Ops for Engine {
         let _ = model;
     }
 
-    fn measured(&self, model: &Model) -> Option<(u64, u64)> {
-        self.measured.lock().get(&Self::key(model)).map(|m| (m.context, m.bytes))
+    fn measured(&self, model: &Model) -> Option<Measured> {
+        self.measured.lock().get(&Self::key(model)).copied()
     }
 
-    fn remember(&self, model: &Model, context: u64, bytes: u64) {
-        let now = Measured { context, bytes };
+    fn remember(&self, model: &Model, now: Measured) {
         let text = {
             let mut all = self.measured.lock();
-            if all.insert(Self::key(model), now.clone()).as_ref() == Some(&now) {
+            if all.insert(Self::key(model), now).as_ref() == Some(&now) {
                 return;
             }
             serde_json::to_vec_pretty(&*all).unwrap_or_default()

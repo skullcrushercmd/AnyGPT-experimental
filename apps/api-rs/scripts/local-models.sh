@@ -158,7 +158,7 @@ case "${1:-}" in
         shift
         have_server || install
         build
-        if [ "$#" -eq 0 ] && [ "$(local_models check | grep -c '^  local/')" -lt 2 ]; then small_models; fi
+        if [ "$#" -eq 0 ] && [ "$(local_models check | grep -c '  chat$')" -lt 2 ]; then small_models; fi
         result="$state/test-$(date +%Y%m%d-%H%M%S)"
         local_models bench "$@" --json "$result.json" | tee "$result.txt"
         say ""

@@ -78,6 +78,11 @@ async fn ask(link: &Link, model: &str, words: &str, max_tokens: u64) -> Result<A
     Ok(out)
 }
 
+/// The models that can hold a conversation.
+fn chats(link: &Link) -> Vec<String> {
+    link.models.iter().filter(|m| m.capabilities.iter().any(|c| c == "tool_calling")).map(|m| m.id.clone()).collect()
+}
+
 async fn status() -> Value {
     runtime::call(reqwest::Method::GET, "/status", None).await.1
 }
@@ -107,8 +112,10 @@ async fn check(config: Config) -> i32 {
     show(&s);
     let models = s["models"].as_array().cloned().unwrap_or_default();
     println!("\n{} model(s) that can be served:", models.len());
+    let chats = link().map(|l| chats(&l)).unwrap_or_default();
     for m in &models {
-        println!("  {}  {}", m["id"].as_str().unwrap_or(""), super::fit::gb(m["bytes"].as_u64().unwrap_or(0)));
+        let id = m["id"].as_str().unwrap_or("");
+        println!("  {id}  {}{}", super::fit::gb(m["bytes"].as_u64().unwrap_or(0)), if chats.iter().any(|c| c == id) { "  chat" } else { "" });
     }
     let not = s["unavailable"].as_array().cloned().unwrap_or_default();
     if !not.is_empty() {
@@ -161,8 +168,8 @@ async fn bench(mut config: Config, names: Vec<String>, rounds: usize, file: Opti
     let link = link().ok_or("local models didn't start")?;
     let mut models: Vec<(String, u64)> = s["models"].as_array().into_iter().flatten().filter_map(|m| Some((m["id"].as_str()?.to_string(), m["bytes"].as_u64()?))).collect();
     if names.is_empty() {
-        let chats: Vec<&str> = link.models.iter().filter(|m| m.capabilities.iter().any(|c| c == "tool_calling")).map(|m| m.id.as_str()).collect();
-        models.retain(|(id, _)| chats.contains(&id.as_str()));
+        let chats = chats(&link);
+        models.retain(|(id, _)| chats.contains(id));
         models.sort_by_key(|(_, bytes)| *bytes);
         models.truncate(2);
     } else {

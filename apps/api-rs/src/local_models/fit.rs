@@ -17,6 +17,9 @@ pub struct Cost {
     /// Weights, with a projector for images if it has one.
     pub weights: u64,
     pub cache_per_token: u64,
+    /// Layers that only look back `window` tokens: their cache stops growing.
+    pub window_per_token: u64,
+    pub window: u64,
     /// The context it was trained for (0 = not known).
     pub max_context: u64,
     /// Measured: context and bytes of an earlier run with the same settings.
@@ -27,7 +30,11 @@ impl Cost {
     pub fn bytes(&self, context: u64) -> u64 {
         match self.measured {
             Some((at, bytes)) if at == context => bytes + bytes / 50,
-            _ => self.weights + self.weights / 50 + self.cache_per_token.saturating_mul(context) + OVERHEAD,
+            _ => {
+                // The engine keeps the window for four requests at a time and one batch.
+                let window = self.window_per_token.saturating_mul(context.min(self.window * 4 + 768));
+                self.weights + self.weights / 50 + self.cache_per_token.saturating_mul(context) + window + OVERHEAD
+            }
         }
     }
 }
@@ -85,7 +92,7 @@ mod tests {
 
     fn cost(weights_gb: u64) -> Cost {
         // 128 KiB a token: 4 GB for 32768 tokens.
-        Cost { weights: weights_gb * GB, cache_per_token: 128 * 1024, max_context: 131_072, measured: None }
+        Cost { weights: weights_gb * GB, cache_per_token: 128 * 1024, max_context: 131_072, ..Cost::default() }
     }
 
     #[test]
@@ -96,6 +103,15 @@ mod tests {
         assert_eq!(at(18, 20).context, 4_096);
         let c = at(18, 18);
         assert_eq!((c.want, c.context, c.partly), (Want::All, 8_192, true));
+    }
+
+    #[test]
+    fn a_window_stops_growing() {
+        // A 27B with 62 layers of which 10 see everything: 32768 tokens fit in 24 GB.
+        let c = Cost { weights: 33 * GB / 2, cache_per_token: 80 * 1024, window_per_token: 416 * 1024, window: 1024, max_context: 131_072, measured: None };
+        assert_eq!(choose(&c, 32_768, &[23 * GB], 0, true, false).unwrap().context, 32_768);
+        assert_eq!(c.bytes(2048) - c.bytes(1024), 1024 * 496 * 1024);
+        assert_eq!(c.bytes(20_000) - c.bytes(10_000), 10_000 * 80 * 1024);
     }
 
     #[test]
