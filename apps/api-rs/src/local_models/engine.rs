@@ -51,8 +51,18 @@ impl Machine {
     }
 }
 
+/// The libraries of a build are next to the program. `None` where it finds them itself.
+fn library_path(program: &Path) -> Option<OsString> {
+    let own = program.parent().filter(|d| cfg!(target_os = "linux") && d.join("libllama.so").exists())?;
+    let more = std::env::var_os("LD_LIBRARY_PATH").unwrap_or_default();
+    std::env::join_paths(std::iter::once(own.to_path_buf()).chain(std::env::split_paths(&more).filter(|p| !p.as_os_str().is_empty()))).ok()
+}
+
 async fn output(program: &Path, args: &[&str], limit: Duration) -> Result<String, String> {
     let mut c = Command::new(program);
+    if let Some(p) = library_path(program) {
+        c.env("LD_LIBRARY_PATH", p);
+    }
     c.args(args).env("CUDA_DEVICE_ORDER", "PCI_BUS_ID").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     match tokio::time::timeout(limit, c.output()).await {
         Err(_) => Err(format!("{} didn't answer within {} s", program.display(), limit.as_secs())),
@@ -76,7 +86,7 @@ pub fn find_server(config: &Config) -> Result<PathBuf, String> {
         let p = if p.is_dir() { p.join(PROGRAM) } else { p.clone() };
         return if p.is_file() { Ok(p) } else { Err(format!("LOCAL_MODELS_LLAMA_SERVER: {} is not a file", p.display())) };
     }
-    let mut dirs = vec![config.state_dir.join("llama.cpp")];
+    let mut dirs = vec![config.state_dir.join("llama.cpp"), PathBuf::from(".control-plane/local-models/llama.cpp")];
     dirs.extend(std::env::var_os("PATH").iter().flat_map(std::env::split_paths));
     if let Some(home) = std::env::var_os("HOME") {
         dirs.push(Path::new(&home).join(".local/bin"));
@@ -288,7 +298,7 @@ fn llama_launch(server: &Path, devices: &[Gpu], start: &Start, port: u16, key: &
     }
     args.extend(model.args.iter().map(OsString::from));
     let var = |k: &str, v: &str| (k.to_string(), v.to_string());
-    let env = vec![
+    let mut env = vec![
         var("LLAMA_API_KEY", key),
         var("LLAMA_ARG_FIT", if start.partly { "on" } else { "off" }),
         // How much memory goes where is logged from this level on.
@@ -298,6 +308,7 @@ fn llama_launch(server: &Path, devices: &[Gpu], start: &Start, port: u16, key: &
         var("LLAMA_ARG_UI", "0"),
         var("CUDA_DEVICE_ORDER", "PCI_BUS_ID"),
     ];
+    env.extend(library_path(server).and_then(|p| p.into_string().ok()).map(|p| ("LD_LIBRARY_PATH".to_string(), p)));
     Launch { program: server.to_path_buf(), args, env, gentle: false }
 }
 

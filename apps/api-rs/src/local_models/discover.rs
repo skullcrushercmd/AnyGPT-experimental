@@ -342,7 +342,7 @@ impl Search<'_> {
             Ok(info) => (info, None),
             Err(e) => (GgufInfo::default(), Some(e)),
         };
-        if info.is_companion() {
+        if trouble.is_none() && info.is_companion() {
             return None;
         }
         Some(Found { id: clean_id(name), path: first, files, projector: None, bytes, modified_ms: modified, info, problem: problem.or(trouble) })

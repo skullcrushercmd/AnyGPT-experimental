@@ -117,13 +117,13 @@ fn model_file(path: &Path, bytes: u64) {
     let arch = if embeds { "bert" } else { "llama" };
     b.extend(3u32.to_le_bytes());
     b.extend(1u64.to_le_bytes());
-    b.extend(4u64.to_le_bytes());
+    b.extend((4 + u64::from(embeds)).to_le_bytes());
     for (k, v) in [("general.architecture", arch), ("tokenizer.chat_template", "{{messages}}")] {
         text(&mut b, k);
         b.extend(8u32.to_le_bytes());
         text(&mut b, v);
     }
-    for (k, v) in [("context_length", 8192u32), (if embeds { "pooling_type" } else { "block_count" }, 1)] {
+    for (k, v) in [("context_length", 8192u32), ("block_count", 1), ("pooling_type", 1)].into_iter().take(if embeds { 3 } else { 2 }) {
         text(&mut b, &format!("{arch}.{k}"));
         b.extend(4u32.to_le_bytes());
         b.extend(v.to_le_bytes());

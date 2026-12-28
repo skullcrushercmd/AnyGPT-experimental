@@ -55,4 +55,84 @@ jobs:
                   save-if: false
             - run: sudo apt-get update && sudo apt-get install -y redis-server
             - working-directory: apps/api-rs
-              run: cargo test --all-targets
+              run: cargo test --all-targets --no-fail-fast
+
+    real-models:
+        name: Real models (${{ matrix.name }})
+        runs-on: ${{ matrix.machine }}
+        timeout-minutes: 45
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - name: processor
+                      machine: ubuntu-latest
+                      build: cpu
+                    - name: Apple GPU
+                      machine: macos-latest
+                      build: macos-arm64
+        env:
+            LOCAL_MODELS_DIRS: ${{ github.workspace }}/models
+            LOCAL_MODELS_USUAL_PLACES: '0'
+            LOCAL_MODELS_CONTEXT: '4096'
+            LOCAL_MODELS_MAX_LOADED: '1'
+            LLAMA_BUILD: ${{ matrix.build }}
+        steps:
+            - uses: actions/checkout@v4
+            - uses: dtolnay/rust-toolchain@stable
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: apps/api-rs
+                  shared-key: release
+                  cache-on-failure: true
+            - uses: actions/cache@v4
+              with:
+                  path: models
+                  key: models-1
+                  enableCrossOsArchive: true
+            - name: Get the models
+              run: |
+                  mkdir -p models && cd models
+                  get() { [ -s "$2" ] || curl -fsSL --retry 5 -o "$2" "https://huggingface.co/$1/resolve/main/$2"; }
+                  get unsloth/Qwen3-0.6B-GGUF Qwen3-0.6B-Q4_K_M.gguf &
+                  get unsloth/Llama-3.2-1B-Instruct-GGUF Llama-3.2-1B-Instruct-Q4_K_M.gguf &
+                  get nomic-ai/nomic-embed-text-v1.5-GGUF nomic-embed-text-v1.5.Q4_K_M.gguf &
+                  get ggml-org/SmolVLM-256M-Instruct-GGUF SmolVLM-256M-Instruct-Q8_0.gguf &
+                  get ggml-org/SmolVLM-256M-Instruct-GGUF mmproj-SmolVLM-256M-Instruct-Q8_0.gguf &
+                  wait
+                  ls -l
+            - name: Get llama-server
+              run: bash apps/api-rs/scripts/local-models.sh install
+            - name: Build
+              working-directory: apps/api-rs
+              run: cargo build --release --bin local_models --bin anygpt-api
+            - name: What is on this machine
+              working-directory: apps/api
+              run: ../api-rs/target/release/local_models check
+            - name: Measure switching
+              working-directory: apps/api
+              run: ../api-rs/target/release/local_models bench local/qwen3-0.6b-q4_k_m local/llama-3.2-1b-instruct-q4_k_m --json "$RUNNER_TEMP/bench.json"
+            - name: Through the gateway
+              run: |
+                  export LOCAL_MODELS_LLAMA_SERVER="$PWD/apps/api/.control-plane/local-models/llama.cpp/llama-server"
+                  python3 apps/api-rs/tests/local_models_real.py apps/api-rs/target/release/anygpt-api "$RUNNER_TEMP/gateway.json"
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: measurements-${{ matrix.build }}
+                  path: ${{ runner.temp }}/*.json
+
+    nvidia-build:
+        name: The NVIDIA build installs
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v4
+            - name: Install the CUDA build of llama.cpp
+              run: |
+                  LLAMA_BUILD=cuda-12 bash apps/api-rs/scripts/local-models.sh install
+                  cd apps/api/.control-plane/local-models/llama.cpp
+                  ls -l
+                  # Only the driver's own library may be missing on a machine without a GPU.
+                  ldd libggml-cuda.so | grep "not found" | tee missing
+                  ! grep -v libcuda.so missing
