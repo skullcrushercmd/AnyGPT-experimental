@@ -108,7 +108,7 @@ fn catalog(found: Vec<Found>, settings: &SettingsFile, config: &Config) -> (Cata
             // A model that only its command knows.
             let bytes = s.memory_gb.map_or(0, |gb| (gb * (1u64 << 30) as f64) as u64);
             let path = PathBuf::from(s.command.first().cloned().unwrap_or_default());
-            all.push(Found { id: id.clone(), path, files: Vec::new(), projector: None, bytes, modified_ms: 0, info: GgufInfo::default(), problem: None });
+            all.push(Found { id: id.clone(), path, files: Vec::new(), projector: None, bytes, modified_ms: 0, info: GgufInfo::default(), problem: None, record: None });
         }
         own.insert(id, s.clone());
     }
@@ -343,7 +343,7 @@ impl Local {
         let (headers, config) = (self.headers.clone(), self.config.clone());
         let found = tokio::task::spawn_blocking(move || {
             let places = discover::places(&config, &|name| std::env::var(name).ok());
-            discover::scan(&places, &config.prefix, &mut headers.lock())
+            discover::scan(&places, &config.downloads, &config.prefix, &mut headers.lock())
         })
         .await
         .unwrap_or_default();
@@ -519,7 +519,7 @@ mod tests {
 
     fn found(id: &str) -> Found {
         let info = GgufInfo { architecture: "llama".into(), context_length: 8192, chat_template: true, ..GgufInfo::default() };
-        Found { id: id.into(), path: "/m/x.gguf".into(), files: Vec::new(), projector: None, bytes: 1, modified_ms: 5_000, info, problem: None }
+        Found { id: id.into(), path: "/m/x.gguf".into(), files: Vec::new(), projector: None, bytes: 1, modified_ms: 5_000, info, problem: None, record: None }
     }
     fn config() -> Config {
         config::read(&|n| (n == "LOCAL_MODELS").then(|| "1".to_string())).unwrap()

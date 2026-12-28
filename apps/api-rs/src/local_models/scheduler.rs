@@ -1130,6 +1130,7 @@ mod tests {
                 modified_ms: 1,
                 info: GgufInfo { architecture: "llama".into(), context_length: 8192, ..GgufInfo::default() },
                 problem: None,
+                record: None,
             },
             settings: ModelSettings::default(),
             args: Vec::new(),

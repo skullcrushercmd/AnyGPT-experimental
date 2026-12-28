@@ -4,10 +4,13 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 use super::config::Config;
 use super::gguf::{self, GgufInfo};
+use super::pull::PICTURE_ARCHITECTURES;
+use super::store::{self, Kind, Record};
 
 const MAX_DEPTH: usize = 7;
 const MAX_FOLDERS: usize = 20_000;
@@ -37,6 +40,14 @@ pub struct Found {
     pub info: GgufInfo,
     /// Why it can't be served.
     pub problem: Option<String>,
+    /// How it was pulled, if AnyGPT did that.
+    pub record: Option<Arc<Record>>,
+}
+
+impl Found {
+    pub fn kind(&self) -> Kind {
+        self.record.as_ref().map_or(Kind::Text, |r| r.kind)
+    }
 }
 
 type Stamp = (u64, u64);
@@ -139,7 +150,7 @@ fn is_helper_name(name: &str) -> bool {
 }
 
 /// A name as it stands in the model list: lower case, no spaces.
-fn clean_id(name: &str) -> String {
+pub(super) fn clean_id(name: &str) -> String {
     let mut out = String::new();
     for c in name.to_lowercase().chars() {
         let c = if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '/' | '-') { c } else { '-' };
@@ -165,7 +176,7 @@ fn repo_name(path: &Path) -> Option<String> {
     None
 }
 
-fn without_gguf(name: &str) -> &str {
+pub(super) fn without_gguf(name: &str) -> &str {
     let n = name.len();
     if n > 5 && name.is_char_boundary(n - 5) && (name[n - 5..].eq_ignore_ascii_case("-gguf") || name[n - 5..].eq_ignore_ascii_case("_gguf")) {
         &name[..n - 5]
@@ -192,9 +203,13 @@ struct Search<'a> {
     found: Vec<Found>,
 }
 
-/// All models in these places. The ids are unique and carry the prefix.
-pub fn scan(places: &[(Place, PathBuf)], prefix: &str, cache: &mut Cache) -> Vec<Found> {
+/// All models in these places, after those that were pulled into `downloads`. The ids
+/// are unique and carry the prefix.
+pub fn scan(places: &[(Place, PathBuf)], downloads: &Path, prefix: &str, cache: &mut Cache) -> Vec<Found> {
     let mut search = Search { cache, folders: 0, seen_dirs: HashSet::new(), seen_files: HashSet::new(), found: Vec::new() };
+    for record in store::records(downloads) {
+        search.pulled(downloads, record);
+    }
     for (place, path) in places {
         match place {
             Place::Folder => search.folder(path, 0, false),
@@ -223,6 +238,50 @@ pub fn scan(places: &[(Place, PathBuf)], prefix: &str, cache: &mut Cache) -> Vec
 }
 
 impl Search<'_> {
+    /// A model with a record. Its files are not looked at again: the text encoder of a
+    /// picture model is a file like that of a chat model, but isn't one here.
+    fn pulled(&mut self, downloads: &Path, record: Record) {
+        let mut files = Vec::new();
+        let (mut modified, mut lost) = (0, None);
+        for part in &record.parts {
+            let Some(path) = store::inside(downloads, &part.file) else { return };
+            match stamp(&path) {
+                Some((bytes, at)) if bytes == part.bytes => modified = modified.max(at),
+                _ => lost = Some(part.file.clone()),
+            }
+            if let Ok(real) = path.canonicalize() {
+                self.seen_files.insert(real);
+            }
+            files.push((path, part.bytes));
+        }
+        let of = |role: &str| record.parts.iter().zip(&files).filter(|(p, _)| p.role == role).map(|(_, f)| f.0.clone()).collect::<Vec<_>>();
+        let path = files[0].0.clone();
+        let mut found = Found {
+            id: record.id.clone(),
+            path: path.clone(),
+            projector: None,
+            bytes: record.parts.iter().filter(|p| p.role != "projector").map(|p| p.bytes).sum(),
+            modified_ms: modified,
+            info: GgufInfo::default(),
+            problem: lost.map(|f| format!("its file {f} is gone or changed; pull it again")),
+            files,
+            record: None,
+        };
+        let projector = of("projector").into_iter().next();
+        let is_text = record.kind == Kind::Text;
+        found.record = Some(Arc::new(record));
+        if is_text && found.problem.is_none() {
+            match stamp(&path).map(|at| self.cache.header(&path, at)) {
+                Some(Ok(info)) => found.info = info,
+                Some(Err(e)) => found.problem = Some(e),
+                None => found.problem = Some("its file is gone".into()),
+            }
+            self.add(found, projector);
+        } else {
+            self.found.push(found);
+        }
+    }
+
     fn folder(&mut self, dir: &Path, depth: usize, flat: bool) {
         self.folders += 1;
         if depth > MAX_DEPTH || self.folders > MAX_FOLDERS {
@@ -342,10 +401,12 @@ impl Search<'_> {
             Ok(info) => (info, None),
             Err(e) => (GgufInfo::default(), Some(e)),
         };
-        if trouble.is_none() && info.is_companion() {
+        let draws = PICTURE_ARCHITECTURES.contains(&info.architecture.as_str());
+        if trouble.is_none() && info.is_companion() && !draws {
             return None;
         }
-        Some(Found { id: clean_id(name), path: first, files, projector: None, bytes, modified_ms: modified, info, problem: problem.or(trouble) })
+        let alone = draws.then(|| "it makes pictures or videos and needs more files beside it; pull it to get them all".to_string());
+        Some(Found { id: clean_id(name), path: first, files, projector: None, bytes, modified_ms: modified, info, problem: problem.or(trouble).or(alone), record: None })
     }
 
     /// Adds a model with what its projector lets it take in.
@@ -375,7 +436,8 @@ impl Search<'_> {
             bytes,
             modified_ms: modified,
             info: GgufInfo::default(),
-            problem: Some("it is in the safetensors format; download its GGUF version, or give it a `command` in local-models.json".into()),
+            problem: Some("it is in the safetensors format; pull its GGUF version, or give it a `command` in local-models.json".into()),
+            record: None,
         });
     }
 
@@ -462,7 +524,7 @@ mod tests {
         std::fs::write(path, bytes).unwrap();
     }
     fn look(places: &[(Place, PathBuf)]) -> Vec<Found> {
-        scan(places, "local/", &mut Cache::default())
+        scan(places, Path::new("/nowhere"), "local/", &mut Cache::default())
     }
     fn ids(found: &[Found]) -> Vec<&str> {
         found.iter().map(|f| f.id.as_str()).collect()
@@ -522,6 +584,32 @@ mod tests {
         assert_eq!(ids(&found), ["local/big-model", "local/tiny-q4_k_m"]);
         assert!(found[0].problem.as_deref().unwrap().contains("safetensors"));
         assert_eq!(found[1].problem, None);
+    }
+
+    #[test]
+    fn pulled_models() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        let clip = gguf(&[("general.architecture", V::Text("clip")), ("clip.has_vision_encoder", V::Bool(true))], None);
+        put(&d.join("o/eye/Eye-Q4_0.gguf"), &chat_model(16));
+        put(&d.join("o/eye/mmproj-F16.gguf"), &clip);
+        put(&d.join("o/draw/Draw-Q8_0.gguf"), b"pictures");
+        put(&d.join("o/enc/Encoder-Q4_0.gguf"), &chat_model(24));
+        put(&d.join("own/Mine-Q4_0.gguf"), &chat_model(40));
+        put(&d.join("own/Flux-Q4_0.gguf"), &gguf(&[("general.architecture", V::Text("flux"))], None));
+        let part = |role: &str, file: &str| store::Part { role: role.into(), file: file.into(), bytes: std::fs::metadata(d.join(file)).unwrap().len(), sha256: None, from: "x".into() };
+        let record = |id: &str, kind, parts| Record { id: id.into(), kind, family: None, source: "s".into(), license: None, pulled: 1, parts };
+        store::save(d, &record("eye", Kind::Text, vec![part("model", "o/eye/Eye-Q4_0.gguf"), part("projector", "o/eye/mmproj-F16.gguf")])).unwrap();
+        store::save(d, &record("draw", Kind::Image, vec![part("diffusion-model", "o/draw/Draw-Q8_0.gguf"), part("llm", "o/enc/Encoder-Q4_0.gguf")])).unwrap();
+        let look = || scan(&[(Place::Folder, d.to_path_buf())], d, "local/", &mut Cache::default());
+        let found = look();
+        // The text encoder isn't offered as a model of its own.
+        assert_eq!(ids(&found), ["local/draw", "local/eye", "local/flux-q4_0", "local/mine-q4_0"]);
+        assert_eq!((found[0].kind(), found[0].files.len(), found[0].problem.clone()), (Kind::Image, 2, None));
+        assert!(found[1].info.vision && found[1].info.chat_template && found[1].projector.is_some());
+        assert!(found[2].problem.as_deref().unwrap().contains("makes pictures"));
+        std::fs::remove_file(d.join("o/enc/Encoder-Q4_0.gguf")).unwrap();
+        assert!(look()[0].problem.as_deref().unwrap().contains("o/enc/Encoder-Q4_0.gguf is gone"));
     }
 
     #[test]

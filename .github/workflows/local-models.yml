@@ -8,6 +8,7 @@ on:
     push:
         branches:
             - local-models
+            - local-models-work
         paths:
             - '.github/workflows/local-models.yml'
             - 'apps/api-rs/**'

@@ -520,6 +520,7 @@ mod tests {
             modified_ms: 1,
             info: GgufInfo::default(),
             problem: None,
+            record: None,
         };
         let model = Model { id: "local/a".into(), found, settings: Default::default(), args: vec!["--temp".into(), "0.5".into()], context: 4096 };
         Start { serial: 1, model: Arc::new(model), context: 4096, partly, share }

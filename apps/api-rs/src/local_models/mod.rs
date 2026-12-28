@@ -13,17 +13,23 @@
 //! - `runtime`: the endpoint on 127.0.0.1 that the `local` provider points to.
 
 pub mod bench;
+pub mod catalog;
 pub mod child;
 pub mod config;
 pub mod discover;
+pub mod download;
 pub mod engine;
 pub mod fit;
 pub mod gguf;
 pub mod gpu;
+pub mod hub;
 pub mod park;
 pub mod plan;
+pub mod programs;
+pub mod pull;
 pub mod runtime;
 pub mod scheduler;
+pub mod store;
 
 use std::io;
 use std::path::Path;

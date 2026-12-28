@@ -67,6 +67,7 @@ dependencies = [
  "chrono",
  "dashmap",
  "dotenvy",
+ "flate2",
  "form_urlencoded",
  "futures",
  "futures-util",

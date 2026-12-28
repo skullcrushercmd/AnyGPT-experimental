@@ -43,6 +43,12 @@ pub struct Config {
     pub usual_places: bool,
     pub prefix: String,
     pub llama_server: Option<PathBuf>,
+    /// stable-diffusion.cpp's `sd-server`, for pictures and videos.
+    pub sd_server: Option<PathBuf>,
+    /// CrispASR's `crispasr`, for speech.
+    pub crispasr: Option<PathBuf>,
+    /// Where pulled models go.
+    pub downloads: PathBuf,
     pub context: u64,
     pub args: Vec<String>,
     /// The devices to use (`CUDA0,CUDA1`); empty = all.
@@ -146,15 +152,22 @@ pub fn read(get: &dyn Fn(&str) -> Option<String>) -> Option<Config> {
     let state_dir = text("LOCAL_MODELS_STATE_DIR").map(|p| expand(&p, home)).unwrap_or_else(|| {
         text("ANYGPT_RUNTIME_DIR").map_or_else(|| PathBuf::from(".control-plane"), PathBuf::from).join("local-models")
     });
+    let dirs: Vec<PathBuf> = dirs
+        .map(|d| std::env::split_paths(&d).flat_map(|p| p.to_string_lossy().split(',').map(|s| s.trim().to_string()).collect::<Vec<_>>()).filter(|p| !p.is_empty()).map(|p| expand(&p, home)).collect())
+        .unwrap_or_default();
+    // Next to the models of the user, but not into a folder that another program manages.
+    let managed = |d: &Path| d.join("manifests").is_dir() || d.ends_with("hub");
+    let downloads = text("LOCAL_MODELS_DOWNLOAD_DIR").map(|p| expand(&p, home)).or_else(|| dirs.first().filter(|d| !managed(d)).cloned()).unwrap_or_else(|| state_dir.join("models"));
     // The prefix may be empty; a missing one is `local/`.
     let prefix = get("LOCAL_MODELS_PREFIX").map_or_else(|| "local/".to_string(), |p| p.trim().to_ascii_lowercase());
     Some(Config {
-        dirs: dirs
-            .map(|d| std::env::split_paths(&d).flat_map(|p| p.to_string_lossy().split(',').map(|s| s.trim().to_string()).collect::<Vec<_>>()).filter(|p| !p.is_empty()).map(|p| expand(&p, home)).collect())
-            .unwrap_or_default(),
+        dirs,
         usual_places: flag("LOCAL_MODELS_USUAL_PLACES", true),
         prefix,
         llama_server: text("LOCAL_MODELS_LLAMA_SERVER").map(|p| expand(&p, home)),
+        sd_server: text("LOCAL_MODELS_SD_SERVER").map(|p| expand(&p, home)),
+        crispasr: text("LOCAL_MODELS_CRISPASR").map(|p| expand(&p, home)),
+        downloads,
         context: (number("LOCAL_MODELS_CONTEXT", 32_768.0) as u64).max(512),
         args: text("LOCAL_MODELS_ARGS").map(|v| words(&v)).unwrap_or_default(),
         devices: list("LOCAL_MODELS_DEVICES"),
@@ -228,8 +241,12 @@ mod tests {
         assert_eq!((c.gpu_memory, c.context, c.prefix.as_str(), c.park), (Some(20 << 30), 32_768, "", false));
         assert_eq!(c.devices, ["CUDA0", "CUDA1"]);
         assert_eq!(c.state_dir, PathBuf::from("/run/anygpt/local-models"));
+        // Pulled models go to the first folder of the user, unless there is a better one.
+        assert_eq!(c.downloads, PathBuf::from("/home/u/models"));
+        assert_eq!(with(&[("LOCAL_MODELS_DIRS", "/m"), ("LOCAL_MODELS_DOWNLOAD_DIR", "/big")]).unwrap().downloads, PathBuf::from("/big"));
         let d = with(&[("LOCAL_MODELS", "1")]).unwrap();
         assert_eq!((d.prefix.as_str(), d.gpu_memory, d.idle_ms, d.park, d.usual_places), ("local/", None, 1_800_000, true, true));
+        assert_eq!(d.downloads, d.state_dir.join("models"));
     }
 
     #[test]
