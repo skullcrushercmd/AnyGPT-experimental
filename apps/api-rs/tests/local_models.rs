@@ -707,6 +707,12 @@ async fn models_of_every_kind_are_pulled_and_used() {
     program(&lab.path("bin/sd-server"), SD_SERVER);
     program(&lab.path("bin/crispasr"), CRISPASR);
     model_file(&lab.path("Tiny.gguf"), 4096);
+    // The lists of words are there already, or the test would need the real ones.
+    let words = lab.path("run/local-models/speech-words");
+    std::fs::create_dir_all(&words).unwrap();
+    for (file, bytes) in anygpt_api::local_models::programs::words() {
+        std::fs::File::create(words.join(file)).unwrap().set_len(bytes).unwrap();
+    }
     let hub = hugging_face::serve(hugging_face::repos(std::fs::read(lab.path("Tiny.gguf")).unwrap())).await;
     let g = lab.gateway(&[("HF_ENDPOINT", &hub)]).await;
 

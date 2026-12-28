@@ -33,7 +33,12 @@ class Lab:
         self.g, self.out = g, out
 
     def admin(self, page, body=None):
-        return self.g.call(f"/api/admin/local-models/{page}", body, ADMIN)
+        while True:
+            status, v = self.g.call(f"/api/admin/local-models/{page}", body, ADMIN)
+            if status != 429:
+                return status, v
+            # Admins may ask ten times a second.
+            time.sleep(0.5)
 
     def raw(self, path, data=None, kind="application/json", method=None):
         request = urllib.request.Request(f"http://127.0.0.1:{self.g.port}{path}", data, {"Authorization": f"Bearer {USER}", "Content-Type": kind}, method=method)
@@ -139,23 +144,37 @@ def pictures(lab):
 
 
 def speech(lab):
-    speakers = [lab.pull(m) for m in ("supertonic", "kokoro")]
-    listeners = [lab.pull(m) for m in ("whisper-base", "parakeet")]
+    speakers = [lab.pull(m) for m in ("supertonic", "kokoro", "qwen3-tts-0.6b")]
+    listeners = [lab.pull(m) for m in ("whisper-base", "parakeet", "qwen3-asr-0.6b", "canary")]
     wrong = []
+
+    def say(speaker, words, voice, form):
+        begin = time.monotonic()
+        status, kind, sound = lab.raw("/v1/audio/speech", json.dumps({"model": speaker, "input": words, "voice": voice, "response_format": form}).encode())
+        assert status == 200 and len(sound) > 2000 and kind.startswith("audio/"), (speaker, status, sound[:300])
+        lab.keep(f"{speaker.rsplit('/', 1)[-1]}-{voice}.{form}", sound)
+        return sound, time.monotonic() - begin
+
+    def check(speaker, words, voice, form, sound, spoken, listener, most_wrong):
+        begin = time.monotonic()
+        status, _, v = lab.form("/v1/audio/transcriptions", {"model": listener}, {"file": (f"x.{form}", sound)})
+        heard = json.loads(v)["text"] if status == 200 else str(v[:300])
+        lost = [w for w in plain(words) if w not in plain(heard)]
+        print(f"{speaker} ({voice}, {form}, {spoken:.1f} s) -> {listener}: {heard.strip()!r} in {time.monotonic() - begin:.1f} s" + (f"; NOT HEARD: {lost}" if lost else ""), flush=True)
+        if status != 200 or len(lost) > most_wrong:
+            wrong.append((speaker, voice, form, listener, heard))
+
     for speaker in speakers:
-        for form in ("mp3", "wav", "opus"):
-            begin = time.monotonic()
-            status, kind, sound = lab.raw("/v1/audio/speech", json.dumps({"model": speaker, "input": LINE, "voice": "alloy", "response_format": form}).encode())
-            assert status == 200 and len(sound) > 2000 and kind.startswith("audio/"), (speaker, status, sound[:300])
-            spoken = time.monotonic() - begin
-            lab.keep(f"{speaker.rsplit('/', 1)[-1]}.{form}", sound)
+        for form in ("mp3", "wav", "opus") if speaker == speakers[1] else ("mp3",):
+            sound, spoken = say(speaker, LINE, "alloy", form)
             for listener in listeners:
-                begin = time.monotonic()
-                status, _, v = lab.form("/v1/audio/transcriptions", {"model": listener}, {"file": (f"x.{form}", sound)})
-                heard = json.loads(v)["text"] if status == 200 else v[:300]
-                print(f"{speaker} spoke {form} in {spoken:.1f} s, {listener} heard {heard!r} in {time.monotonic() - begin:.1f} s", flush=True)
-                if status != 200 or len(set(plain(LINE)) & set(plain(heard))) < 7:
-                    wrong.append((speaker, form, listener, heard))
+                check(speaker, LINE, "alloy", form, sound, spoken, listener, 0)
+    # Other languages: nobody says which one it is.
+    french = "Bonjour, je voudrais acheter du pain et du fromage."
+    for speaker, voice in ((speakers[1], "ff_siwis"), (speakers[2], "vivian")):
+        sound, spoken = say(speaker, french, voice, "mp3")
+        for listener in listeners:
+            check(speaker, french, voice, "mp3", sound, spoken, listener, 2)
     assert not wrong, wrong
     _, _, sound = lab.raw("/v1/audio/speech", json.dumps({"model": speakers[0], "input": LINE, "voice": "M1", "response_format": "wav"}).encode())
     for form in ("verbose_json", "srt", "vtt", "text"):

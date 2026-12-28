@@ -13,6 +13,7 @@ use super::config::Config;
 use super::download::{self, Progress};
 use super::engine::Machine;
 use super::fit::gb;
+use super::hub::Hub;
 use super::store::Kind;
 
 /// Which program runs a model.
@@ -88,6 +89,44 @@ const SPEECH: Release = Release {
     ],
 };
 
+/// How words are pronounced. Kokoro speaks from these; CrispASR would download them by
+/// itself, unchecked, with the first sentence.
+struct Words {
+    file: &'static str,
+    url: &'static str,
+    bytes: u64,
+    sha256: &'static str,
+}
+
+const WORDS: &[Words] = &[
+    Words { file: "misaki-us_gold.json", url: "https://raw.githubusercontent.com/hexgrad/misaki/fba1236595f2d2bf21d414ba6e57d25256afada3/misaki/data/us_gold.json", bytes: 3_000_469, sha256: "dc414872a49a28ae6c141463d502fd945f3b2fde040484fdc47d00cc4612686f" },
+    Words { file: "misaki-us_silver.json", url: "https://raw.githubusercontent.com/hexgrad/misaki/fba1236595f2d2bf21d414ba6e57d25256afada3/misaki/data/us_silver.json", bytes: 3_099_517, sha256: "de8f67be911bb6c659187b4a65fd966b6a30e56350e0f790d763210b053ac475" },
+    Words { file: "cmudict.dict", url: "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict", bytes: 3_618_488, sha256: "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22" },
+    Words { file: "espeak_es.tsv", url: "https://huggingface.co/datasets/cstr/g2p-dicts/resolve/30ffbfb3625adc10a69bd2dfa0686d28da441f04/espeak_es.tsv", bytes: 18_473_992, sha256: "8a0d1770b65b9d80aa549df1187f691daa728c7b1a94685623d8bc2f87717738" },
+    Words { file: "espeak_fr.tsv", url: "https://huggingface.co/datasets/cstr/g2p-dicts/resolve/30ffbfb3625adc10a69bd2dfa0686d28da441f04/espeak_fr.tsv", bytes: 6_839_911, sha256: "29c93519367f95232e6e7bffebe666eb81b9277d4ec149d75eee0659b22cc4be" },
+];
+
+pub fn words_folder(config: &Config) -> PathBuf {
+    config.state_dir.join("speech-words")
+}
+
+/// Names and sizes of the lists of words.
+pub fn words() -> impl Iterator<Item = (&'static str, u64)> {
+    WORDS.iter().map(|w| (w.file, w.bytes))
+}
+
+async fn get_words(hub: &Hub, config: &Config, progress: &Arc<Progress>) -> Result<(), String> {
+    let folder = words_folder(config);
+    let missing: Vec<(&Words, PathBuf)> = WORDS.iter().map(|w| (w, folder.join(w.file))).filter(|(w, p)| std::fs::metadata(p).map_or(true, |m| m.len() != w.bytes)).collect();
+    progress.total.fetch_add(missing.iter().map(|(w, _)| w.bytes).sum(), Ordering::Relaxed);
+    for (w, path) in missing {
+        let url = w.url.replace("https://huggingface.co", hub.base.as_str().trim_end_matches('/'));
+        let url = reqwest::Url::parse(&url).map_err(|e| e.to_string())?;
+        download::fetch(|| hub.get(url.clone()), &path, w.bytes, Some(w.sha256), progress).await.map_err(|e| format!("The list of words {} was not downloaded: {e}.", w.file))?;
+    }
+    Ok(())
+}
+
 fn release(runner: Runner) -> Option<&'static Release> {
     match runner {
         Runner::Llama => None,
@@ -148,8 +187,16 @@ pub fn needs(config: &Config, machine: &Machine, runner: Runner) -> Option<(&'st
     choose(r, machine, std::env::consts::OS, std::env::consts::ARCH).map(|a| (r.title, a.bytes))
 }
 
-/// Installs the program for these models unless it is there.
-pub async fn install(http: &reqwest::Client, config: &Config, machine: &Machine, runner: Runner, progress: &Arc<Progress>) -> Result<(), String> {
+/// Installs what these models need to run, unless it is there.
+pub async fn install(hub: &Hub, config: &Config, machine: &Machine, kind: Kind, progress: &Arc<Progress>) -> Result<(), String> {
+    get_program(hub.http(), config, machine, kind.runner(), progress).await?;
+    if kind == Kind::Speech {
+        get_words(hub, config, progress).await?;
+    }
+    Ok(())
+}
+
+async fn get_program(http: &reqwest::Client, config: &Config, machine: &Machine, runner: Runner, progress: &Arc<Progress>) -> Result<(), String> {
     let Some(r) = release(runner) else { return Ok(()) };
     if find(config, runner).is_some() {
         return Ok(());
@@ -405,6 +452,7 @@ mod tests {
         assert_eq!(pick(&SPEECH, &["CPU"], "linux", "x86_64"), Some("crispasr-linux-x86_64.tar.gz"));
         assert!(pick(&PICTURES, &["MTL0"], "macos", "aarch64").unwrap().contains("Darwin"));
         assert_eq!(pick(&PICTURES, &["CPU"], "linux", "aarch64"), None);
+        assert!(WORDS.iter().all(|w| w.sha256.len() == 64 && w.url.starts_with("https://")));
         for r in [&PICTURES, &SPEECH] {
             assert!(r.assets.iter().all(|a| a.sha256.len() == 64 && a.bytes > 1 << 20));
         }

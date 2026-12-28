@@ -157,9 +157,9 @@
     { "name": "supertonic", "words": ["supertonic3"], "kind": "speech", "backend": "supertonic", "about": "speaks 31 languages, 10 voices, tiny and fast",
       "from": ["Supertone/supertonic-3"], "repo": "cstr/supertonic-3-GGUF",
       "voice": "F1", "voices": ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"] },
-    { "name": "kokoro", "words": ["kokoro82m"], "kind": "speech", "backend": "kokoro", "about": "speaks English, tiny",
+    { "name": "kokoro", "words": ["kokoro82m"], "kind": "speech", "backend": "kokoro", "about": "speaks English, Spanish and French, tiny",
       "from": ["hexgrad/Kokoro-82M"], "repo": "cstr/kokoro-82m-GGUF",
-      "with": [{ "role": "voice", "repo": "cstr/kokoro-voices-GGUF", "file": "kokoro-voice-af_heart.gguf" }],
+      "with": [{ "role": "voice", "repo": "cstr/kokoro-voices-GGUF", "file": "kokoro-voice-af_heart.gguf" }, { "role": "voice", "repo": "cstr/kokoro-voices-GGUF", "file": "kokoro-voice-ef_dora.gguf" }, { "role": "voice", "repo": "cstr/kokoro-voices-GGUF", "file": "kokoro-voice-ff_siwis.gguf" }],
       "voice_files": "kokoro-voice-", "voice": "af_heart" },
     { "name": "qwen3-tts", "words": ["qwen3tts17bcustomvoice", "qwen3tts12hz17bcustomvoice"], "kind": "speech", "backend": "qwen3-tts-customvoice", "about": "speaks 10 languages, 9 voices, follows instructions on how to speak",
       "from": ["Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"], "repo": "cstr/qwen3-tts-1.7b-customvoice-GGUF",
@@ -196,7 +196,7 @@
     { "name": "parakeet", "words": ["parakeettdt06bv3"], "kind": "transcription", "backend": "parakeet", "about": "writes down speech in 25 languages, very fast",
       "from": ["nvidia/parakeet-tdt-0.6b-v3"], "repo": "cstr/parakeet-tdt-0.6b-v3-GGUF" },
     { "name": "canary", "words": ["canary1bv2"], "kind": "transcription", "backend": "canary", "about": "writes down speech in 25 languages",
-      "from": ["nvidia/canary-1b-v2"], "repo": "cstr/canary-1b-v2-GGUF" },
+      "from": ["nvidia/canary-1b-v2"], "repo": "cstr/canary-1b-v2-GGUF", "with": [{ "role": "language", "repo": "ggerganov/whisper.cpp", "file": "ggml-tiny-q5_1.bin" }] },
     { "name": "qwen3-asr", "words": ["qwen3asr17b"], "kind": "transcription", "backend": "qwen3", "about": "writes down speech in many languages",
       "from": ["Qwen/Qwen3-ASR-1.7B"], "repo": "cstr/qwen3-asr-1.7b-GGUF" },
     { "name": "qwen3-asr-0.6b", "words": ["qwen3asr06b"], "kind": "transcription", "backend": "qwen3", "about": "writes down speech in many languages, small",
@@ -204,6 +204,6 @@
     { "name": "cohere-transcribe", "words": ["coheretranscribe20"], "kind": "transcription", "about": "writes down speech in many languages, very exact",
       "from": ["CohereLabs/cohere-transcribe-2.0"], "repo": "cstr/cohere-transcribe-2.0-GGUF" },
     { "name": "voxtral", "words": ["voxtralmini3b2507"], "kind": "transcription", "backend": "voxtral", "about": "writes down speech in 8 languages",
-      "from": ["mistralai/Voxtral-Mini-3B-2507"], "repo": "cstr/voxtral-mini-3b-2507-GGUF" }
+      "from": ["mistralai/Voxtral-Mini-3B-2507"], "repo": "cstr/voxtral-mini-3b-2507-GGUF", "with": [{ "role": "language", "repo": "ggerganov/whisper.cpp", "file": "ggml-tiny-q5_1.bin" }] }
   ]
 }

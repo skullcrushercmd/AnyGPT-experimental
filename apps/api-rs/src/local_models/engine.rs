@@ -284,7 +284,8 @@ impl Engine {
             let file = std::path::absolute(&file).unwrap_or(file);
             pictures_launch(&self.config.downloads, &self.machine.devices, start, port, &file, &empty)?
         } else {
-            speech_launch(&self.config.downloads, &self.machine.devices, start, port, key, &empty)?
+            let words = programs::words_folder(&self.config);
+            speech_launch(&self.config.downloads, &self.machine.devices, start, port, key, &std::path::absolute(&words).unwrap_or(words))?
         };
         // The libraries of one are good for the others: only the largest brings all of CUDA.
         let more = std::env::var_os("LD_LIBRARY_PATH").unwrap_or_default();
@@ -416,15 +417,19 @@ fn pictures_launch(downloads: &Path, devices: &[Gpu], start: &Start, port: u16, 
     Ok(Launch { args, ..Launch::default() })
 }
 
-fn speech_launch(downloads: &Path, devices: &[Gpu], start: &Start, port: u16, key: &str, empty: &Path) -> Result<Launch, String> {
+fn speech_launch(downloads: &Path, devices: &[Gpu], start: &Start, port: u16, key: &str, words: &Path) -> Result<Launch, String> {
     let (record, family) = known(start)?;
     let mut args: Vec<OsString> = ["--server", "--host", "127.0.0.1", "--port", &port.to_string(), "--punc-model", "none", "--no-warmup"].iter().map(OsString::from).collect();
     let mut arg = |name: &str, value: OsString| args.extend([OsString::from(name), value]);
-    arg("--cache-dir", empty.into());
+    arg("--cache-dir", words.into());
     let model = record.part("model").ok_or("its record names no model file")?;
     arg("-m", part_path(downloads, model)?.into());
     if let Some(backend) = family.and_then(|f| f.backend.as_deref()) {
         arg("--backend", backend.into());
+    }
+    // Tells the language of a recording to models that must be told.
+    if let Some(language) = record.part("language") {
+        arg("--lid-model", part_path(downloads, language)?.into());
     }
     if let Some(codec) = record.part("codec") {
         arg("--codec-model", part_path(downloads, codec)?.into());
@@ -454,7 +459,7 @@ fn speech_launch(downloads: &Path, devices: &[Gpu], start: &Start, port: u16, ke
     let var = |k: &str, v: &str| (k.to_string(), v.to_string());
     // All its files are here. What it might want to load by itself doesn't get through.
     let nowhere = "http://127.0.0.1:9";
-    let env = vec![var("CRISPASR_API_KEYS", key), var("https_proxy", nowhere), var("http_proxy", nowhere), var("all_proxy", nowhere)];
+    let env = vec![var("CRISPASR_API_KEYS", key), var("CRISPASR_CACHE_DIR", &words.to_string_lossy()), var("https_proxy", nowhere), var("http_proxy", nowhere), var("all_proxy", nowhere)];
     Ok(Launch { args, env, ..Launch::default() })
 }
 
