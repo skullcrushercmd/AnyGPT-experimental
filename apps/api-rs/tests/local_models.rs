@@ -650,14 +650,27 @@ mod hugging_face {
 }
 
 impl Lab {
+    /// Admins may ask ten times a second.
     async fn get(&self, g: &Gateway, key: &str, path: &str) -> (u16, String, Vec<u8>) {
-        let r = self.http.get(format!("http://127.0.0.1:{}{path}", g.port)).bearer_auth(key).send().await.unwrap();
+        let r = loop {
+            let r = self.http.get(format!("http://127.0.0.1:{}{path}", g.port)).bearer_auth(key).send().await.unwrap();
+            if r.status().as_u16() != 429 {
+                break r;
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        };
         let kind = r.headers().get("content-type").map(|v| v.to_str().unwrap().to_string()).unwrap_or_default();
         (r.status().as_u16(), kind, r.bytes().await.unwrap().to_vec())
     }
 
     async fn admin(&self, g: &Gateway, page: &str, body: Value) -> (u16, Value) {
-        self.post(g, ADMIN_KEY, &format!("/api/admin/local-models/{page}"), body).await
+        loop {
+            let (status, v) = self.post(g, ADMIN_KEY, &format!("/api/admin/local-models/{page}"), body.clone()).await;
+            if status != 429 {
+                return (status, v);
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
     }
 
     async fn pull(&self, g: &Gateway, what: &str) -> String {

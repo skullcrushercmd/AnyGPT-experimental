@@ -114,6 +114,62 @@ jobs:
                   name: measurements-${{ matrix.build }}
                   path: ${{ runner.temp }}/*.json
 
+    build:
+        name: Build for the pulled models
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v4
+            - uses: dtolnay/rust-toolchain@stable
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: apps/api-rs
+                  shared-key: release
+                  cache-on-failure: true
+            - name: Build
+              working-directory: apps/api-rs
+              run: cargo build --release --bin local_models --bin anygpt-api
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: programs
+                  path: |
+                      apps/api-rs/target/release/anygpt-api
+                      apps/api-rs/target/release/local_models
+
+    pulled-models:
+        name: Pull and run (${{ matrix.kind }})
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                kind: [plans, text, pictures, speech, video]
+        env:
+            LOCAL_MODELS_USUAL_PLACES: '0'
+            LOCAL_MODELS_CONTEXT: '4096'
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/download-artifact@v4
+              with:
+                  name: programs
+                  path: programs
+            - name: Get llama-server
+              env:
+                  GITHUB_TOKEN: ${{ github.token }}
+              run: LLAMA_BUILD=cpu bash apps/api-rs/scripts/local-models.sh install
+            - name: Pull and use them
+              run: |
+                  chmod +x programs/*
+                  export LOCAL_MODELS_LLAMA_SERVER="$PWD/apps/api/.control-plane/local-models/llama.cpp/llama-server"
+                  python3 -u apps/api-rs/tests/local_media_real.py programs/anygpt-api ${{ matrix.kind }} --out "$RUNNER_TEMP/made"
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: made-${{ matrix.kind }}
+                  path: ${{ runner.temp }}/made
+                  if-no-files-found: ignore
+
     nvidia-build:
         name: The NVIDIA build installs
         runs-on: ubuntu-latest

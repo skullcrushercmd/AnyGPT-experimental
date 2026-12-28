@@ -34,7 +34,7 @@ use super::media::{self, Form};
 use super::programs;
 use super::pull::{self, Wish};
 use super::pulls::{self, Pulls};
-use super::scheduler::{Fail, Lease, Model, Options, Scheduler};
+use super::scheduler::{Fail, Model, Options, Scheduler};
 use super::store::{self, Kind};
 use super::videos::Videos;
 use super::{pictures, speech, Link, Listed};

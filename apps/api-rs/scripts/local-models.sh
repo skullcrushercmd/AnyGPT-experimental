@@ -1,9 +1,19 @@
 #!/usr/bin/env bash
 # Local models on this machine's GPU.
 #
-#   local-models.sh install          get llama-server (llama.cpp) for this GPU
+#   local-models.sh pull MODEL       get a model and everything it needs, for AnyGPT to serve
+#   local-models.sh search WORDS     look for models (--kind text|image|video|speech|transcription)
+#   local-models.sh list             show what was pulled
+#   local-models.sh remove NAME      delete a model that was pulled
 #   local-models.sh check            show the GPU and the models that were found
 #   local-models.sh test [models]    measure how fast AnyGPT switches between models
+#   local-models.sh install          get llama-server (llama.cpp) for this GPU
+#
+# MODEL is a name from `search` (z-image-turbo, whisper-large-v3-turbo, kokoro), any GGUF
+# repository of Hugging Face (unsloth/Qwen3-8B-GGUF, or with a version: ...:Q5_K_M), a
+# link to one, or a name of Ollama's library (llama3.2:3b). `pull --plan MODEL` only says
+# what it would download. A model whose owner asks for it needs your Hugging Face token,
+# as HF_TOKEN in apps/api/.env.
 #
 # `test` installs llama-server when it is missing, builds AnyGPT, and measures with two
 # of your models (the two smallest, unless you name them). With fewer than two on the
@@ -139,6 +149,13 @@ build() {
     (cd "$rust" && cargo build --release --bin local_models --bin anygpt-api)
 }
 
+# The small program is enough to get models. Cargo sees by itself when nothing changed.
+build_tool() {
+    need cargo "Get Rust from https://rustup.rs first."
+    [ -x "$rust/target/release/local_models" ] || say "Building AnyGPT's tool for local models (only the first time) ..." >&2
+    (cd "$rust" && cargo build --release --quiet --bin local_models)
+}
+
 local_models() {
     (cd "$api" && LOCAL_MODELS_STATE_DIR="$state" "$rust/target/release/local_models" "$@")
 }
@@ -154,6 +171,16 @@ small_models() {
 
 case "${1:-}" in
     install) install ;;
+    pull)
+        # The programs for pictures and speech come with the first model that needs them.
+        have_server || install
+        build_tool
+        local_models "$@"
+        ;;
+    search | list | remove)
+        build_tool
+        local_models "$@"
+        ;;
     check)
         have_server || install
         build
@@ -170,7 +197,7 @@ case "${1:-}" in
         say "Everything above is also in $result.txt."
         ;;
     *)
-        sed -n '2,14s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+        sed -n '2,25s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
         exit 2
         ;;
 esac
