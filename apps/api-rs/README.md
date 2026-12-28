@@ -24,6 +24,97 @@ systemd units for the binary are in [`deploy/`](deploy) (`Type=notify` with a
 watchdog). `CLUSTER_WORKERS=N` sets the number of worker threads in one process;
 `CLUSTER_MODE=process` runs N processes behind `SO_REUSEPORT` like the Bun launcher.
 
+## Local models
+
+AnyGPT can run models you downloaded on this machine's GPU and serve them like any other
+model: same routes, keys, plans and limits, streaming included.
+
+```bash
+apps/api-rs/scripts/local-models.sh install   # gets llama-server (llama.cpp) for your GPU
+echo LOCAL_MODELS=1 >> apps/api/.env          # then start AnyGPT as usual
+```
+
+They are in `/v1/models` as `local/<file name>`, for example
+`local/qwen3-8b-q4_k_m`. AnyGPT finds GGUF files where Hugging Face, llama.cpp, LM Studio,
+Ollama, Jan and GPT4All keep them, in `~/models`, and in the folders of
+`LOCAL_MODELS_DIRS`. New downloads show up within 30 seconds.
+
+**Switching.** Ask for another model and AnyGPT makes room for it:
+
+- Models that fit together stay on the GPU together; nothing is moved for them.
+- A request that is being answered is always finished first. New ones wait their turn.
+- With an NVIDIA GPU on Linux (driver 570 or later), a model that makes way moves to
+  system memory and comes back from there, with what it had already read. Elsewhere it is
+  stopped and loaded again from its file, which the system usually still has in memory.
+- When models have been taking turns, one that is idle for 5 seconds makes way ahead of
+  time. A model you stay with is left where it is.
+
+`scripts/local-models.sh test` measures this on your machine, with your models.
+
+A model that is too big for the GPU gets a smaller context first, then shares the work
+with the processor. One that can't run at all, or doesn't load, answers with an error
+that says why; everything else goes on.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LOCAL_MODELS` | off | `1` turns local models on (so does `LOCAL_MODELS_DIRS`) |
+| `LOCAL_MODELS_DIRS` | | folders to look in, separated by `:` or `,` |
+| `LOCAL_MODELS_USUAL_PLACES` | `1` | `0` looks in those folders only |
+| `LOCAL_MODELS_CONTEXT` | `32768` | context to aim for, in tokens |
+| `LOCAL_MODELS_ARGS` | | more arguments for `llama-server`; `LLAMA_ARG_*` variables work too |
+| `LOCAL_MODELS_LLAMA_SERVER` | found by itself | path of `llama-server` |
+| `LOCAL_MODELS_DEVICES` | all | GPUs to use, such as `CUDA0,CUDA1` |
+| `LOCAL_MODELS_GPU_MEMORY_GB` | what is free | most memory to use on each GPU |
+| `LOCAL_MODELS_GPU_RESERVE_GB` | `0.3` | memory to leave free on each GPU |
+| `LOCAL_MODELS_MAX_LOADED` | `0` | most models on the GPU at once (0 = as many as fit) |
+| `LOCAL_MODELS_PARK` | `1` | `0` never moves models to system memory |
+| `LOCAL_MODELS_PARK_IDLE_MS` | `5000` | when an idle model makes way ahead of time (0 = never) |
+| `LOCAL_MODELS_RAM_RESERVE_GB` | 10%, at least 2 | system memory to leave free |
+| `LOCAL_MODELS_IDLE_MINUTES` | `30` | clears any idle model off the GPU (0 = never) |
+| `LOCAL_MODELS_CPU_OFFLOAD` | `1` | `0` refuses models that don't fit on the GPU |
+| `LOCAL_MODELS_QUEUE_TIMEOUT_MS` | 10 min | longest wait for a model |
+| `LOCAL_MODELS_REQUEST_TIMEOUT_MS` | 30 min | longest request, waiting included |
+| `LOCAL_MODELS_PRELOAD` | | models to load at the start |
+| `LOCAL_MODELS_PREFIX` | `local/` | what the names start with |
+| `LOCAL_MODELS_SCAN_SECONDS` | `30` | how often to look for new files (0 = only at the start) |
+| `LOCAL_MODELS_PORT` | any | port of the internal endpoint on 127.0.0.1 |
+| `LOCAL_MODELS_STATE_DIR` | `.control-plane/local-models` | lock, measurements, `llama.cpp` |
+| `LOCAL_MODELS_FILE` | `local-models.json` | settings of single models |
+
+`local-models.json`, next to `.env`, is optional:
+
+```json
+{
+  "models": {
+    "qwen3-8b-q4_k_m": { "context": 65536, "aliases": ["fast"], "keep": true },
+    "gemma-3-27b-it-q4_k_m": { "args": ["--temp", "0.7"], "capabilities": ["text", "image_input"] },
+    "old-model-q4_0": { "hidden": true },
+    "my-vllm-model": {
+      "command": ["vllm", "serve", "/models/My-Model", "--port", "{port}", "--host", "127.0.0.1"],
+      "memory_gb": 20, "upstream_model": "/models/My-Model", "context": 32768
+    }
+  }
+}
+```
+
+`keep` leaves a model on the GPU while it is idle. `command` runs another server for a
+model, such as vLLM for safetensors files: anything with the OpenAI API and `/health`.
+
+Admin routes: `GET /api/admin/local-models` (GPU, where each model is, the last
+switches), `POST /api/admin/local-models/load` and `/unload` with `{"model": "..."}`,
+`POST /api/admin/local-models/rescan`.
+
+Good to know:
+
+- Windows: run AnyGPT in WSL2. Whether models can wait in system memory there depends on
+  the driver; when it says no, they are loaded from their files instead.
+- Several AnyGPT processes on one machine share the GPU: one runs the models, the others
+  send their requests to it.
+- Local models are only listed by the AnyGPT that has them. They aren't written to
+  `models.json`, `providers.json` or Redis, and they cost nothing in the usage figures.
+- As a systemd service, AnyGPT needs [`deploy/local-models.conf`](deploy/local-models.conf)
+  to reach the GPU. In a container it needs the GPU (`--gpus all`) and `llama-server`.
+
 ## Tests
 
 ```bash

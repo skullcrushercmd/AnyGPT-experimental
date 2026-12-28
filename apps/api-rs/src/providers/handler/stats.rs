@@ -235,6 +235,10 @@ fn set_extra_num(m: &mut Model, key: &str, v: f64) {
 impl MessageHandler {
     /// `updateStatsInBackground(...)`
     pub(crate) fn update_stats_in_background(self: &Arc<Self>, provider_id: &str, model_id: &str, response_entry: Option<Value>, is_error: bool, attempt_error: Option<Value>) {
+        if provider_id == crate::local_models::PROVIDER_ID && crate::local_models::link().is_some() {
+            // The models on this machine aren't stored with the other providers.
+            return;
+        }
         let queues = stats_queue_count();
         let index = get_provider_stats_queue_index(provider_id, model_id, queues);
         let (pending, dropped) = {

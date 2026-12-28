@@ -19,7 +19,7 @@ use tokio::time::Instant;
 use super::child::{Child, Launch};
 use super::config::Config;
 use super::gpu::{self, Gpu};
-use super::park::{self, Move, ParkError};
+use super::park::{Helper, Move, ParkError};
 use super::scheduler::{Memory, Model, Ops, Running, Start, StartError};
 
 const PROGRAM: &str = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
@@ -92,7 +92,8 @@ pub fn find_server(config: &Config) -> Result<PathBuf, String> {
         dirs.push(Path::new(&home).join(".local/bin"));
     }
     dirs.extend(["/usr/local/bin", "/opt/homebrew/bin", "/opt/llama.cpp"].map(PathBuf::from));
-    dirs.iter().map(|d| d.join(PROGRAM)).find(|p| p.is_file()).ok_or_else(|| "llama-server isn't installed; `apps/api-rs/scripts/local-models.sh install` gets it".to_string())
+    let found = dirs.iter().map(|d| d.join(PROGRAM)).find(|p| p.is_file());
+    found.map(|p| std::path::absolute(&p).unwrap_or(p)).ok_or_else(|| "llama-server isn't installed; `apps/api-rs/scripts/local-models.sh install` gets it".to_string())
 }
 
 fn is_integrated(label: &str) -> bool {
@@ -105,8 +106,16 @@ pub fn system_memory() -> (u64, u64) {
     #[cfg(target_os = "linux")]
     {
         let text = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
-        let total = gpu::meminfo(&text, "MemTotal").unwrap_or(0);
-        let free = gpu::meminfo(&text, "MemAvailable").unwrap_or(0);
+        let (total, free) = match (gpu::meminfo(&text, "MemTotal"), gpu::meminfo(&text, "MemAvailable")) {
+            (Some(total), Some(free)) => (total, free),
+            // A service can be kept from that file. This one knows no caches: less is free.
+            _ => {
+                // SAFETY: sysinfo only writes into the provided struct.
+                let mut info: libc::sysinfo = unsafe { std::mem::zeroed() };
+                let unit = if unsafe { libc::sysinfo(&mut info) } == 0 { u64::from(info.mem_unit.max(1)) } else { 0 };
+                (info.totalram * unit, (info.freeram + info.bufferram) * unit)
+            }
+        };
         let number = |p: &str| std::fs::read_to_string(p).ok().and_then(|t| t.trim().parse::<u64>().ok());
         if let (Some(most), Some(used)) = (number("/sys/fs/cgroup/memory.max"), number("/sys/fs/cgroup/memory.current")) {
             // What is cached from files can be given back.
@@ -180,6 +189,7 @@ pub struct Engine {
     http: reqwest::Client,
     children: Mutex<HashMap<u64, Option<Child>>>,
     parking: AtomicBool,
+    helper: Arc<Helper>,
     ram_reserve: u64,
     measured: Mutex<HashMap<String, Measured>>,
     measured_file: PathBuf,
@@ -195,6 +205,7 @@ impl Engine {
             http: reqwest::Client::builder().no_proxy().connect_timeout(Duration::from_secs(2)).build().unwrap_or_default(),
             children: Mutex::new(HashMap::new()),
             parking: AtomicBool::new(parking),
+            helper: Arc::default(),
             ram_reserve: config.ram_reserve.unwrap_or_else(|| (total / 10).max(2 << 30)),
             measured: Mutex::new(measured),
             measured_file,
@@ -242,7 +253,7 @@ impl Engine {
         if child.ended().is_some() {
             return Err(gone());
         }
-        let result = park::move_process(what, child.pid, Duration::from_secs(120)).await;
+        let result = self.helper.run(what, child.pid, Duration::from_secs(120)).await;
         if let Err(e) = &result {
             if e.unsupported && self.parking.swap(false, Ordering::Relaxed) {
                 tracing::warn!("[LocalModels] Models can't be parked in system memory here ({e}). Switching starts them from their files.");
@@ -359,6 +370,10 @@ impl Ops for Engine {
     async fn start(&self, start: &Start) -> Result<Running, StartError> {
         let error = |message: String| StartError { out_of_memory: false, message };
         self.children.lock().insert(start.serial, None);
+        if self.can_park() {
+            let helper = self.helper.clone();
+            tokio::spawn(async move { helper.warm().await });
+        }
         let model = &start.model;
         // Slow disks are given their time.
         let limit = Duration::from_secs(120 + model.found.bytes / (40 << 20));

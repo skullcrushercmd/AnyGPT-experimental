@@ -200,9 +200,15 @@ async fn bench(mut config: Config, names: Vec<String>, rounds: usize, file: Opti
     let mut after_pause: Vec<Times> = models.iter().map(|_| Times::default()).collect();
     let parks = status().await["parking"] == json!(true) && park_idle > 0;
     if parks {
-        for (i, (id, _)) in models.iter().enumerate() {
-            tokio::time::sleep(Duration::from_millis(park_idle + 2_000)).await;
-            after_pause[i].0.push(ask(&link, id, hello, 1).await?.first_ms);
+        // The first round shows it that models take turns.
+        for round in 0..3 {
+            for (i, (id, _)) in models.iter().enumerate() {
+                tokio::time::sleep(Duration::from_millis(park_idle + 2_000)).await;
+                let a = ask(&link, id, hello, 1).await?;
+                if round > 0 {
+                    after_pause[i].0.push(a.first_ms);
+                }
+            }
         }
     }
     let mut speed = Vec::new();

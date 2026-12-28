@@ -4,12 +4,17 @@
 //! program itself keeps running and doesn't notice. Coming back is one copy over PCIe,
 //! with the context the model had already read still in place.
 //!
-//! The calls are made by a short-lived copy of this program (`--gpu-process park <pid>`),
-//! never by the gateway itself: whatever happens in the driver can't take the gateway
-//! down, and a call that hangs can be ended.
+//! The calls are made by a copy of this program (`--gpu-process`), never by the gateway
+//! itself: whatever happens in the driver can't take the gateway down, and a call that
+//! hangs can be ended.
 
 use std::ffi::{c_int, c_uint, c_void, CString};
+use std::process::Stdio;
 use std::time::Duration;
+
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
+use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::sync::Mutex;
 
 /// The first argument that turns this program into the helper.
 pub const HELPER_FLAG: &str = "--gpu-process";
@@ -124,14 +129,15 @@ impl Driver {
         Err("parking models needs Linux and an NVIDIA GPU".into())
     }
 
+    /// Has to succeed once before the first move.
+    fn start(&self) -> c_int {
+        // SAFETY: takes no pointers.
+        unsafe { (self.init)(0) }
+    }
+
     fn run(&self, what: Move, pid: c_int) -> (u8, String) {
         // SAFETY: called with a process id and arguments of the documented layout, or none.
         unsafe {
-            let ready = (self.init)(0);
-            if ready != 0 {
-                let code = if what == Move::Park { UNSUPPORTED } else { BROKEN };
-                return (code, format!("the NVIDIA driver didn't start (error {ready})"));
-            }
             match what {
                 Move::Park => {
                     let mut args = LockArgs { timeout_ms: LOCK_TIMEOUT_MS, reserved: [0; 15] };
@@ -169,61 +175,113 @@ impl Driver {
     }
 }
 
-/// When the program was started as the helper: do that one thing and return its exit
-/// code. `None` for a normal start.
-pub fn helper_main(args: impl Iterator<Item = String>) -> Option<u8> {
-    let args: Vec<String> = args.skip(1).take(3).collect();
-    if args.first().map(String::as_str) != Some(HELPER_FLAG) {
+/// When the program was started as the helper: takes one move per line (`park 123`) until
+/// its input ends, and answers each with a code and what went wrong. `None` for a normal
+/// start. It stays, because setting up the driver takes longer than some moves.
+pub fn helper_main(mut args: impl Iterator<Item = String>) -> Option<u8> {
+    if args.nth(1).as_deref() != Some(HELPER_FLAG) {
         return None;
     }
-    let what = match args.get(1).map(String::as_str) {
-        Some("park") => Move::Park,
-        Some("wake") => Move::Wake,
-        _ => {
-            eprintln!("expected park or wake");
-            return Some(UNCHANGED);
+    let driver = Driver::load();
+    let ready = driver.as_ref().ok().map(Driver::start);
+    let input = std::io::stdin();
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match input.read_line(&mut line) {
+            Ok(0) | Err(_) => return Some(0),
+            Ok(_) => {}
         }
-    };
-    let Some(pid) = args.get(2).and_then(|p| p.parse::<c_int>().ok()).filter(|p| *p > 1) else {
-        eprintln!("expected a process id");
-        return Some(UNCHANGED);
-    };
-    let (code, message) = match Driver::load() {
-        Ok(driver) => driver.run(what, pid),
-        Err(e) => (UNSUPPORTED, e),
-    };
-    if !message.is_empty() {
-        eprintln!("{message}");
+        let (code, message) = match (parse(&line), &driver, ready) {
+            (None, _, _) => (UNCHANGED, "expected `park` or `wake` and a process id".to_string()),
+            (Some(_), Err(e), _) => (UNSUPPORTED, e.clone()),
+            (Some((what, _)), _, Some(error)) if error != 0 => {
+                (if what == Move::Park { UNSUPPORTED } else { BROKEN }, format!("the NVIDIA driver didn't start (error {error})"))
+            }
+            (Some((what, pid)), Ok(driver), _) => driver.run(what, pid),
+        };
+        println!("{code} {}", message.replace('\n', " "));
     }
-    Some(code)
+}
+
+fn parse(line: &str) -> Option<(Move, c_int)> {
+    let (what, pid) = line.trim().split_once(' ')?;
+    let what = [Move::Park, Move::Wake].into_iter().find(|m| m.word() == what)?;
+    Some((what, pid.parse().ok().filter(|p| *p > 1)?))
 }
 
 // ---------------------------------------------------------------------------
 // The gateway's side
 // ---------------------------------------------------------------------------
 
-fn outcome(what: Move, code: Option<i32>, stderr: &str) -> Result<(), ParkError> {
-    let said = stderr.lines().rev().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").to_string();
-    let message = if said.is_empty() { format!("could not {} the model (exit {code:?})", what.word()) } else { said };
-    match code {
-        Some(0) => Ok(()),
-        Some(c) if c == i32::from(UNSUPPORTED) => Err(ParkError { unsupported: true, broken: what == Move::Wake, message }),
-        Some(c) if c == i32::from(UNCHANGED) => Err(ParkError { unsupported: false, broken: what == Move::Wake, message }),
-        _ => Err(ParkError { unsupported: false, broken: true, message }),
+fn outcome(what: Move, answer: &str) -> Result<(), ParkError> {
+    let (code, message) = answer.trim().split_once(' ').unwrap_or((answer.trim(), ""));
+    let code = code.parse::<u8>().unwrap_or(BROKEN);
+    if code == DONE {
+        return Ok(());
     }
+    let message = if message.is_empty() { format!("the driver could not {} the model", what.word()) } else { message.to_string() };
+    // A model that can't come back is lost, whatever the reason.
+    Err(ParkError { unsupported: code == UNSUPPORTED, broken: what == Move::Wake || !matches!(code, UNSUPPORTED | UNCHANGED), message })
 }
 
-/// Copies the model of process `pid` to system memory, or back.
-pub async fn move_process(what: Move, pid: u32, limit: Duration) -> Result<(), ParkError> {
-    // `/proc/self/exe` still works when the program's file was replaced by an update.
-    let program = if cfg!(target_os = "linux") { "/proc/self/exe".into() } else { std::env::current_exe().unwrap_or_default() };
-    let mut command = tokio::process::Command::new(&program);
-    command.arg(HELPER_FLAG).arg(what.word()).arg(pid.to_string());
-    command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
-    match tokio::time::timeout(limit, command.output()).await {
-        Ok(Ok(out)) => outcome(what, out.status.code(), &String::from_utf8_lossy(&out.stderr)),
-        Ok(Err(e)) => Err(ParkError { unsupported: true, broken: what == Move::Wake, message: format!("the helper didn't start: {e}") }),
-        Err(_) => Err(ParkError { unsupported: false, broken: true, message: format!("the driver took more than {} s to {} the model", limit.as_secs(), what.word()) }),
+struct Process {
+    input: ChildStdin,
+    output: Lines<BufReader<ChildStdout>>,
+    _child: Child,
+}
+
+/// The helper process, started when it is needed first. One move at a time.
+#[derive(Default)]
+pub struct Helper {
+    process: Mutex<Option<Process>>,
+}
+
+impl Helper {
+    fn spawn() -> std::io::Result<Process> {
+        // `/proc/self/exe` still works when the program's file was replaced by an update.
+        let program = if cfg!(target_os = "linux") { "/proc/self/exe".into() } else { std::env::current_exe()? };
+        let mut command = Command::new(program);
+        command.arg(HELPER_FLAG).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
+        #[cfg(unix)]
+        command.process_group(0);
+        let mut child = command.spawn()?;
+        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else { return Err(std::io::Error::other("no pipes")) };
+        Ok(Process { input, output: BufReader::new(output).lines(), _child: child })
+    }
+
+    /// Starts it ahead of the first move.
+    pub async fn warm(&self) {
+        let mut process = self.process.lock().await;
+        if process.is_none() {
+            *process = Self::spawn().ok();
+        }
+    }
+
+    /// Copies the model of process `pid` to system memory, or back.
+    pub async fn run(&self, what: Move, pid: u32, limit: Duration) -> Result<(), ParkError> {
+        let mut place = self.process.lock().await;
+        if place.is_none() {
+            match Self::spawn() {
+                Ok(p) => *place = Some(p),
+                Err(e) => return Err(ParkError { unsupported: true, broken: what == Move::Wake, message: format!("the helper didn't start: {e}") }),
+            }
+        }
+        // Taken out: when this is cancelled or fails, the next move gets a new helper.
+        let Some(mut process) = place.take() else { return Err(ParkError { unsupported: false, broken: true, message: "no helper".into() }) };
+        let ask = async {
+            process.input.write_all(format!("{} {pid}\n", what.word()).as_bytes()).await?;
+            process.input.flush().await?;
+            process.output.next_line().await
+        };
+        match tokio::time::timeout(limit, ask).await {
+            Ok(Ok(Some(answer))) => {
+                *place = Some(process);
+                outcome(what, &answer)
+            }
+            Ok(_) => Err(ParkError { unsupported: false, broken: true, message: "the helper ended".into() }),
+            Err(_) => Err(ParkError { unsupported: false, broken: true, message: format!("the driver took more than {} s to {} the model", limit.as_secs(), what.word()) }),
+        }
     }
 }
 
@@ -234,18 +292,27 @@ mod tests {
     #[test]
     fn a_normal_start_is_not_the_helper() {
         assert_eq!(helper_main(["anygpt-api".to_string()].into_iter()), None);
-        assert_eq!(helper_main(["x".to_string(), HELPER_FLAG.into(), "dance".into(), "5".into()].into_iter()), Some(UNCHANGED));
-        assert_eq!(helper_main(["x".to_string(), HELPER_FLAG.into(), "park".into(), "-5".into()].into_iter()), Some(UNCHANGED));
+        assert_eq!(helper_main(["x".to_string(), "bench".into()].into_iter()), None);
+    }
+
+    #[test]
+    fn moves() {
+        assert_eq!(parse("park 123\n"), Some((Move::Park, 123)));
+        assert_eq!(parse("wake 5"), Some((Move::Wake, 5)));
+        for wrong in ["", "park", "park -5", "park 1", "park 0", "dance 5", "park 12x"] {
+            assert_eq!(parse(wrong), None, "{wrong}");
+        }
+        assert_eq!(std::mem::size_of::<LockArgs>(), 64);
     }
 
     #[test]
     fn outcomes() {
-        assert_eq!(outcome(Move::Park, Some(0), ""), Ok(()));
-        let e = outcome(Move::Park, Some(3), "noise\nthe driver is too old\n\n").unwrap_err();
+        assert_eq!(outcome(Move::Park, "0 "), Ok(()));
+        let e = outcome(Move::Park, "3 the driver is too old").unwrap_err();
         assert_eq!((e.unsupported, e.broken, e.message.as_str()), (true, false, "the driver is too old"));
-        assert!(!outcome(Move::Park, Some(4), "").unwrap_err().broken);
-        assert!(outcome(Move::Wake, Some(4), "").unwrap_err().broken);
-        assert!(outcome(Move::Park, None, "").unwrap_err().broken);
-        assert_eq!(std::mem::size_of::<LockArgs>(), 64);
+        assert!(!outcome(Move::Park, "4 busy").unwrap_err().broken);
+        assert!(outcome(Move::Wake, "4 busy").unwrap_err().broken);
+        assert!(outcome(Move::Park, "5").unwrap_err().broken);
+        assert!(outcome(Move::Park, "what?").unwrap_err().broken);
     }
 }

@@ -35,6 +35,7 @@ const MEMORY_AGE_MS: u64 = 30_000;
 /// What a program needs on the GPU besides what the engine reports.
 const PROGRAM_BYTES: u64 = 450 * MIB;
 const SWITCHES_KEPT: usize = 100;
+const PAUSES_KEPT: usize = 6;
 
 /// A model that can be served.
 #[derive(Debug, Clone, PartialEq)]
@@ -260,6 +261,34 @@ struct State {
     serial: u64,
     closing: bool,
     switches: VecDeque<Value>,
+    /// The model of the last request, and when the GPU was last busy.
+    last: Option<String>,
+    busy_at: u64,
+    /// For the last pauses: was the next request for another model?
+    turns: VecDeque<bool>,
+}
+
+impl State {
+    /// Remembers whether a pause was followed by a request for another model.
+    fn note_turn(&mut self, id: &str, now: u64, pause_ms: u64) {
+        let quiet = self.entries.values().all(|e| e.in_flight == 0 && e.waiters.is_empty());
+        if let Some(last) = self.last.as_deref().filter(|_| quiet && pause_ms > 0 && now >= self.busy_at + pause_ms) {
+            if self.turns.len() >= PAUSES_KEPT {
+                self.turns.pop_front();
+            }
+            self.turns.push_back(last != id);
+        }
+        if self.last.as_deref() != Some(id) {
+            self.last = Some(id.to_string());
+        }
+    }
+
+    /// Whether another model is as likely to be next as the one that is up. Only then is
+    /// it worth clearing the GPU ahead of time.
+    fn takes_turns(&self) -> bool {
+        let others = self.turns.iter().filter(|t| **t).count();
+        others > 0 && others * 2 >= self.turns.len()
+    }
 }
 
 pub struct Scheduler {
@@ -322,6 +351,9 @@ impl Scheduler {
                 serial: 0,
                 closing: false,
                 switches: VecDeque::new(),
+                last: None,
+                busy_at: 0,
+                turns: VecDeque::new(),
             }),
             devices: memory.len(),
             begin: Instant::now(),
@@ -380,7 +412,11 @@ impl Scheduler {
             if st.closing {
                 return Err(Fail::closing());
             }
-            let Some(e) = st.entries.get_mut(id).filter(|e| !e.gone) else { return Err(Fail::unknown(id)) };
+            if st.entries.get(id).map_or(true, |e| e.gone) {
+                return Err(Fail::unknown(id));
+            }
+            st.note_turn(id, now, self.options.park_idle_ms);
+            let Some(e) = st.entries.get_mut(id) else { return Err(Fail::unknown(id)) };
             if let (Phase::Ready, false, Some(running)) = (e.phase, e.held, &e.running) {
                 e.in_flight += 1;
                 e.leave = e.next.is_some();
@@ -429,6 +465,7 @@ impl Scheduler {
             e.in_flight = e.in_flight.saturating_sub(1);
             e.last_used = now;
         }
+        st.busy_at = now;
         self.tick_locked(&mut st);
     }
 
@@ -527,6 +564,7 @@ impl Scheduler {
         let ram_free = self.ops.ram_free();
         let can_park = self.options.park && self.ops.can_park();
         let capacity = st.capacity.clone();
+        let takes_turns = st.takes_turns();
         let mut slots = Vec::with_capacity(st.entries.len());
         for e in st.entries.values_mut() {
             let mut want = None;
@@ -551,7 +589,7 @@ impl Scheduler {
                 can_park: can_park && e.park_failures < 2 && !e.model.custom() && !e.leave,
                 pinned: e.model.settings.keep,
                 held: e.held,
-                contended: e.contended_at.is_some_and(|at| now < at + CONTENTION_MS),
+                contended: takes_turns && e.contended_at.is_some_and(|at| now < at + CONTENTION_MS),
                 want,
             });
         }
@@ -1128,15 +1166,37 @@ mod tests {
         ask(&f, &s, "a", 10).await.unwrap();
         assert_eq!(ask(&f, &s, "b", 10).await.unwrap(), 3_700);
         assert_eq!(ask(&f, &s, "a", 10).await.unwrap(), 1_400);
-        // Left alone for a while it is parked ahead of time: only the way back is left.
+        // Nothing says yet that the other one comes next after a pause.
         tokio::time::sleep(Duration::from_millis(6_000)).await;
-        assert_eq!(s.phase("a"), Phase::Parked);
-        assert_eq!(ask(&f, &s, "b", 10).await.unwrap(), 700);
+        assert_eq!(s.phase("a"), Phase::Ready);
+        assert_eq!(ask(&f, &s, "b", 10).await.unwrap(), 1_400);
+        // Now it does: `b` is parked ahead of time, and only the way back is left.
+        tokio::time::sleep(Duration::from_millis(6_000)).await;
+        assert_eq!(s.phase("b"), Phase::Parked);
+        assert_eq!(ask(&f, &s, "a", 10).await.unwrap(), 700);
         assert_eq!(f.starts.load(Ordering::SeqCst), 2);
         let status = s.status();
-        assert_eq!(status["models"][0]["state"], "in system memory");
+        assert_eq!(status["models"][1]["state"], "in system memory");
         assert_eq!(status["switches"][0]["from"], "memory");
         assert_eq!(status["switches"][0]["movedMs"], 700);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_model_somebody_stays_with_is_left_alone() {
+        let (f, s) = setup(24, true, options(), vec![model("a", 14), model("b", 14)]);
+        ask(&f, &s, "a", 10).await.unwrap();
+        ask(&f, &s, "b", 10).await.unwrap();
+        // A conversation with `b`, with time to read and to write in between.
+        for _ in 0..5 {
+            tokio::time::sleep(Duration::from_millis(20_000)).await;
+            assert_eq!(ask(&f, &s, "b", 2_000).await.unwrap(), 0);
+        }
+        // One look at the other model doesn't change that.
+        tokio::time::sleep(Duration::from_millis(20_000)).await;
+        ask(&f, &s, "a", 10).await.unwrap();
+        ask(&f, &s, "b", 10).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20_000)).await;
+        assert_eq!(s.phase("b"), Phase::Ready);
     }
 
     #[tokio::test(start_paused = true)]
