@@ -51,7 +51,7 @@ pub fn shown(plan: &Plan, config: &Config, machine: &Machine) -> Value {
 
 /// Gets the program first: it's the smaller download, and without it the model is no use.
 pub async fn run(hub: &Hub, plan: &Plan, config: &Config, machine: &Machine, progress: &Arc<Progress>) -> Result<(), String> {
-    programs::install(hub, config, machine, plan.record.kind, progress).await?;
+    programs::install(hub, config, machine, &plan.record, progress).await?;
     pull::run(hub, plan, &config.downloads, progress).await
 }
 

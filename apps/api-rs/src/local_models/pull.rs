@@ -966,10 +966,15 @@ mod tests {
         }
         let kokoro = [
             repo("cstr/kokoro-82m-GGUF", "text-to-speech", "kokoro", &[("kokoro-82m-f16.gguf", 0.2), ("kokoro-82m-q8_0.gguf", 0.1)]),
-            repo("cstr/kokoro-voices-GGUF", "text-to-speech", "kokoro-voice", &[("kokoro-voice-af_heart.gguf", 0.01), ("kokoro-voice-xx.gguf", 0.01)]),
+            repo("cstr/kokoro-voices-GGUF", "text-to-speech", "kokoro-voice", &[("kokoro-voice-af_heart.gguf", 0.01), ("kokoro-voice-xx.gguf", 0.01), ("kokoro-voice-ef_dora.gguf", 0.01)]),
         ];
         let p = plan_in(CARD, "kokoro", &kokoro, &[]).await.unwrap();
-        assert_eq!(files(&p), [("model", "cstr/kokoro-82m-GGUF/kokoro-82m-q8_0.gguf"), ("voice", "cstr/kokoro-voices-GGUF/kokoro-voice-af_heart.gguf")]);
+        let voice = |v: &str| format!("cstr/kokoro-voices-GGUF/kokoro-voice-{v}.gguf");
+        assert_eq!(files(&p), [("model", "cstr/kokoro-82m-GGUF/kokoro-82m-q8_0.gguf"), ("voice", &voice("af_heart")), ("voice", &voice("ef_dora"))]);
+        // A model that can't tell a language by itself gets one that can.
+        let canary = [repo("cstr/canary-1b-v2-GGUF", "automatic-speech-recognition", "canary", &[("canary-1b-v2-q8_0.gguf", 1.0)]), repo("ggerganov/whisper.cpp", "automatic-speech-recognition", "", &[("ggml-tiny-q5_1.bin", 0.03)])];
+        let p = plan_in(CARD, "canary", &canary, &[]).await.unwrap();
+        assert_eq!(files(&p), [("model", "cstr/canary-1b-v2-GGUF/canary-1b-v2-q8_0.gguf"), ("language", "ggerganov/whisper.cpp/ggml-tiny-q5_1.bin")]);
         let tiny = repo("cstr/moonshine-tiny-GGUF", "automatic-speech-recognition", "moonshine", &[("moonshine-tiny-q8_0.gguf", 0.03), ("tokenizer.bin", 0.001)]);
         assert_eq!(plan_in(CARD, "cstr/moonshine-tiny-GGUF", &[tiny], &[]).await.unwrap().gets.len(), 2);
         let strange = repo("x/NewTTS-GGUF", "text-to-speech", "newtts", &[("NewTTS-Q8_0.gguf", 1.0)]);

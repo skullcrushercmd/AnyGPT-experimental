@@ -148,7 +148,8 @@ Good to know:
   also `mask` and `strength`, where the model can do it. Videos take `seconds`, `size` and
   `input_reference`, come as WebM, and are kept for a day.
 - Voices have the names the model gives them. OpenAI's names (`alloy`, ...) get the usual
-  one; an unknown name gets an error that lists them.
+  one; an unknown name gets an error that lists them. Requests can also say `language`
+  (`fr`), for speech as for transcription.
 - Making music or sounds and copying a voice don't work here yet.
 - The programs for pictures and videos need Ubuntu 24.04, Debian 13 or a newer system; the
   one for speech Ubuntu 22.04. Without a ready-made build, build them yourself and name them

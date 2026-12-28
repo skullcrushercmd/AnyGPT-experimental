@@ -81,6 +81,13 @@ pub struct Family {
     /// Width and height are multiples of this.
     #[serde(default)]
     pub multiple: Option<u32>,
+    /// What a speaking model is told when a request names no language. (OpenAI's requests
+    /// have no field for it.) Without it the model may stay with that of the last request.
+    #[serde(default)]
+    pub language: Option<String>,
+    /// It speaks from lists of how words are pronounced.
+    #[serde(default)]
+    pub dictionaries: bool,
     /// The number of frames is a multiple of the first plus the second.
     #[serde(default)]
     pub frames: Option<(u32, u32)>,

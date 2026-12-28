@@ -104,7 +104,7 @@ fn speak_body(model: &Model, form: &Form) -> Result<(Value, &'static str), Fail>
         body["instructions"] = json!(instructions);
     }
     let voice = voice(model, wanted)?;
-    let language = form.text("language").map(str::to_string).or_else(|| voice.as_deref().and_then(language_of).map(str::to_string));
+    let language = form.text("language").or_else(|| voice.as_deref().and_then(language_of)).or_else(|| family(model)?.language.as_deref());
     if let Some(language) = language {
         body["language"] = json!(language);
     }
@@ -220,7 +220,9 @@ mod tests {
             let e = body(&kokoro, json!({ "input": "Hi", "voice": v })).unwrap_err();
             assert!(e.status == 400 && e.message.contains("af_heart, ff_siwis"), "{e:?}");
         }
-        assert_eq!(body(&model("supertonic", &[]), json!({ "input": "Hi", "voice": "m3" })).unwrap()["voice"], "M3");
+        let b = body(&model("supertonic", &[]), json!({ "input": "Hi", "voice": "m3" })).unwrap();
+        assert_eq!((b["voice"].as_str(), b["language"].as_str()), (Some("M3"), Some("na")));
+        assert_eq!(body(&model("supertonic", &[]), json!({ "input": "Salut", "language": "fr" })).unwrap()["language"], "fr");
         assert_eq!(body(&model("chatterbox", &[]), json!({ "input": "Hi", "voice": "anyone" })).unwrap().get("voice"), None);
     }
 

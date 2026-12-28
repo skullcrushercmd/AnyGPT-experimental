@@ -9,12 +9,13 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::catalog;
 use super::config::Config;
 use super::download::{self, Progress};
 use super::engine::Machine;
 use super::fit::gb;
 use super::hub::Hub;
-use super::store::Kind;
+use super::store::{Kind, Record};
 
 /// Which program runs a model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -89,8 +90,8 @@ const SPEECH: Release = Release {
     ],
 };
 
-/// How words are pronounced. Kokoro speaks from these; CrispASR would download them by
-/// itself, unchecked, with the first sentence.
+/// How words are pronounced, for models that speak from such lists. CrispASR would
+/// download them by itself, unchecked, with the first sentence.
 struct Words {
     file: &'static str,
     url: &'static str,
@@ -103,7 +104,6 @@ const WORDS: &[Words] = &[
     Words { file: "misaki-us_silver.json", url: "https://raw.githubusercontent.com/hexgrad/misaki/fba1236595f2d2bf21d414ba6e57d25256afada3/misaki/data/us_silver.json", bytes: 3_099_517, sha256: "de8f67be911bb6c659187b4a65fd966b6a30e56350e0f790d763210b053ac475" },
     Words { file: "cmudict.dict", url: "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict", bytes: 3_618_488, sha256: "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22" },
     Words { file: "espeak_es.tsv", url: "https://huggingface.co/datasets/cstr/g2p-dicts/resolve/30ffbfb3625adc10a69bd2dfa0686d28da441f04/espeak_es.tsv", bytes: 18_473_992, sha256: "8a0d1770b65b9d80aa549df1187f691daa728c7b1a94685623d8bc2f87717738" },
-    Words { file: "espeak_fr.tsv", url: "https://huggingface.co/datasets/cstr/g2p-dicts/resolve/30ffbfb3625adc10a69bd2dfa0686d28da441f04/espeak_fr.tsv", bytes: 6_839_911, sha256: "29c93519367f95232e6e7bffebe666eb81b9277d4ec149d75eee0659b22cc4be" },
 ];
 
 pub fn words_folder(config: &Config) -> PathBuf {
@@ -187,10 +187,10 @@ pub fn needs(config: &Config, machine: &Machine, runner: Runner) -> Option<(&'st
     choose(r, machine, std::env::consts::OS, std::env::consts::ARCH).map(|a| (r.title, a.bytes))
 }
 
-/// Installs what these models need to run, unless it is there.
-pub async fn install(hub: &Hub, config: &Config, machine: &Machine, kind: Kind, progress: &Arc<Progress>) -> Result<(), String> {
-    get_program(hub.http(), config, machine, kind.runner(), progress).await?;
-    if kind == Kind::Speech {
+/// Installs what a model needs to run besides its own files, unless it is there.
+pub async fn install(hub: &Hub, config: &Config, machine: &Machine, record: &Record, progress: &Arc<Progress>) -> Result<(), String> {
+    get_program(hub.http(), config, machine, record.kind.runner(), progress).await?;
+    if record.family.as_deref().and_then(catalog::family).is_some_and(|f| f.dictionaries) {
         get_words(hub, config, progress).await?;
     }
     Ok(())
