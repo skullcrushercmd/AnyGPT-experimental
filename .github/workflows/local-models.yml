@@ -108,6 +108,22 @@ jobs:
               run: |
                   unset LOCAL_MODELS_DIRS LOCAL_MODELS_USUAL_PLACES LOCAL_MODELS_CONTEXT LOCAL_MODELS_MAX_LOADED
                   bash apps/api-rs/scripts/local-models.sh test
+            - name: The commands for getting models
+              if: matrix.build == 'cpu'
+              run: |
+                  unset LOCAL_MODELS_DIRS LOCAL_MODELS_USUAL_PLACES
+                  get=apps/api-rs/scripts/local-models.sh
+                  bash $get search --kind speech
+                  bash $get search qwen3 8b
+                  bash $get pull --plan z-image-turbo
+                  bash $get pull smollm2:135m
+                  bash $get list | tee "$RUNNER_TEMP/list.txt"
+                  name="$(grep -o 'local/smollm2[^ ]*' "$RUNNER_TEMP/list.txt")"
+                  bash $get check | tee "$RUNNER_TEMP/check.txt"
+                  grep -q "$name" "$RUNNER_TEMP/check.txt"
+                  bash $get remove "$name"
+                  bash $get list | tee "$RUNNER_TEMP/list.txt"
+                  ! grep -q "$name" "$RUNNER_TEMP/list.txt"
             - uses: actions/upload-artifact@v4
               if: always()
               with:
