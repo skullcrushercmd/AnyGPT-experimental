@@ -15,6 +15,8 @@ use serde_json::{json, Value};
 
 const USER_KEY: &str = "local-user-key-0123456789abcdef";
 const ADMIN_KEY: &str = "local-admin-key-0123456789abcdef";
+const FREE_KEY: &str = "local-free-key-0123456789abcdef";
+const NO_LOCAL_KEY: &str = "local-none-key-0123456789abcdef";
 const API_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../api");
 
 const LLAMA_SERVER: &str = r#"#!/usr/bin/env python3
@@ -192,11 +194,18 @@ impl Lab {
         std::fs::write(d.join("home/models/Half-Q4_0.gguf"), b"GGUF\x03\0\0\0").unwrap();
         let providers = json!([{ "id": "openai-other", "apiKey": "k", "provider_url": "http://127.0.0.1:9/v1", "models": { "cloud-model": { "id": "cloud-model" } }, "disabled": false }]);
         let models = json!({ "object": "list", "data": [{ "id": "cloud-model", "object": "model", "owned_by": "openai", "providers": 1, "capabilities": ["text"] }] });
-        let key = |role: &str| json!({ "userId": role, "role": role, "tier": "enterprise", "tokenUsage": 0, "requestCount": 0 });
-        for (file, v) in [("providers.json", providers), ("models.json", models), ("keys.json", json!({ USER_KEY: key("user"), ADMIN_KEY: key("admin") }))] {
+        let key = |id: &str, role: &str, tier: &str| json!({ "userId": id, "role": role, "tier": tier, "tokenUsage": 0, "requestCount": 0 });
+        let keys = json!({
+            USER_KEY: key("user", "user", "enterprise"), ADMIN_KEY: key("admin", "admin", "enterprise"),
+            FREE_KEY: key("free", "user", "free"), NO_LOCAL_KEY: key("none", "user", "no-local"),
+        });
+        let mut tiers: Value = serde_json::from_str(&std::fs::read_to_string(Path::new(API_DIR).join("tiers.json")).unwrap()).unwrap();
+        tiers["no-local"] = tiers["enterprise"].clone();
+        tiers["no-local"]["blocked_models"] = json!(["local/*"]);
+        for (file, v) in [("providers.json", providers), ("models.json", models), ("keys.json", keys), ("tiers.json", tiers)] {
             std::fs::write(d.join(file), v.to_string()).unwrap();
         }
-        for f in ["tiers.json", "providers.schema.json", "models.schema.json"] {
+        for f in ["providers.schema.json", "models.schema.json"] {
             std::fs::copy(Path::new(API_DIR).join(f), d.join(f)).unwrap();
         }
         Some(Lab { dir, http: reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(60)).build().unwrap() })
@@ -378,6 +387,18 @@ async fn local_models_end_to_end() {
     assert_eq!(lab.post(&g, "nobody", "/v1/chat/completions", json!({ "model": "local/alpha-q4_k_m", "messages": [{ "role": "user", "content": "hi" }] })).await.0, 401);
     assert_eq!(lab.post(&g, USER_KEY, "/api/admin/local-models/unload", json!({ "model": "local/alpha-q4_k_m" })).await.0, 403);
 
+    let hi = json!({ "model": "local/alpha-q4_k_m", "messages": [{ "role": "user", "content": "hi" }] });
+    let (status, v) = lab.post(&g, FREE_KEY, "/v1/chat/completions", hi.clone()).await;
+    assert_eq!(status, 200, "{v}\n{}", g.log());
+    let (status, v) = lab.post(&g, NO_LOCAL_KEY, "/v1/chat/completions", hi.clone()).await;
+    assert_eq!(status, 403, "{v}");
+
+    // The other ways to ask for a chat.
+    let (status, v) = lab.post(&g, USER_KEY, "/v1/responses", json!({ "model": "local/alpha-q4_k_m", "input": "hi" })).await;
+    assert!(status == 200 && v["output"].to_string().contains("hello from Alpha"), "{status} {v}\n{}", g.log());
+    let (status, v) = lab.post(&g, USER_KEY, "/v3/messages", json!({ "model": "local/alpha-q4_k_m", "max_tokens": 50, "messages": [{ "role": "user", "content": "hi" }] })).await;
+    assert!(status == 200 && v["content"].to_string().contains("hello from Alpha"), "{status} {v}\n{}", g.log());
+
     let (status, v) = lab.post(&g, USER_KEY, "/v1/embeddings", json!({ "model": "local/embed-q8_0", "input": "hi" })).await;
     assert_eq!((status, v["data"][0]["embedding"][1].as_f64()), (200, Some(1.5)), "{v}\n{}", g.log());
 
@@ -408,6 +429,10 @@ async fn local_models_end_to_end() {
         let text = std::fs::read_to_string(lab.path(f)).unwrap();
         assert!(!text.contains("local/"), "{f}: {text}");
     }
+    // The use of them is counted, at no cost.
+    let keys: Value = serde_json::from_str(&std::fs::read_to_string(lab.path("keys.json")).unwrap()).unwrap();
+    assert!(keys[FREE_KEY]["requestCount"].as_u64().unwrap() >= 1 && keys[FREE_KEY]["tokenUsage"].as_u64().unwrap() > 0, "{keys}");
+    assert_eq!(keys[FREE_KEY]["estimatedCost"].as_f64().unwrap_or(0.0), 0.0, "{keys}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

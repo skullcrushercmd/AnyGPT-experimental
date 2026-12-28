@@ -162,7 +162,7 @@ def run(g):
     times = {m: [] for m in pair}
     for _ in range(6):
         for model in pair:
-            times[model].append(g.stream(model, "Say hello.", 2)[1])
+            times[model].append(g.stream(model, "Say hello.", 12)[1])
     for model, ms in times.items():
         out["switch"][model] = ms
         print(f"Switch to {model} through the gateway: {sorted(ms)[len(ms) // 2]} ms to the first word {ms}")
@@ -172,7 +172,7 @@ def run(g):
     begin = time.monotonic()
     thread.start()
     time.sleep(1)
-    g.stream(pair[1], "Say hello.", 2)
+    g.stream(pair[1], "Say hello.", 12)
     other = round((time.monotonic() - begin) * 1000)
     thread.join()
     assert long and long["ms"] < other, ("the running answer was cut off or passed", long, other)

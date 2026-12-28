@@ -36,6 +36,8 @@ const MEMORY_AGE_MS: u64 = 30_000;
 const PROGRAM_BYTES: u64 = 450 * MIB;
 const SWITCHES_KEPT: usize = 100;
 const PAUSES_KEPT: usize = 6;
+/// Requests that may wait for models at the same time.
+const MOST_WAITING: usize = 2_000;
 
 /// A model that can be served.
 #[derive(Debug, Clone, PartialEq)]
@@ -416,6 +418,7 @@ impl Scheduler {
                 return Err(Fail::unknown(id));
             }
             st.note_turn(id, now, self.options.park_idle_ms);
+            let waiting: usize = st.entries.values().map(|e| e.waiters.len()).sum();
             let Some(e) = st.entries.get_mut(id) else { return Err(Fail::unknown(id)) };
             if let (Phase::Ready, false, Some(running)) = (e.phase, e.held, &e.running) {
                 e.in_flight += 1;
@@ -427,6 +430,9 @@ impl Scheduler {
                     return Err(fail.clone());
                 }
                 e.failed = None;
+            }
+            if waiting >= MOST_WAITING {
+                return Err(Fail { status: 503, code: "local_model_busy", message: "Too many requests are waiting for local models. Try again later.".into() });
             }
             let (tx, rx) = oneshot::channel();
             if e.waiters.is_empty() {

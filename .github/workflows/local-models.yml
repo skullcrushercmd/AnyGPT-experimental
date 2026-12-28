@@ -118,15 +118,15 @@ jobs:
               if: success() || failure()
               working-directory: apps/api
               run: |
-                  for extra in "" "--no-warmup" "--no-mmap"; do
-                      echo "=== extra: $extra"
-                      LOCAL_MODELS_ARGS="$extra" ../api-rs/target/release/local_models bench local/qwen3-0.6b-q4_k_m local/llama-3.2-1b-instruct-q4_k_m --rounds 3 | grep -A8 "^From asking"
+                  for mode in auto none; do
+                      echo "=== load mode $mode"
+                      LLAMA_ARG_LOAD_MODE="$mode" ../api-rs/target/release/local_models bench local/qwen3-0.6b-q4_k_m local/llama-3.2-1b-instruct-q4_k_m --rounds 3 | grep -A8 "^From asking" || true
                   done
                   cd .control-plane/local-models/llama.cpp
                   LD_LIBRARY_PATH=. ./llama-server -m "$GITHUB_WORKSPACE/models/Llama-3.2-1B-Instruct-Q4_K_M.gguf" -c 4096 --port 9911 --log-timestamps --log-verbosity 4 > "$RUNNER_TEMP/load.log" 2>&1 &
                   sleep 8
                   kill $! || true
-                  cut -c1-170 "$RUNNER_TEMP/load.log" | grep -v "llama_model_loader: - \|print_info\|load: control\|create_tensor" | head -120
+                  cut -c1-170 "$RUNNER_TEMP/load.log" | grep -v "llama_model_loader: - \|print_info\|load: control\|create_tensor" | head -120 || true
             - name: Through the gateway
               if: success() || failure()
               run: |

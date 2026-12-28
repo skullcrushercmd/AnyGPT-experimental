@@ -151,7 +151,7 @@ pub async fn detect(config: &Config) -> Result<Machine, String> {
     } else if devices.iter().any(|d| !is_integrated(&d.label)) {
         devices.retain(|d| !is_integrated(&d.label));
     }
-    let smi = output(Path::new("nvidia-smi"), &SMI, Duration::from_secs(10)).await.ok().and_then(|o| gpu::parse_nvidia_smi(&o));
+    let smi = nvidia_smi(Duration::from_secs(10)).await;
     if let Some(cards) = &smi {
         machine.driver = cards[0].driver;
         machine.nvidia = std::env::var_os("CUDA_VISIBLE_DEVICES").is_none() && devices.iter().all(|d| card_of(d).is_some_and(|i| i < cards.len()));
@@ -168,6 +168,16 @@ pub async fn detect(config: &Config) -> Result<Machine, String> {
 }
 
 const SMI: [&str; 2] = ["--query-gpu=memory.total,memory.free,driver_version", "--format=csv,noheader,nounits"];
+
+async fn nvidia_smi(limit: Duration) -> Option<Vec<gpu::Nvidia>> {
+    // Under WSL it isn't always in the PATH.
+    for program in ["nvidia-smi", "/usr/lib/wsl/lib/nvidia-smi"] {
+        if let Ok(out) = output(Path::new(program), &SMI, limit).await {
+            return gpu::parse_nvidia_smi(&out);
+        }
+    }
+    None
+}
 
 /// `CUDA1` -> 1.
 fn card_of(d: &Gpu) -> Option<usize> {
@@ -454,7 +464,7 @@ impl Ops for Engine {
             return Some(vec![system_memory()]);
         }
         if self.machine.nvidia {
-            let cards = gpu::parse_nvidia_smi(&output(Path::new("nvidia-smi"), &SMI, Duration::from_secs(3)).await.ok()?)?;
+            let cards = nvidia_smi(Duration::from_secs(3)).await?;
             return devices.iter().map(|d| cards.get(card_of(d)?).map(|c| (d.total, c.free.min(d.total)))).collect();
         }
         if cfg!(target_os = "macos") {
