@@ -90,6 +90,109 @@ class S(ThreadingHTTPServer):
 S(("127.0.0.1", int(opt["--port"])), H).serve_forever()
 "#;
 
+/// Makes a picture or a video of nothing, and remembers what it was asked.
+const SD_SERVER: &str = r#"#!/usr/bin/env python3
+import base64, json, os, sys, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+if "--version" in sys.argv:
+    sys.exit(0)
+args = sys.argv[1:]
+opt = {args[i]: args[i + 1] for i in range(len(args) - 1)}
+key = open(opt["--api-key-file"]).read().strip()
+here = os.path.dirname(os.path.realpath(sys.argv[0]))
+for role in ("--model", "--diffusion-model", "--vae", "--t5xxl"):
+    assert role not in opt or os.path.getsize(opt[role]) > 0
+with open(os.path.join(here, "starts.log"), "a") as f:
+    f.write("sd-server %d %s\n" % (os.getpid(), " ".join(args)))
+jobs, asked = {}, {}
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a): pass
+    def send(self, status, body):
+        b = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+    def allowed(self):
+        if self.headers.get("Authorization") == "Bearer " + key:
+            return True
+        self.send(401, {"error": "unauthorized"})
+    def do_GET(self):
+        if not self.allowed(): return
+        if self.path == "/v1/models":
+            return self.send(200, {"data": []})
+        id = self.path.rsplit("/", 1)[1]
+        asked[id] += 1
+        if jobs[id] == "cancelled":
+            return self.send(200, {"id": id, "status": "cancelled", "error": {"message": "cancelled"}})
+        if asked[id] < 4:
+            return self.send(200, {"id": id, "status": "generating", "progress": {"stage": "sampling", "completed": asked[id], "total": 4}})
+        kind, body = jobs[id]
+        if body["prompt"] == "fail":
+            return self.send(200, {"id": id, "status": "failed", "error": {"code": "generation_failed", "message": "no luck"}})
+        made = base64.b64encode(json.dumps(body).encode()).decode()
+        result = {"images": [{"index": i, "b64_json": made} for i in range(body["batch_count"])]} if kind == "img_gen" else {"b64_json": made, "mime_type": "video/webm"}
+        self.send(200, {"id": id, "status": "completed", "result": result, "error": None})
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if not self.allowed(): return
+        if self.path.endswith("/cancel"):
+            jobs[self.path.split("/")[-2]] = "cancelled"
+            return self.send(200, {})
+        id = "job-%d" % len(jobs)
+        jobs[id], asked[id] = (self.path.rsplit("/", 1)[1], json.loads(raw)), 0
+        self.send(202, {"id": id, "status": "queued"})
+
+class S(ThreadingHTTPServer):
+    daemon_threads = True
+S(("127.0.0.1", int(opt["--listen-port"])), H).serve_forever()
+"#;
+
+/// Says what it was asked to say, or how much it heard.
+const CRISPASR: &str = r#"#!/usr/bin/env python3
+import json, os, re, sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+if "--version" in sys.argv:
+    sys.exit(0)
+args = sys.argv[1:]
+opt = {args[i]: args[i + 1] for i in range(len(args) - 1)}
+key = os.environ["CRISPASR_API_KEYS"]
+assert os.path.getsize(opt["-m"]) > 0 and key not in " ".join(args)
+here = os.path.dirname(os.path.realpath(sys.argv[0]))
+with open(os.path.join(here, "starts.log"), "a") as f:
+    f.write("crispasr %d %s\n" % (os.getpid(), " ".join(args)))
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a): pass
+    def send(self, status, kind, b):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+    def do_GET(self):
+        self.send(200, "application/json", b"{}")
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers["Content-Length"]))
+        assert self.headers.get("Authorization") == "Bearer " + key
+        if self.path == "/v1/audio/speech":
+            return self.send(200, "audio/x", b"ID3" + raw)
+        file = re.search(rb'name="file".*?\r\n\r\n(.*?)\r\n--', raw, re.S).group(1)
+        if file == b"noise":
+            return self.send(400, "application/json", json.dumps({"error": {"message": "failed to decode audio"}}).encode())
+        self.send(200, "application/json", json.dumps({"text": file.decode()}).encode())
+
+class S(ThreadingHTTPServer):
+    daemon_threads = True
+S(("127.0.0.1", int(opt["--port"])), H).serve_forever()
+"#;
+
 /// The driver calls: "copying to system memory" stops the process, coming back lets it go
 /// on. The order of the calls is checked.
 const LIBCUDA: &str = r#"
@@ -475,4 +578,235 @@ async fn without_the_engine_or_the_setting() {
     let list: Value = lab.http.get(format!("http://127.0.0.1:{}/v1/models", off.port)).send().await.unwrap().json().await.unwrap();
     assert!(!list.to_string().contains("local/"));
     assert_eq!(lab.status(&off).await["enabled"], false);
+}
+
+// ---------------------------------------------------------------------------
+// Pulling models, and models that aren't text models
+// ---------------------------------------------------------------------------
+
+/// Stands in for Hugging Face: every repository of the catalog, with small files.
+mod hugging_face {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use anygpt_api::local_models::catalog;
+    use axum::body::Body;
+    use axum::extract::{Request, State};
+    use axum::http::StatusCode;
+    use axum::response::{IntoResponse, Response};
+    use serde_json::{json, Value};
+    use sha2::{Digest, Sha256};
+
+    pub type Repos = HashMap<String, Vec<(String, Vec<u8>)>>;
+
+    pub fn repos(chat_model: Vec<u8>) -> Repos {
+        let mut out: Repos = HashMap::new();
+        let mut put = |repo: &str, file: String| {
+            let files = out.entry(repo.to_string()).or_default();
+            if !files.iter().any(|(f, _)| *f == file) {
+                let bytes = format!("{repo}/{file}").into_bytes();
+                files.push((file, bytes));
+            }
+        };
+        for f in catalog::all() {
+            let patterns = if f.file.is_empty() { vec!["model-*.gguf".to_string()] } else { f.file.clone() };
+            for p in &patterns {
+                put(&f.repo, p.replace('*', "Q4_K_M"));
+            }
+            for w in &f.with {
+                let star = if w.role == "voice" { f.voice.clone().unwrap_or_default() } else { "Q4_K_M".into() };
+                put(w.repo.as_deref().unwrap_or(&f.repo), w.file.replace("{version}", "Q4_K_M").replace('*', &star));
+            }
+        }
+        out.insert("somebody/Tiny-GGUF".into(), vec![("Tiny-Q4_K_M.gguf".into(), chat_model)]);
+        out
+    }
+
+    async fn answer(State(repos): State<Arc<Repos>>, request: Request) -> Response {
+        let path = request.uri().path().trim_start_matches('/').to_string();
+        if path == "api/models" {
+            return axum::Json(json!([{ "id": "somebody/Tiny-GGUF", "downloads": 5, "pipeline_tag": "text-generation", "tags": ["gguf"] }])).into_response();
+        }
+        if let Some(id) = path.strip_prefix("api/models/") {
+            let Some(files) = repos.get(id) else { return StatusCode::UNAUTHORIZED.into_response() };
+            let list: Vec<Value> = files.iter().map(|(name, b)| json!({ "rfilename": name, "size": b.len(), "lfs": { "sha256": hex::encode(Sha256::digest(b)), "size": b.len() } })).collect();
+            let mut repo = json!({ "id": id, "sha": "abc", "gated": false, "siblings": list, "tags": [], "cardData": { "license": "mit" } });
+            if id.starts_with("somebody/") {
+                repo["gguf"] = json!({ "architecture": "llama" });
+            }
+            return axum::Json(repo).into_response();
+        }
+        let found = path.split_once("/resolve/abc/").and_then(|(id, file)| Some(repos.get(id)?.iter().find(|(f, _)| f == file)?.1.clone()));
+        found.map_or_else(|| StatusCode::NOT_FOUND.into_response(), |b| Response::new(Body::from(b)))
+    }
+
+    pub async fn serve(repos: Repos) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let app = axum::Router::new().fallback(answer).with_state(Arc::new(repos));
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        base
+    }
+}
+
+impl Lab {
+    async fn get(&self, g: &Gateway, key: &str, path: &str) -> (u16, String, Vec<u8>) {
+        let r = self.http.get(format!("http://127.0.0.1:{}{path}", g.port)).bearer_auth(key).send().await.unwrap();
+        let kind = r.headers().get("content-type").map(|v| v.to_str().unwrap().to_string()).unwrap_or_default();
+        (r.status().as_u16(), kind, r.bytes().await.unwrap().to_vec())
+    }
+
+    async fn admin(&self, g: &Gateway, page: &str, body: Value) -> (u16, Value) {
+        self.post(g, ADMIN_KEY, &format!("/api/admin/local-models/{page}"), body).await
+    }
+
+    async fn pull(&self, g: &Gateway, what: &str) -> String {
+        let (status, v) = self.admin(g, "pull", json!({ "model": what })).await;
+        assert_eq!(status, 200, "{what}: {v}\n{}", g.log());
+        let number = v["pull"].clone();
+        until(&format!("pulling {what}"), async || {
+            let list: Value = serde_json::from_slice(&self.get(g, ADMIN_KEY, "/api/admin/local-models/pulls").await.2).unwrap();
+            let this = list["pulls"].as_array().unwrap().iter().find(|p| p["pull"] == number).unwrap().clone();
+            assert!(this["state"] != "failed", "{this}\n{}", g.log());
+            this["state"] == "done"
+        })
+        .await;
+        v["model"].as_str().unwrap().to_string()
+    }
+
+    async fn form(&self, g: &Gateway, path: &str, form: reqwest::multipart::Form) -> (u16, Value) {
+        let r = self.http.post(format!("http://127.0.0.1:{}{path}", g.port)).bearer_auth(USER_KEY).multipart(form).send().await.unwrap();
+        let status = r.status().as_u16();
+        let text = r.text().await.unwrap();
+        (status, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+    }
+}
+
+/// What the stand-in for sd-server was asked to make.
+fn asked(b64: &Value) -> Value {
+    use base64::Engine;
+    serde_json::from_slice(&base64::engine::general_purpose::STANDARD.decode(b64.as_str().unwrap()).unwrap()).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn models_of_every_kind_are_pulled_and_used() {
+    let Some(lab) = Lab::new() else { return };
+    program(&lab.path("bin/sd-server"), SD_SERVER);
+    program(&lab.path("bin/crispasr"), CRISPASR);
+    model_file(&lab.path("Tiny.gguf"), 4096);
+    let hub = hugging_face::serve(hugging_face::repos(std::fs::read(lab.path("Tiny.gguf")).unwrap())).await;
+    let g = lab.gateway(&[("HF_ENDPOINT", &hub)]).await;
+
+    // Pulling is for admins.
+    for page in ["pull", "remove", "pulls/cancel"] {
+        let (status, _) = lab.post(&g, USER_KEY, &format!("/api/admin/local-models/{page}"), json!({ "model": "sdxs-512", "pull": 1 })).await;
+        assert!(matches!(status, 401 | 403), "{page} {status}");
+    }
+    let found = lab.get(&g, ADMIN_KEY, "/api/admin/local-models/search?q=tiny&kind=").await;
+    let found: Value = serde_json::from_slice(&found.2).unwrap();
+    assert!(found["models"].to_string().contains("whisper-tiny") && found["models"].to_string().contains("somebody/Tiny-GGUF"), "{found}");
+
+    // Every entry of the catalog leads to a full set of files.
+    for f in anygpt_api::local_models::catalog::all() {
+        let (status, v) = lab.admin(&g, "pull", json!({ "model": f.name, "plan": true })).await;
+        assert_eq!((status, v["plan"]["id"].as_str()), (200, Some(format!("local/{}", f.name).as_str())), "{v}");
+        assert!(v["plan"]["files"].as_array().unwrap().len() > f.with.len().min(1), "{v}");
+    }
+    let (status, v) = lab.admin(&g, "pull", json!({ "model": "nobody/nothing" })).await;
+    assert!(status == 422 && v["error"]["message"].as_str().unwrap().contains("HF_TOKEN"), "{status} {v}");
+    let (status, v) = lab.admin(&g, "pull", json!({ "model": "http://169.254.169.254/x/y" })).await;
+    assert_eq!(status, 422, "{v}");
+
+    let text = lab.pull(&g, "somebody/Tiny-GGUF").await;
+    assert_eq!(text, "local/tiny");
+    for name in ["sdxs-512", "wan2.1-t2v-1.3b", "kokoro", "whisper-tiny"] {
+        assert_eq!(lab.pull(&g, name).await, format!("local/{name}"));
+    }
+    let list: Value = serde_json::from_slice(&lab.get(&g, USER_KEY, "/v1/models").await.2).unwrap();
+    let capabilities = |id: &str| list["data"].as_array().unwrap().iter().find(|m| m["id"] == id).map(|m| m["capabilities"].to_string()).unwrap_or_default();
+    assert!(capabilities("local/sdxs-512").contains("image_output") && capabilities("local/wan2.1-t2v-1.3b").contains("video_output"), "{list}");
+    assert!(capabilities("local/kokoro").contains("audio_output") && capabilities("local/whisper-tiny").contains("audio_input"), "{list}");
+
+    // Text as before.
+    let (status, v) = lab.chat(&g, "local/tiny", "hi").await;
+    assert!(status == 200 && v.to_string().contains("hello from Tiny"), "{status} {v}\n{}", g.log());
+
+    // Pictures.
+    let (status, v) = lab.post(&g, USER_KEY, "/v1/images/generations", json!({ "model": "local/sdxs-512", "prompt": "a cat", "n": 2, "size": "512x768", "seed": 7 })).await;
+    assert_eq!((status, v["data"].as_array().map(Vec::len), v["size"].as_str()), (200, Some(2), Some("512x768")), "{v}\n{}", g.log());
+    let wish = asked(&v["data"][0]["b64_json"]);
+    assert_eq!((wish["prompt"].as_str(), wish["seed"].as_u64(), wish["sample_params"]["sample_steps"].as_u64()), (Some("a cat"), Some(7), Some(1)), "{wish}");
+    let start = lab.starts().into_iter().find(|s| s.0 == "sd-server").unwrap().2;
+    assert!(start.contains("--backend cuda0 --max-vram cuda0=") && start.contains("/IDKiro/") | start.contains("--model /"), "{start}");
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\x02\0\0\0\x02\0\x08\x02\0\0\0".to_vec();
+    let edit = |model: &str| {
+        let picture = reqwest::multipart::Part::bytes(png.clone()).file_name("a.png").mime_str("image/png").unwrap();
+        reqwest::multipart::Form::new().text("model", model.to_string()).text("prompt", "blue").part("image", picture)
+    };
+    let (status, v) = lab.form(&g, "/v1/images/edits", edit("local/sdxs-512")).await;
+    assert!(status == 200 && asked(&v["data"][0]["b64_json"])["init_image"].is_string(), "{status} {v}\n{}", g.log());
+    let (status, v) = lab.post(&g, USER_KEY, "/v1/images/generations", json!({ "model": "local/sdxs-512", "prompt": "fail" })).await;
+    assert!(status == 502 && v["error"].as_str().unwrap().contains("no luck"), "{status} {v}");
+    let (status, v) = lab.post(&g, USER_KEY, "/v1/images/generations", json!({ "model": "local/sdxs-512", "prompt": "x", "size": "huge" })).await;
+    assert!(status == 400 && v["error"].as_str().unwrap().contains("WIDTHxHEIGHT"), "{status} {v}");
+
+    // Speech, both ways.
+    let say = |voice: &str| json!({ "model": "local/kokoro", "input": "Hello", "voice": voice });
+    let r = lab.http.post(format!("http://127.0.0.1:{}/v1/audio/speech", g.port)).bearer_auth(USER_KEY).json(&say("alloy")).send().await.unwrap();
+    assert_eq!((r.status().as_u16(), r.headers()["content-type"].to_str().unwrap()), (200, "audio/mpeg"), "{}", g.log());
+    let audio = r.bytes().await.unwrap();
+    assert!(audio.starts_with(b"ID3") && String::from_utf8_lossy(&audio).contains("kokoro-voice-af_heart"), "{audio:?}");
+    let (status, v) = lab.post(&g, USER_KEY, "/v1/audio/speech", say("nobody")).await;
+    assert!(status == 400 && v["error"].as_str().unwrap().contains("af_heart"), "{status} {v}");
+    let recording = |b: &'static [u8]| reqwest::multipart::Form::new().text("model", "local/whisper-tiny").part("file", reqwest::multipart::Part::bytes(b).file_name("a.wav"));
+    let (status, v) = lab.form(&g, "/v1/audio/transcriptions", recording(b"spoken words")).await;
+    assert_eq!((status, v["text"].as_str()), (200, Some("spoken words")), "{v}\n{}", g.log());
+    let (status, v) = lab.form(&g, "/v1/audio/transcriptions", recording(b"noise")).await;
+    assert!(status == 400 && v["error"].as_str().unwrap().contains("failed to decode audio"), "{status} {v}");
+
+    // Videos are made in the background, and belong to who asked for them.
+    let (status, v) = lab.post(&g, USER_KEY, "/v1/videos", json!({ "model": "local/wan2.1-t2v-1.3b", "prompt": "waves", "seconds": "2" })).await;
+    let id = v["id"].as_str().unwrap_or("").to_string();
+    assert!(status == 200 && id.starts_with("video_local_"), "{status} {v}\n{}", g.log());
+    let page = format!("/v1/videos/{id}");
+    until("the video", async || {
+        let v: Value = serde_json::from_slice(&lab.get(&g, USER_KEY, &page).await.2).unwrap();
+        assert!(v["status"] != "failed", "{v}");
+        v["status"] == "completed"
+    })
+    .await;
+    let (status, kind, video) = lab.get(&g, USER_KEY, &format!("{page}/content")).await;
+    let wish: Value = serde_json::from_slice(&video).unwrap();
+    assert_eq!((status, kind.as_str(), wish["video_frames"].as_u64()), (200, "video/webm", Some(33)), "{wish}");
+    assert_eq!(lab.get(&g, FREE_KEY, &page).await.0, 404);
+    assert!(String::from_utf8_lossy(&lab.get(&g, USER_KEY, "/v1/videos").await.2).contains(&id));
+    assert!(!String::from_utf8_lossy(&lab.get(&g, FREE_KEY, "/v1/videos").await.2).contains(&id));
+    let gone = lab.http.delete(format!("http://127.0.0.1:{}{page}", g.port)).bearer_auth(USER_KEY).send().await.unwrap();
+    assert_eq!(gone.status().as_u16(), 200);
+    assert_eq!(lab.get(&g, USER_KEY, &page).await.0, 404);
+
+    // The wrong door has a sign to the right one.
+    let (status, v) = lab.chat(&g, "local/sdxs-512", "hi").await;
+    assert!((400..500).contains(&status) && v.to_string().contains("images"), "{status} {v}");
+    let (status, v) = lab.post(&g, USER_KEY, "/v1/images/generations", json!({ "model": "local/tiny", "prompt": "x" })).await;
+    assert_eq!(status, 400, "{v}");
+
+    // Another process of the gateway serves them too.
+    let second = lab.gateway(&[("HF_ENDPOINT", &hub)]).await;
+    let (status, v) = lab.post(&second, USER_KEY, "/v1/images/generations", json!({ "model": "local/sdxs-512", "prompt": "a dog" })).await;
+    assert_eq!(status, 200, "{v}\n{}", second.log());
+
+    // What was pulled can be removed; what was here before can't.
+    let folder = lab.path("run/local-models/models");
+    let (status, v) = lab.admin(&g, "remove", json!({ "model": "local/wan2.1-t2v-1.3b" })).await;
+    assert!(status == 200 && v["freedBytes"].as_u64().unwrap() > 0, "{status} {v}");
+    let (status, v) = lab.admin(&g, "remove", json!({ "model": "local/alpha-q4_k_m" })).await;
+    assert!(status == 404 && lab.path("home/models/Alpha-Q4_K_M.gguf").is_file(), "{status} {v}");
+    let left = std::fs::read_dir(folder.join(".anygpt")).unwrap().count();
+    assert_eq!(left, 4);
+    assert_eq!(lab.post(&g, USER_KEY, "/v1/videos", json!({ "model": "local/wan2.1-t2v-1.3b", "prompt": "waves" })).await.0, 400);
+
+    // No key was left lying around.
+    let keys = std::fs::read_dir(lab.path("run/local-models/tmp")).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("key-")).count();
+    assert_eq!(keys, 0);
 }

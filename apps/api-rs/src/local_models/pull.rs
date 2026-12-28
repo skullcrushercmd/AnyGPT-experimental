@@ -722,7 +722,10 @@ pub async fn run(hub: &Hub, plan: &Plan, folder: &Path, progress: &Arc<Progress>
             gets.push(g);
         }
     }
-    let each = gets.into_iter().map(|g| one(hub, g, folder, progress));
+    let mut each = Vec::with_capacity(gets.len());
+    for g in gets {
+        each.push(one(hub, g, folder, progress));
+    }
     let mut results = futures_util::stream::iter(each).buffer_unordered(AT_ONCE);
     let mut failed = None;
     while let Some(result) = results.next().await {
