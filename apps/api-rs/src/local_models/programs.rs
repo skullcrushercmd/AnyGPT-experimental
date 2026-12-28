@@ -166,10 +166,16 @@ pub fn missing(config: &Config, runner: Runner) -> String {
     }
 }
 
-/// Folders with the CUDA libraries that programs may share.
-pub fn library_folders(config: &Config, program: &Path) -> Vec<PathBuf> {
+/// Where a program finds its libraries. Those of one are good for the others: not each
+/// download brings all of CUDA.
+pub fn library_path(config: &Config, program: &Path) -> Option<String> {
     let own = program.parent().map(Path::to_path_buf);
-    own.into_iter().chain(["llama.cpp", PICTURES.folder].iter().map(|f| config.state_dir.join(f))).filter(|d| d.is_dir()).map(|d| std::path::absolute(&d).unwrap_or(d)).collect()
+    let ours = own.into_iter().chain(["llama.cpp", PICTURES.folder].iter().map(|f| config.state_dir.join(f))).filter(|d| d.is_dir()).map(|d| std::path::absolute(&d).unwrap_or(d));
+    let more = std::env::var_os("LD_LIBRARY_PATH").unwrap_or_default();
+    let mut all: Vec<PathBuf> = ours.collect();
+    all.dedup();
+    all.extend(std::env::split_paths(&more).filter(|p| !p.as_os_str().is_empty()));
+    std::env::join_paths(all).ok()?.into_string().ok()
 }
 
 fn choose(r: &'static Release, machine: &Machine, system: &str, arch: &str) -> Option<&'static Asset> {
@@ -228,9 +234,7 @@ async fn get_program(http: &reqwest::Client, config: &Config, machine: &Machine,
     let unpacked = tokio::task::spawn_blocking(move || unpack(&from, &to, program)).await.map_err(|e| e.to_string())?;
     let home = unpacked.map_err(|e| format!("{} could not be unpacked: {e}", asset.file))?;
     let mut check = tokio::process::Command::new(home.join(r.program));
-    let mut folders = library_folders(config, &home.join(r.program));
-    folders.dedup();
-    check.arg("--version").env("LD_LIBRARY_PATH", std::env::join_paths(folders).unwrap_or_default()).stdin(std::process::Stdio::null()).kill_on_drop(true);
+    check.arg("--version").env("LD_LIBRARY_PATH", library_path(config, &home.join(r.program)).unwrap_or_default()).stdin(std::process::Stdio::null()).kill_on_drop(true);
     let answer = tokio::time::timeout(Duration::from_secs(60), check.output()).await;
     let problem = match answer {
         Ok(Ok(out)) if out.status.success() => None,

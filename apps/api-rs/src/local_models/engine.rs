@@ -287,10 +287,7 @@ impl Engine {
             let words = programs::words_folder(&self.config);
             speech_launch(&self.config.downloads, &self.machine.devices, start, port, key, &std::path::absolute(&words).unwrap_or(words))?
         };
-        // The libraries of one are good for the others: only the largest brings all of CUDA.
-        let more = std::env::var_os("LD_LIBRARY_PATH").unwrap_or_default();
-        let folders = programs::library_folders(&self.config, &program).into_iter().chain(std::env::split_paths(&more).filter(|p| !p.as_os_str().is_empty()));
-        if let (true, Some(folders)) = (cfg!(target_os = "linux"), std::env::join_paths(folders).ok().and_then(|p| p.into_string().ok())) {
+        if let (true, Some(folders)) = (cfg!(target_os = "linux"), programs::library_path(&self.config, &program)) {
             launch.env.push(("LD_LIBRARY_PATH".into(), folders));
         }
         launch.env.push(("CUDA_DEVICE_ORDER".into(), "PCI_BUS_ID".into()));
