@@ -8,11 +8,19 @@ use futures_util::StreamExt;
 use serde_json::{json, Value};
 
 use super::config::{self, Config};
-use super::{client, link, runtime, Link};
+use super::store::Kind;
+use super::{client, commands, link, runtime, Link};
 
 const USAGE: &str = "\
 Local models of AnyGPT.
 
+  local_models pull MODEL                get a model from Hugging Face or Ollama's library
+      --plan                             only say what would be downloaded
+      --name NAME                        the name it gets here
+  local_models search WORDS              look for models
+      --kind KIND                        text, image, video, speech or transcription
+  local_models list                      what was pulled
+  local_models remove NAME               delete a model that was pulled
   local_models check                     what is on this machine
   local_models bench [model model ...]   measure switching (default: the two smallest)
       --rounds N                         switches per model (default 5)
@@ -266,6 +274,7 @@ async fn bench(mut config: Config, names: Vec<String>, rounds: usize, file: Opti
 /// The command line. Returns the exit code.
 pub async fn main(args: Vec<String>) -> i32 {
     let mut names = Vec::new();
+    let mut options = commands::Options::default();
     let mut rounds = 5usize;
     let mut file = None;
     let mut args = args.into_iter();
@@ -273,15 +282,39 @@ pub async fn main(args: Vec<String>) -> i32 {
     while let Some(a) = args.next() {
         match a.as_str() {
             "--rounds" => rounds = args.next().and_then(|n| n.parse().ok()).unwrap_or(rounds).clamp(1, 100),
-            "--json" => file = args.next(),
+            "--json" if what == "bench" => file = args.next(),
+            "--json" => options.json = true,
+            "--plan" => options.plan = true,
+            "--name" => options.name = args.next(),
+            "--kind" => match args.next().as_deref().and_then(Kind::parse) {
+                Some(kind) => options.kind = Some(kind),
+                None => {
+                    eprintln!("--kind is text, image, video, speech or transcription.");
+                    return 2;
+                }
+            },
             _ => names.push(a),
         }
     }
     // Asking for it here is reason enough to turn it on.
     let config = config::read(&|name| if name == "LOCAL_MODELS" { Some("1".into()) } else { std::env::var(name).ok() });
     let Some(config) = config else { return 2 };
+    let done = |result: Result<(), String>| match result {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    };
     match what.as_str() {
         "check" => check(config).await,
+        "pull" if names.len() == 1 => done(commands::pull(config, &names[0], options).await),
+        "search" if !names.is_empty() || options.kind.is_some() => done(commands::search(&names.join(" "), options).await),
+        "list" => {
+            commands::list(&config, &options);
+            0
+        }
+        "remove" if names.len() == 1 => done(commands::remove(&config, &names[0]).await),
         "bench" => {
             let result = bench(config, names, rounds, file).await;
             runtime::stop().await;

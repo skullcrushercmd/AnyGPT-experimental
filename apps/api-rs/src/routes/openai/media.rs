@@ -35,6 +35,7 @@
 mod audio;
 mod embeddings;
 mod images;
+mod local;
 mod shared;
 pub mod video_cache;
 mod videos;

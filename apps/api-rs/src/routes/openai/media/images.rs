@@ -5,7 +5,9 @@ use once_cell::sync::Lazy;
 use regex::Regex;
 use serde_json::{json, Value};
 
+use super::local;
 use super::shared::{content_type, log_route_error, multipart_boundary, reject_if_model_not_allowed, send_error, upstream_timeout_ms};
+use crate::local_models::is_local_model;
 use crate::modules::media_parsing::parse_multipart_body;
 use crate::modules::openai_fallbacks::{
     record_usage, request_image_edit, request_image_generation, resolve_requested_image_count, upstream, RequestImageEditParams,
@@ -112,6 +114,12 @@ async fn generations_inner(req: &Request, res: &Response) -> anyhow::Result<()> 
     if !enforce_model_capabilities(&model, &["image_output".to_string()], res).await {
         return Ok(());
     }
+    if is_local_model(&model) {
+        if let Some(answer) = local::forward(res, "/images/generations", "application/json", Bytes::from(serde_json::to_vec(&body)?)).await {
+            bill_images(req, &model, &prompt, image_count(&answer.json(), &body)).await;
+        }
+        return Ok(());
+    }
     let result = request_image_generation(RequestImageGenerationParams {
         model_id: model.clone(),
         prompt: prompt.clone(),
@@ -154,7 +162,7 @@ async fn edits_inner(req: &Request, res: &Response) -> anyhow::Result<()> {
         let parsed = parse_multipart_body(&raw, &boundary);
         model = parsed.fields.get("model").cloned().unwrap_or_default();
         prompt = parsed.fields.get("prompt").cloned().unwrap_or_default();
-        if !parsed.files.iter().any(|f| f.field_name == "image") {
+        if !parsed.files.iter().any(|f| f.field_name == "image" || f.field_name == "image[]") {
             send_error(res, 400, "Bad Request: image file is required");
             return Ok(());
         }
@@ -188,6 +196,12 @@ async fn edits_inner(req: &Request, res: &Response) -> anyhow::Result<()> {
         return Ok(());
     }
     if !enforce_model_capabilities(&model, &["image_input".to_string(), "image_output".to_string()], res).await {
+        return Ok(());
+    }
+    if is_local_model(&model) {
+        if let Some(answer) = local::forward(res, "/images/edits", &upstream_content_type, upstream_body).await {
+            bill_images(req, &model, &prompt, image_count(&answer.json(), &parsed_body)).await;
+        }
         return Ok(());
     }
     let res_json = request_image_edit(RequestImageEditParams {

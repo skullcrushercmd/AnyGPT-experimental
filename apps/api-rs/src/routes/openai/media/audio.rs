@@ -6,7 +6,9 @@
 use bytes::Bytes;
 use serde_json::{json, Value};
 
+use super::local;
 use super::shared::{content_type, log_route_error, multipart_boundary, reject_if_model_not_allowed, send_error, upstream_timeout_ms};
+use crate::local_models::is_local_model;
 use crate::modules::data_manager::{data_manager, DataType};
 use crate::modules::error_classification::js_trim;
 use crate::modules::gemini_video::forward_media_body;
@@ -392,6 +394,14 @@ async fn speech_inner(req: &Request, res: &Response) -> anyhow::Result<()> {
         return Ok(());
     }
 
+    if is_local_model(&model) {
+        if local::forward(res, "/audio/speech", "application/json", Bytes::from(serde_json::to_vec(&body)?)).await.is_some() {
+            let (tokens, options) = tts_usage(&model, &input);
+            record_usage(req, tokens, options).await;
+        }
+        return Ok(());
+    }
+
     if model.to_lowercase().contains("gemini") {
         match synthesize_gemini_speech(&model, &input, &voice, &response_format).await {
             GeminiSpeech::Err { status, error } => send_error(res, status, &format!("TTS upstream error: {error}")),
@@ -524,6 +534,15 @@ async fn transcriptions_inner(req: &Request, res: &Response) -> anyhow::Result<(
         return Ok(());
     }
     if !enforce_model_capabilities(&model, &["audio_input".to_string()], res).await {
+        return Ok(());
+    }
+    if is_local_model(&model) {
+        if !ct.to_lowercase().contains("multipart/form-data") {
+            send_error(res, 400, "Bad Request: send the recording as a form field called file (multipart/form-data)");
+        } else if let Some(answer) = local::forward(res, "/audio/transcriptions", &ct, raw_body).await {
+            let (tokens, options) = stt_usage(&model, &String::from_utf8_lossy(&answer.body));
+            record_usage(req, tokens, options).await;
+        }
         return Ok(());
     }
     let providers = list_openai_provider_keys(&model, &["audio_input".to_string()]).await;

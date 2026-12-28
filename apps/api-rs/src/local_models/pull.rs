@@ -846,7 +846,9 @@ mod tests {
 
     #[test]
     fn names_of_versions() {
-        let at = |s: &str| version_at(s).map(|(i, bits)| (&s[..i], &s[i..], bits));
+        fn at(s: &str) -> Option<(&str, &str, u32)> {
+            version_at(s).map(|(i, bits)| (&s[..i], &s[i..], bits))
+        }
         assert_eq!(at("Qwen3-8B-UD-Q4_K_XL"), Some(("Qwen3-8B-", "UD-Q4_K_XL", 4)));
         assert_eq!(at("qwen2.5-vl-7b.Q8_0"), Some(("qwen2.5-vl-7b.", "Q8_0", 8)));
         assert_eq!(at("wan2.1_t2v_1.3B_fp16"), Some(("wan2.1_t2v_1.3B_", "fp16", 16)));

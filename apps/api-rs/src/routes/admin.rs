@@ -1682,6 +1682,39 @@ async fn post_local_rescan(_req: Request, res: Response) -> HandlerResult {
     send_local(&res, reqwest::Method::POST, "/rescan", None).await
 }
 
+/// `?q=words&kind=image`: models that can be pulled.
+async fn get_local_search(req: Request, res: Response) -> HandlerResult {
+    let query = form_urlencoded::Serializer::new(String::new())
+        .append_pair("q", req.query_str("q").unwrap_or(""))
+        .append_pair("kind", req.query_str("kind").unwrap_or(""))
+        .finish();
+    send_local(&res, reqwest::Method::GET, &format!("/search?{query}"), None).await
+}
+
+/// `{"model": "...", "name": "...", "plan": true}`: downloads a model in the background.
+/// With `plan` it only says what it would download.
+async fn post_local_pull(req: Request, res: Response) -> HandlerResult {
+    let body = req.json().await.unwrap_or(Value::Null);
+    send_local(&res, reqwest::Method::POST, "/pull", Some(&body)).await
+}
+
+/// How far the downloads are.
+async fn get_local_pulls(_req: Request, res: Response) -> HandlerResult {
+    send_local(&res, reqwest::Method::GET, "/pulls", None).await
+}
+
+/// `{"pull": 1}`: stops a download. What it has is kept for the next try.
+async fn post_local_pull_cancel(req: Request, res: Response) -> HandlerResult {
+    let body = req.json().await.unwrap_or(Value::Null);
+    send_local(&res, reqwest::Method::POST, "/pulls/cancel", Some(&body)).await
+}
+
+/// `{"model": "..."}`: deletes a model that was pulled.
+async fn post_local_remove(req: Request, res: Response) -> HandlerResult {
+    let body = req.json().await.unwrap_or(Value::Null);
+    send_local(&res, reqwest::Method::POST, "/remove", Some(&body)).await
+}
+
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
@@ -1719,6 +1752,11 @@ pub fn admin_router() -> Router {
     r.post("/local-models/load", vec![admin(), handler(post_local_load)]);
     r.post("/local-models/unload", vec![admin(), handler(post_local_unload)]);
     r.post("/local-models/rescan", vec![admin(), handler(post_local_rescan)]);
+    r.get("/local-models/search", vec![admin(), handler(get_local_search)]);
+    r.post("/local-models/pull", vec![admin(), handler(post_local_pull)]);
+    r.get("/local-models/pulls", vec![admin(), handler(get_local_pulls)]);
+    r.post("/local-models/pulls/cancel", vec![admin(), handler(post_local_pull_cancel)]);
+    r.post("/local-models/remove", vec![admin(), handler(post_local_remove)]);
     r
 }
 

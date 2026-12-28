@@ -168,6 +168,17 @@ impl NonChatModelKind {
 /// `isNonChatModel(modelId)`: `None` is the TS `false`.
 pub fn is_non_chat_model(model_id: &str) -> Option<NonChatModelKind> {
     let n = model_id.to_lowercase();
+    // What a model on this machine does is known; its name can be anything.
+    if let Some(kind) = crate::local_models::kind_of(model_id) {
+        use crate::local_models::store::Kind;
+        return match kind {
+            Kind::Image => Some(NonChatModelKind::ImageGen),
+            Kind::Video => Some(NonChatModelKind::VideoGen),
+            Kind::Speech => Some(NonChatModelKind::Tts),
+            Kind::Transcription => Some(NonChatModelKind::Stt),
+            Kind::Text => n.contains("embedding").then_some(NonChatModelKind::Embedding),
+        };
+    }
     if n.starts_with("tts-") || n.contains("-tts") {
         return Some(NonChatModelKind::Tts);
     }
