@@ -863,17 +863,25 @@ impl Scheduler {
         self.runtime.spawn(async move {
             let how = ended.wait_for(Option::is_some).await.ok().and_then(|v| v.clone()).unwrap_or_default();
             let Some(this) = this.upgrade() else { return };
-            let mut st = this.state.lock();
-            if st.closing {
-                return;
-            }
-            // While it moves or stops, whoever moves it sees the end too.
-            if let Some(e) = st.entries.get_mut(&id).filter(|e| e.serial == serial && matches!(e.phase, Phase::Ready | Phase::Parked)) {
-                tracing::error!("[LocalModels] {id} ended by itself: {how}. It starts again with the next request.");
-                e.off();
-                this.tick_locked(&mut st);
+            if this.ended(&id, serial, &how) {
+                // Lets go of what is left of it.
+                this.ops.stop(serial).await;
             }
         });
+    }
+
+    /// Whether the model ended while nobody was moving or stopping it: whoever does that
+    /// sees the end too.
+    fn ended(self: &Arc<Self>, id: &str, serial: u64, how: &str) -> bool {
+        let mut st = self.state.lock();
+        if st.closing {
+            return false;
+        }
+        let Some(e) = st.entries.get_mut(id).filter(|e| e.serial == serial && matches!(e.phase, Phase::Ready | Phase::Parked)) else { return false };
+        tracing::error!("[LocalModels] {id} ended by itself: {how}. It starts again with the next request.");
+        e.off();
+        self.tick_locked(&mut st);
+        true
     }
 
     /// Writes a switch down for the status page.

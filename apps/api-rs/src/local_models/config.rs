@@ -159,7 +159,7 @@ pub fn read(get: &dyn Fn(&str) -> Option<String>) -> Option<Config> {
         args: text("LOCAL_MODELS_ARGS").map(|v| words(&v)).unwrap_or_default(),
         devices: list("LOCAL_MODELS_DEVICES"),
         gpu_memory: Some(bytes(number("LOCAL_MODELS_GPU_MEMORY_GB", 0.0))).filter(|b| *b > 0),
-        gpu_reserve: bytes(number("LOCAL_MODELS_GPU_RESERVE_GB", 0.3)),
+        gpu_reserve: bytes(number("LOCAL_MODELS_GPU_RESERVE_GB", 0.5)),
         max_loaded: number("LOCAL_MODELS_MAX_LOADED", 0.0) as usize,
         park: flag("LOCAL_MODELS_PARK", true),
         ram_reserve: text("LOCAL_MODELS_RAM_RESERVE_GB").map(|_| bytes(number("LOCAL_MODELS_RAM_RESERVE_GB", 4.0))),

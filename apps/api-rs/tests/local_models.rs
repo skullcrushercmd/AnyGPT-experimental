@@ -259,7 +259,9 @@ impl Lab {
     }
 
     async fn post(&self, g: &Gateway, key: &str, path: &str, body: Value) -> (u16, Value) {
-        let r = self.http.post(format!("http://127.0.0.1:{}{path}", g.port)).bearer_auth(key).json(&body).send().await.unwrap();
+        let request = self.http.post(format!("http://127.0.0.1:{}{path}", g.port)).json(&body);
+        let request = if path.starts_with("/v3/") { request.header("x-api-key", key) } else { request.bearer_auth(key) };
+        let r = request.send().await.unwrap();
         let status = r.status().as_u16();
         let text = r.text().await.unwrap();
         (status, serde_json::from_str(&text).unwrap_or(Value::String(text)))

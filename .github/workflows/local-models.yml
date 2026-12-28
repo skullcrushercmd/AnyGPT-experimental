@@ -104,6 +104,8 @@ jobs:
                   wait
                   ls -l
             - name: Get llama-server
+              env:
+                  GITHUB_TOKEN: ${{ github.token }}
               run: bash apps/api-rs/scripts/local-models.sh install
             - name: Build
               working-directory: apps/api-rs
@@ -114,21 +116,7 @@ jobs:
             - name: Measure switching
               working-directory: apps/api
               run: ../api-rs/target/release/local_models bench local/qwen3-0.6b-q4_k_m local/llama-3.2-1b-instruct-q4_k_m --json "$RUNNER_TEMP/bench.json"
-            - name: Where the loading time goes
-              if: success() || failure()
-              working-directory: apps/api
-              run: |
-                  for mode in auto none; do
-                      echo "=== load mode $mode"
-                      LLAMA_ARG_LOAD_MODE="$mode" ../api-rs/target/release/local_models bench local/qwen3-0.6b-q4_k_m local/llama-3.2-1b-instruct-q4_k_m --rounds 3 | grep -A8 "^From asking" || true
-                  done
-                  cd .control-plane/local-models/llama.cpp
-                  LD_LIBRARY_PATH=. ./llama-server -m "$GITHUB_WORKSPACE/models/Llama-3.2-1B-Instruct-Q4_K_M.gguf" -c 4096 --port 9911 --log-timestamps --log-verbosity 4 > "$RUNNER_TEMP/load.log" 2>&1 &
-                  sleep 8
-                  kill $! || true
-                  cut -c1-170 "$RUNNER_TEMP/load.log" | grep -v "llama_model_loader: - \|print_info\|load: control\|create_tensor" | head -120 || true
             - name: Through the gateway
-              if: success() || failure()
               run: |
                   export LOCAL_MODELS_LLAMA_SERVER="$PWD/apps/api/.control-plane/local-models/llama.cpp/llama-server"
                   python3 apps/api-rs/tests/local_models_real.py apps/api-rs/target/release/anygpt-api "$RUNNER_TEMP/gateway.json"
@@ -145,6 +133,8 @@ jobs:
         steps:
             - uses: actions/checkout@v4
             - name: Install the CUDA build of llama.cpp
+              env:
+                  GITHUB_TOKEN: ${{ github.token }}
               run: |
                   LLAMA_BUILD=cuda-12 bash apps/api-rs/scripts/local-models.sh install
                   cd apps/api/.control-plane/local-models/llama.cpp

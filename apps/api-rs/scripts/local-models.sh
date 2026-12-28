@@ -80,7 +80,10 @@ install() {
     need curl ""
     need tar ""
     work="$(mktemp -d)"
-    curl -fsSL -H "Accept: application/vnd.github+json" -o "$work/releases.json" "$releases" || fail "GitHub didn't answer. Try again in a while."
+    # Without a token GitHub answers 60 times an hour, which is plenty for one machine.
+    { [ -z "${GITHUB_TOKEN:-}" ] || printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN"; } |
+        curl -fsSL --retry 3 --config - -H "Accept: application/vnd.github+json" -o "$work/releases.json" "$releases" ||
+        fail "GitHub didn't answer. Try again in a while."
     local arch system main="" build address sum
     case "$(uname -m)" in arm64 | aarch64) arch=arm64 ;; *) arch=x64 ;; esac
     system=ubuntu

@@ -65,7 +65,7 @@ that says why; everything else goes on.
 | `LOCAL_MODELS_LLAMA_SERVER` | found by itself | path of `llama-server` |
 | `LOCAL_MODELS_DEVICES` | all | GPUs to use, such as `CUDA0,CUDA1` |
 | `LOCAL_MODELS_GPU_MEMORY_GB` | what is free | most memory to use on each GPU |
-| `LOCAL_MODELS_GPU_RESERVE_GB` | `0.3` | memory to leave free on each GPU |
+| `LOCAL_MODELS_GPU_RESERVE_GB` | `0.5` | memory to leave free on each GPU |
 | `LOCAL_MODELS_MAX_LOADED` | `0` | most models on the GPU at once (0 = as many as fit) |
 | `LOCAL_MODELS_PARK` | `1` | `0` never moves models to system memory |
 | `LOCAL_MODELS_PARK_IDLE_MS` | `5000` | when an idle model makes way ahead of time (0 = never) |
