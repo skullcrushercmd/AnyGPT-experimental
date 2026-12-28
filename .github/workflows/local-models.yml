@@ -193,18 +193,38 @@ jobs:
                   if-no-files-found: ignore
 
     nvidia-build:
-        name: The NVIDIA build installs
+        name: The NVIDIA builds install
+        needs: build
         runs-on: ubuntu-latest
-        timeout-minutes: 15
+        timeout-minutes: 20
         steps:
             - uses: actions/checkout@v4
             - name: Install the CUDA build of llama.cpp
               env:
                   GITHUB_TOKEN: ${{ github.token }}
+              run: LLAMA_BUILD=cuda-12 bash apps/api-rs/scripts/local-models.sh install
+            - uses: actions/download-artifact@v4
+              with:
+                  name: programs
+                  path: programs
+            - name: Install the CUDA builds of the other programs
               run: |
-                  LLAMA_BUILD=cuda-12 bash apps/api-rs/scripts/local-models.sh install
-                  cd apps/api/.control-plane/local-models/llama.cpp
-                  ls -l
-                  # Only the driver's own library may be missing on a machine without a GPU.
-                  ldd libggml-cuda.so | grep "not found" | tee missing
-                  ! grep -v libcuda.so missing
+                  # Says that there is a card, so that the builds for it are taken.
+                  printf '#!/bin/sh\necho "Available devices:"\necho "  CUDA0: NVIDIA GeForce RTX 4090 (24564 MiB, 24000 MiB free)"\n' > programs/llama-server
+                  chmod +x programs/*
+                  export LOCAL_MODELS_LLAMA_SERVER="$PWD/programs/llama-server"
+                  cd apps/api
+                  ../../programs/local_models pull sdxs-512
+                  ../../programs/local_models pull whisper-tiny
+                  cat .control-plane/local-models/{stable-diffusion.cpp,crispasr}/version.txt | tee versions
+                  [ "$(grep -c cuda versions)" = 2 ]
+            - name: Only the driver's own library may be missing on a machine without a GPU
+              run: |
+                  cd apps/api/.control-plane/local-models
+                  export LD_LIBRARY_PATH="$PWD/crispasr:$PWD/llama.cpp:$PWD/stable-diffusion.cpp"
+                  for f in llama.cpp/libggml-cuda.so stable-diffusion.cpp/sd-server crispasr/crispasr $(find stable-diffusion.cpp crispasr -name '*.so*' -type f); do
+                      ldd "$f" 2>&1 | grep "not found" | sed "s|^|$f: |" || true
+                  done | tee missing
+                  ls -l stable-diffusion.cpp crispasr
+                  ldd llama.cpp/libggml-cuda.so stable-diffusion.cpp/sd-server crispasr/crispasr | grep -i cuda
+                  ! grep -v "libcuda.so\|libnvidia" missing
