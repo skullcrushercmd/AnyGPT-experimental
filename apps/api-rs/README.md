@@ -44,7 +44,7 @@ with the first one.
 | Text, reading pictures | `unsloth/Qwen3-8B-GGUF`, `Qwen/Qwen3-8B`, `llama3.2:3b` | `/v1/chat/completions` and the other chat routes, `/v1/embeddings` | [llama.cpp](https://github.com/ggml-org/llama.cpp) |
 | Making and changing pictures | `z-image-turbo`, `flux2-klein-4b`, `qwen-image-edit`, `sdxl` | `/v1/images/generations`, `/v1/images/edits` | [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) |
 | Making videos | `wan2.2-ti2v-5b`, `wan2.1-t2v-1.3b`, `ltx-2.3` | `/v1/videos` | stable-diffusion.cpp |
-| Text to speech | `kokoro`, `supertonic`, `qwen3-tts` | `/v1/audio/speech` | [CrispASR](https://github.com/CrispStrobe/CrispASR) |
+| Text to speech | `supertonic` (31 languages), `kokoro`, `qwen3-tts` | `/v1/audio/speech` | [CrispASR](https://github.com/CrispStrobe/CrispASR) |
 | Speech to text | `whisper-large-v3-turbo`, `parakeet` | `/v1/audio/transcriptions` | CrispASR |
 
 What you can name:

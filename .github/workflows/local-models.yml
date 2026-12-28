@@ -225,10 +225,11 @@ jobs:
             - name: Only the driver's own library may be missing on a machine without a GPU
               run: |
                   cd apps/api/.control-plane/local-models
-                  export LD_LIBRARY_PATH="$PWD/crispasr:$PWD/llama.cpp:$PWD/stable-diffusion.cpp"
-                  for f in llama.cpp/libggml-cuda.so stable-diffusion.cpp/sd-server crispasr/crispasr $(find stable-diffusion.cpp crispasr -name '*.so*' -type f); do
-                      ldd "$f" 2>&1 | grep "not found" | sed "s|^|$f: |" || true
+                  for folder in llama.cpp stable-diffusion.cpp crispasr; do
+                      export LD_LIBRARY_PATH="$PWD/$folder:$PWD/llama.cpp:$PWD/stable-diffusion.cpp"
+                      for f in $(find $folder -type f \( -name '*.so*' -o -name crispasr -o -name '*-server' \)); do
+                          ldd "$f" 2>&1 | grep "not found" | sed "s|^|$f: |" || true
+                      done
                   done | tee missing
-                  ls -l stable-diffusion.cpp crispasr
-                  ldd llama.cpp/libggml-cuda.so stable-diffusion.cpp/sd-server crispasr/crispasr | grep -i cuda
-                  ! grep -v "libcuda.so\|libnvidia" missing
+                  grep -c "libcuda.so" missing
+                  ! grep -v "libcuda.so" missing

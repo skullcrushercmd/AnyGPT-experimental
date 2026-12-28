@@ -14,7 +14,6 @@ use super::config::Config;
 use super::download::{self, Progress};
 use super::engine::Machine;
 use super::fit::gb;
-use super::hub::Hub;
 use super::store::{Kind, Record};
 
 /// Which program runs a model.
@@ -103,7 +102,6 @@ const WORDS: &[Words] = &[
     Words { file: "misaki-us_gold.json", url: "https://raw.githubusercontent.com/hexgrad/misaki/fba1236595f2d2bf21d414ba6e57d25256afada3/misaki/data/us_gold.json", bytes: 3_000_469, sha256: "dc414872a49a28ae6c141463d502fd945f3b2fde040484fdc47d00cc4612686f" },
     Words { file: "misaki-us_silver.json", url: "https://raw.githubusercontent.com/hexgrad/misaki/fba1236595f2d2bf21d414ba6e57d25256afada3/misaki/data/us_silver.json", bytes: 3_099_517, sha256: "de8f67be911bb6c659187b4a65fd966b6a30e56350e0f790d763210b053ac475" },
     Words { file: "cmudict.dict", url: "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict", bytes: 3_618_488, sha256: "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22" },
-    Words { file: "espeak_es.tsv", url: "https://huggingface.co/datasets/cstr/g2p-dicts/resolve/30ffbfb3625adc10a69bd2dfa0686d28da441f04/espeak_es.tsv", bytes: 18_473_992, sha256: "8a0d1770b65b9d80aa549df1187f691daa728c7b1a94685623d8bc2f87717738" },
 ];
 
 pub fn words_folder(config: &Config) -> PathBuf {
@@ -115,14 +113,12 @@ pub fn words() -> impl Iterator<Item = (&'static str, u64)> {
     WORDS.iter().map(|w| (w.file, w.bytes))
 }
 
-async fn get_words(hub: &Hub, config: &Config, progress: &Arc<Progress>) -> Result<(), String> {
+async fn get_words(http: &reqwest::Client, config: &Config, progress: &Arc<Progress>) -> Result<(), String> {
     let folder = words_folder(config);
     let missing: Vec<(&Words, PathBuf)> = WORDS.iter().map(|w| (w, folder.join(w.file))).filter(|(w, p)| std::fs::metadata(p).map_or(true, |m| m.len() != w.bytes)).collect();
     progress.total.fetch_add(missing.iter().map(|(w, _)| w.bytes).sum(), Ordering::Relaxed);
     for (w, path) in missing {
-        let url = w.url.replace("https://huggingface.co", hub.base.as_str().trim_end_matches('/'));
-        let url = reqwest::Url::parse(&url).map_err(|e| e.to_string())?;
-        download::fetch(|| hub.get(url.clone()), &path, w.bytes, Some(w.sha256), progress).await.map_err(|e| format!("The list of words {} was not downloaded: {e}.", w.file))?;
+        download::fetch(|| http.get(w.url), &path, w.bytes, Some(w.sha256), progress).await.map_err(|e| format!("The list of words {} was not downloaded: {e}.", w.file))?;
     }
     Ok(())
 }
@@ -194,10 +190,10 @@ pub fn needs(config: &Config, machine: &Machine, runner: Runner) -> Option<(&'st
 }
 
 /// Installs what a model needs to run besides its own files, unless it is there.
-pub async fn install(hub: &Hub, config: &Config, machine: &Machine, record: &Record, progress: &Arc<Progress>) -> Result<(), String> {
-    get_program(hub.http(), config, machine, record.kind.runner(), progress).await?;
+pub async fn install(http: &reqwest::Client, config: &Config, machine: &Machine, record: &Record, progress: &Arc<Progress>) -> Result<(), String> {
+    get_program(http, config, machine, record.kind.runner(), progress).await?;
     if record.family.as_deref().and_then(catalog::family).is_some_and(|f| f.dictionaries) {
-        get_words(hub, config, progress).await?;
+        get_words(http, config, progress).await?;
     }
     Ok(())
 }
