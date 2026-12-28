@@ -21,3 +21,46 @@ jobs:
             - run: sudo mkdir -p /home/claude && sudo ln -s "$PWD" /home/claude/anygpt-experimental
             - working-directory: apps/api-rs
               run: cargo test --all-targets --no-fail-fast
+    build:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: dtolnay/rust-toolchain@stable
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: apps/api-rs
+                  shared-key: release
+                  save-if: false
+            - working-directory: apps/api-rs
+              run: cargo build --release --bin anygpt-api
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: programs
+                  path: apps/api-rs/target/release/anygpt-api
+    look:
+        name: Look (${{ matrix.model }})
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 75
+        strategy:
+            fail-fast: false
+            matrix:
+                model: [z-image-turbo, flux2-klein-4b, sd-turbo, sdxl-turbo, flux3-klein, sd1.5]
+        env:
+            LOCAL_MODELS_USUAL_PLACES: '0'
+            LOCAL_MODELS_CONTEXT: '4096'
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/download-artifact@v4
+              with:
+                  name: programs
+                  path: programs
+            - env:
+                  GITHUB_TOKEN: ${{ github.token }}
+              run: LLAMA_BUILD=cpu bash apps/api-rs/scripts/local-models.sh install
+            - run: |
+                  df -h / ; free -g
+                  chmod +x programs/*
+                  export LOCAL_MODELS_LLAMA_SERVER="$PWD/apps/api/.control-plane/local-models/llama.cpp/llama-server"
+                  extra='{}'; [ ${{ matrix.model }} != sd1.5 ] || extra='{"steps": 12}'
+                  python3 -u apps/api-rs/tests/lab_pictures.py programs/anygpt-api ${{ matrix.model }} 512x512 "a photo of a red apple on a wooden table" apple,fruit,tomato "$extra"
