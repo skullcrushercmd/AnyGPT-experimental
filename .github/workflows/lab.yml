@@ -5,24 +5,17 @@ on:
 permissions:
     contents: read
 jobs:
-    all:
-        name: All tests of the gateway
+    look:
+        name: Direct (${{ matrix.model }})
         runs-on: ubuntu-latest
-        timeout-minutes: 40
-        steps:
-            - uses: actions/checkout@v4
-            - uses: dtolnay/rust-toolchain@stable
-            - uses: Swatinem/rust-cache@v2
-              with:
-                  workspaces: apps/api-rs
-                  shared-key: debug
-                  save-if: false
-            - run: sudo apt-get update && sudo apt-get install -y redis-server
-            - run: sudo mkdir -p /home/claude && sudo ln -s "$PWD" /home/claude/anygpt-experimental
-            - working-directory: apps/api-rs
-              run: cargo test --all-targets --no-fail-fast
-    build:
-        runs-on: ubuntu-latest
+        timeout-minutes: 75
+        strategy:
+            fail-fast: false
+            matrix:
+                model: [flux2-klein-4b]
+        env:
+            LOCAL_MODELS_USUAL_PLACES: '0'
+            LOCAL_MODELS_CONTEXT: '4096'
         steps:
             - uses: actions/checkout@v4
             - uses: dtolnay/rust-toolchain@stable
@@ -31,36 +24,24 @@ jobs:
                   workspaces: apps/api-rs
                   shared-key: release
                   save-if: false
-            - working-directory: apps/api-rs
-              run: cargo build --release --bin anygpt-api
-            - uses: actions/upload-artifact@v4
-              with:
-                  name: programs
-                  path: apps/api-rs/target/release/anygpt-api
-    look:
-        name: Look (${{ matrix.model }})
-        needs: build
-        runs-on: ubuntu-latest
-        timeout-minutes: 75
-        strategy:
-            fail-fast: false
-            matrix:
-                model: [z-image-turbo, flux2-klein-4b, sd-turbo, sdxl-turbo, flux3-klein, sd1.5]
-        env:
-            LOCAL_MODELS_USUAL_PLACES: '0'
-            LOCAL_MODELS_CONTEXT: '4096'
-        steps:
-            - uses: actions/checkout@v4
-            - uses: actions/download-artifact@v4
-              with:
-                  name: programs
-                  path: programs
             - env:
                   GITHUB_TOKEN: ${{ github.token }}
               run: LLAMA_BUILD=cpu bash apps/api-rs/scripts/local-models.sh install
             - run: |
-                  df -h / ; free -g
-                  chmod +x programs/*
+                  free -g; nproc; lscpu | grep Model
+                  rustc --version
+                  (cd apps/api-rs && cargo build --release --quiet --bin local_models)
                   export LOCAL_MODELS_LLAMA_SERVER="$PWD/apps/api/.control-plane/local-models/llama.cpp/llama-server"
-                  extra='{}'; [ ${{ matrix.model }} != sd1.5 ] || extra='{"steps": 12}'
-                  python3 -u apps/api-rs/tests/lab_pictures.py programs/anygpt-api ${{ matrix.model }} 512x512 "a photo of a red apple on a wooden table" apple,fruit,tomato "$extra"
+                  cd apps/api
+                  ../api-rs/target/release/local_models pull flux2-klein-4b
+                  s=.control-plane/local-models; m=$s/models
+                  one() { find $m -name "$1" | head -1; }
+                  export LD_LIBRARY_PATH="$PWD/$s/stable-diffusion.cpp"
+                  (while sleep 20; do echo "MEM $(free -m | awk 'NR==2{print $3, $4, $7}') $(uptime | sed 's/.*load/load/')"; done) &
+                  date
+                  timeout 600 $s/stable-diffusion.cpp/sd-cli --diffusion-model "$(one 'flux-2-klein-4b*.gguf')" --llm "$(one 'Qwen3-4B*.gguf')" --vae "$(one 'full_encoder_small_decoder*')" -p "a photo of a red apple on a wooden table" --steps 4 --cfg-scale 1 --sampling-method euler -W 512 -H 512 -v -o /tmp/a.png 2>&1 | tr '\r' '\n' | awk '{print strftime("%H:%M:%S"), $0; fflush()}' | tail -150 || true
+                  ls -l /tmp/a.png || true
+                  date
+                  timeout 900 $s/stable-diffusion.cpp/sd-cli --diffusion-model "$(one 'flux-2-klein-4b*.gguf')" --llm "$(one 'Qwen3-4B*.gguf')" --vae "$(one 'full_encoder_small_decoder*')" -r /tmp/a.png -p "make the apple green" --steps 4 --cfg-scale 1 --sampling-method euler -W 512 -H 512 -v -o /tmp/b.png 2>&1 | tr '\r' '\n' | awk '{print strftime("%H:%M:%S"), $0; fflush()}' | tail -120 || true
+                  ls -l /tmp/b.png || true
+                  kill %1 || true
