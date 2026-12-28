@@ -204,6 +204,11 @@ async fn get_program(http: &reqwest::Client, config: &Config, machine: &Machine,
     if setting(config, runner).is_some() {
         return Err(format!("{}.", missing(config, runner)));
     }
+    // Two models that need it can be pulled at the same time.
+    let _turn = download::turn(config.state_dir.join("tmp").join(format!("{}.lock", r.program)), progress).await?;
+    if find(config, runner).is_some() {
+        return Ok(());
+    }
     let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
     let asset = choose(r, machine, os, arch).ok_or_else(|| format!("There is no ready-made {} for {os} on {arch}. Build it yourself and name it in {}.", r.title, r.setting))?;
     if let Some(free) = download::disk_free(&config.state_dir) {

@@ -78,6 +78,49 @@ fn alone(file: &File) -> std::io::Result<bool> {
     Ok(true)
 }
 
+/// Whether an open file is still the one with this name.
+fn is_there(file: &File, path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let id = |m: std::fs::Metadata| (m.dev(), m.ino());
+        file.metadata().map(id).ok() == std::fs::metadata(path).map(id).ok()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (file, path);
+        true
+    }
+}
+
+/// Opens a file that only one download at a time may have, and waits until it is free.
+/// Returns whether it had to wait.
+fn wait_for(path: &Path, progress: &Progress) -> Result<(File, bool), String> {
+    let io = |e: std::io::Error| format!("{} can't be written: {e}", path.display());
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(io)?;
+    }
+    let mut waited = false;
+    loop {
+        let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path).map_err(io)?;
+        if alone(&file).map_err(io)? && is_there(&file, path) {
+            return Ok((file, waited));
+        }
+        if progress.stopped() {
+            return Err(STOPPED.into());
+        }
+        waited = true;
+        std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
+/// Waits until nobody else does what `path` stands for, and keeps others from it until
+/// the result is dropped.
+pub async fn turn(path: PathBuf, progress: &Arc<Progress>) -> Result<File, String> {
+    let watch = progress.clone();
+    tokio::task::spawn_blocking(move || wait_for(&path, &watch)).await.map_err(|e| e.to_string())?.map(|(file, _)| file)
+}
+
 /// The file being written, with the hash of what is in it.
 struct Sink {
     file: File,
@@ -86,16 +129,16 @@ struct Sink {
 }
 
 impl Sink {
-    fn open(path: &Path, bytes: u64, progress: &Progress) -> Result<Sink, String> {
-        let shown = path.display().to_string();
-        let io = |e: std::io::Error| format!("{shown} can't be written: {e}");
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(io)?;
+    /// `None`: another download got the whole file in the meantime.
+    fn open(whole: &Path, bytes: u64, sha256: Option<&str>, progress: &Progress) -> Result<Option<Sink>, String> {
+        let path = unfinished(whole);
+        let (file, waited) = wait_for(&path, progress)?;
+        if waited && is_whole(whole, bytes, sha256) {
+            let _ = std::fs::remove_file(&path);
+            progress.done.fetch_add(bytes, Ordering::Relaxed);
+            return Ok(None);
         }
-        let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path).map_err(io)?;
-        if !alone(&file).map_err(io)? {
-            return Err(format!("{shown} is being downloaded already"));
-        }
+        let io = |e: std::io::Error| format!("{} can't be written: {e}", path.display());
         let mut sink = Sink { file, hash: Sha256::new(), at: 0 };
         let there = sink.file.metadata().map_err(io)?.len();
         if there > bytes {
@@ -108,7 +151,7 @@ impl Sink {
                 return Err(STOPPED.into());
             }
             match sink.file.read(&mut buffer).map_err(io)? {
-                0 => return Ok(sink),
+                0 => return Ok(Some(sink)),
                 n => {
                     sink.hash.update(&buffer[..n]);
                     sink.at += n as u64;
@@ -225,10 +268,13 @@ async fn go_on(request: reqwest::RequestBuilder, mut sink: Sink, bytes: u64, pro
 /// The error `gated` means that its owner lets only some people have it.
 pub async fn fetch(request: impl Fn() -> reqwest::RequestBuilder, path: &Path, bytes: u64, sha256: Option<&str>, progress: &Arc<Progress>) -> Result<(), String> {
     let part = unfinished(path);
-    let (open, watch) = (part.clone(), progress.clone());
-    let opened = blocking(move || Sink::open(&open, bytes, &watch)).await;
+    let (whole, hash, watch) = (path.to_path_buf(), sha256.map(str::to_string), progress.clone());
+    let opened = blocking(move || Sink::open(&whole, bytes, hash.as_deref(), &watch)).await;
     let mut sink = match opened {
-        Ok(sink) => sink?,
+        Ok(sink) => match sink? {
+            Some(sink) => sink,
+            None => return Ok(()),
+        },
         Err(Failure::Again(e) | Failure::Final(e)) => return Err(e),
     };
     let (mut tries, mut damaged) = (0, false);
@@ -364,6 +410,29 @@ mod tests {
         let wrong = fetch(|| http.get(&url), &t.path().join("y"), 20_000, Some(&hash(b"other")), &progress).await;
         assert_eq!(wrong.unwrap_err(), "it arrived damaged twice");
         assert!(!t.path().join("y").exists());
+    }
+
+    #[tokio::test]
+    async fn two_want_the_same_file() {
+        let (url, s) = start(300_000, 100_000, true).await;
+        let t = tempfile::tempdir().unwrap();
+        let path = t.path().join("x");
+        let (http, hash) = (reqwest::Client::new(), hash(&s.data));
+        let (one, two) = (Arc::new(Progress::default()), Arc::new(Progress::default()));
+        let get = |p| fetch(|| http.get(&url), &path, 300_000, Some(&hash), p);
+        let (a, b) = tokio::join!(get(&one), get(&two));
+        assert_eq!((a, b), (Ok(()), Ok(())));
+        assert_eq!((one.done.load(Ordering::SeqCst), two.done.load(Ordering::SeqCst)), (300_000, 300_000));
+        // One of them got it, the other waited.
+        assert_eq!(s.asked.load(Ordering::SeqCst), 3);
+        assert!(std::fs::read(&path).unwrap() == *s.data && !unfinished(&path).exists());
+        // Who waits can stop.
+        let lock = t.path().join("lock");
+        let first = turn(lock.clone(), &one).await.unwrap();
+        two.stop();
+        assert_eq!(turn(lock.clone(), &two).await.unwrap_err(), STOPPED);
+        drop(first);
+        assert!(turn(lock, &one).await.is_ok());
     }
 
     #[tokio::test]
