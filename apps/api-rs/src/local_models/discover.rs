@@ -254,7 +254,7 @@ impl Search<'_> {
             }
             files.push((path, part.bytes));
         }
-        let of = |role: &str| record.parts.iter().zip(&files).filter(|(p, _)| p.role == role).map(|(_, f)| f.0.clone()).collect::<Vec<_>>();
+        let projector = record.parts.iter().zip(&files).find(|(p, _)| p.role == "projector").map(|(_, f)| f.0.clone());
         let path = files[0].0.clone();
         let mut found = Found {
             id: record.id.clone(),
@@ -267,7 +267,6 @@ impl Search<'_> {
             files,
             record: None,
         };
-        let projector = of("projector").into_iter().next();
         let is_text = record.kind == Kind::Text;
         found.record = Some(Arc::new(record));
         if is_text && found.problem.is_none() {
