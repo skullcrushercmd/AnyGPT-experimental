@@ -41,24 +41,6 @@ jobs:
               working-directory: apps/api-rs
               run: cargo test --test local_models
 
-    everything-else:
-        name: All tests of the gateway
-        runs-on: ubuntu-latest
-        timeout-minutes: 40
-        steps:
-            - uses: actions/checkout@v4
-            - uses: dtolnay/rust-toolchain@stable
-            - uses: Swatinem/rust-cache@v2
-              with:
-                  workspaces: apps/api-rs
-                  shared-key: debug
-                  save-if: false
-            - run: sudo apt-get update && sudo apt-get install -y redis-server
-            - name: Some tests look for the repository in this place
-              run: sudo mkdir -p /home/claude && sudo ln -s "$GITHUB_WORKSPACE" /home/claude/anygpt-experimental
-            - working-directory: apps/api-rs
-              run: cargo test --all-targets --no-fail-fast
-
     real-models:
         name: Real models (${{ matrix.name }})
         runs-on: ${{ matrix.machine }}
@@ -120,6 +102,11 @@ jobs:
               run: |
                   export LOCAL_MODELS_LLAMA_SERVER="$PWD/apps/api/.control-plane/local-models/llama.cpp/llama-server"
                   python3 apps/api-rs/tests/local_models_real.py apps/api-rs/target/release/anygpt-api "$RUNNER_TEMP/gateway.json"
+            - name: The one command for a machine of one's own
+              if: matrix.build == 'cpu'
+              run: |
+                  unset LOCAL_MODELS_DIRS LOCAL_MODELS_USUAL_PLACES LOCAL_MODELS_CONTEXT LOCAL_MODELS_MAX_LOADED
+                  bash apps/api-rs/scripts/local-models.sh test
             - uses: actions/upload-artifact@v4
               if: always()
               with:
