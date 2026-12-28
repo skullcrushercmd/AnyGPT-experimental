@@ -1818,12 +1818,12 @@ impl std::error::Error for NoChanges {}
 
 async fn refresh_inner(dm: &DataManager, pricing: &PricingSource, options: RefreshOptions) -> anyhow::Result<RefreshOutcome> {
     let paths = pricing.paths().clone();
-    let providers = dm.load(DataType::Providers).await;
+    let providers = dm.load_stored(DataType::Providers).await;
     let Some(providers_list) = providers.as_array() else {
         tracing::error!("Failed to load providers.json for model synchronization.");
         return Ok(RefreshOutcome::default());
     };
-    let initial_models = dm.load(DataType::Models).await;
+    let initial_models = dm.load_stored(DataType::Models).await;
     if !initial_models.get("data").map(Value::is_array).unwrap_or(false) {
         tracing::error!("Failed to load models.json or it has invalid structure for synchronization.");
         return Ok(RefreshOutcome::default());

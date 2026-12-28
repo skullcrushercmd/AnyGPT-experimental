@@ -709,6 +709,7 @@ pub async fn initiate_shutdown(signal: &str) {
     }
     // `app.stop()`: stop accepting and close idle connections.
     let _ = SHUTDOWN_TX.send(true);
+    let _ = tokio::time::timeout(Duration::from_secs(20), crate::local_models::runtime::stop()).await;
     let _ = tokio::time::timeout(Duration::from_secs(5), flush_buffered_state()).await;
     stop_fleet_coordinator(true).await;
     if let Some(handler) = message_handler() {
@@ -821,6 +822,8 @@ pub async fn start_server() {
     if !env_flag_is("SKIP_INITIAL_ADMIN_KEY_CHECK", "1") {
         ensure_initial_admin_key().await;
     }
+    // Models on this machine's GPU, when `LOCAL_MODELS` turns them on.
+    crate::local_models::runtime::start().await;
     tracing::info!("Initializing handler data...");
     if let Err(err) = initialize_handler_data().await {
         log_error(

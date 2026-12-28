@@ -48,6 +48,8 @@ static XAI_PROVIDER_KEY_CACHE_MS: Lazy<i64> = Lazy::new(|| cache_ms("XAI_PROVIDE
 
 struct ModelCapsCache {
     expires_at: i64,
+    /// `local_models::generation()` at that time.
+    local: u64,
     map: Arc<HashMap<String, Vec<String>>>,
 }
 
@@ -484,16 +486,17 @@ pub(crate) fn build_model_caps_map(models_file: &Value) -> HashMap<String, Vec<S
 /// `MODEL_CAPS_CACHE_MS`), matched by id variant. `None` when unknown.
 pub async fn get_model_capabilities(model_id: &str) -> Option<Vec<String>> {
     let now = now_ms();
+    let local = crate::local_models::generation();
     let cached = {
         let guard = MODEL_CAPS_CACHE.lock();
-        guard.as_ref().filter(|c| now <= c.expires_at).map(|c| c.map.clone())
+        guard.as_ref().filter(|c| now <= c.expires_at && c.local == local).map(|c| c.map.clone())
     };
     let map = match cached {
         Some(m) => m,
         None => {
             let models_file = data_manager().load(DataType::Models).await;
             let map = Arc::new(build_model_caps_map(&models_file));
-            *MODEL_CAPS_CACHE.lock() = Some(ModelCapsCache { expires_at: now + *MODEL_CAPS_CACHE_MS, map: map.clone() });
+            *MODEL_CAPS_CACHE.lock() = Some(ModelCapsCache { expires_at: now + *MODEL_CAPS_CACHE_MS, local, map: map.clone() });
             map
         }
     };

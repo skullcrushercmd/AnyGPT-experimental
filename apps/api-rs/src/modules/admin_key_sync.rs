@@ -439,7 +439,7 @@ pub async fn check_disabled_provider_keys(concurrency: usize) -> bool {
 
 async fn check_disabled_provider_keys_inner(concurrency: usize) -> anyhow::Result<bool> {
     let dm = data_manager();
-    let snapshot = dm.load(DataType::Providers).await;
+    let snapshot = dm.load_stored(DataType::Providers).await;
     let disabled: Vec<Value> = snapshot
         .as_array()
         .map(|a| a.iter().filter(|p| truthy(p.get("disabled")) && truthy(p.get("apiKey"))).cloned().collect())

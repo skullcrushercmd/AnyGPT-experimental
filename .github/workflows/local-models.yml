@@ -1,0 +1,45 @@
+name: Local models
+
+# Local models on a processor: GitHub's free machines have no GPU. The rules for
+# switching, the processes and the gateway's side are the same; what moves a model
+# between a GPU and system memory is tested with a stand-in for the NVIDIA driver.
+
+on:
+    push:
+        branches:
+            - local-models
+        paths:
+            - '.github/workflows/local-models.yml'
+            - 'apps/api-rs/**'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: local-models-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    test:
+        name: Tests
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        steps:
+            - uses: actions/checkout@v4
+            - uses: dtolnay/rust-toolchain@stable
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: apps/api-rs
+                  cache-on-failure: true
+            - name: Check
+              working-directory: apps/api-rs
+              run: cargo check --all-targets
+            - name: Local models
+              working-directory: apps/api-rs
+              run: cargo test --lib local_models
+            - name: Everything else
+              working-directory: apps/api-rs
+              run: |
+                  sudo apt-get update && sudo apt-get install -y redis-server
+                  cargo test --all-targets

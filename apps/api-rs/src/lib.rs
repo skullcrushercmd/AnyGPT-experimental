@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 pub mod support;
+pub mod local_models;
 pub mod modules;
 pub mod providers;
 pub mod server;

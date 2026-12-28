@@ -70,6 +70,7 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 use tokio::sync::mpsc;
 
+use crate::local_models;
 use crate::modules::error_classification::DetailedError;
 use crate::modules::error_logger::{sanitize_provider_error_text, spawn_log_unique_provider_error, ProviderErrorLogContext};
 use crate::modules::http;
@@ -2284,6 +2285,10 @@ impl Inner {
     }
 
     fn plan(&self, m: &Value) -> CallPlan {
+        if self.is_local() {
+            // Whatever a local model is called, its server speaks chat completions.
+            return CallPlan { forced_responses: false, use_responses_api: false, url: self.endpoint_url.clone() };
+        }
         let model_id = model_id_of(m);
         let forced_responses = self.has_custom_endpoint && is_responses_endpoint(&self.endpoint_url);
         let force = forced_responses || truthy(g(Some(m), "useResponsesApi"));
@@ -2377,8 +2382,31 @@ impl Inner {
 
     // -- HTTP ---------------------------------------------------------------------------
 
+    /// Whether this provider is the models on this machine (`crate::local_models`).
+    fn is_local(&self) -> bool {
+        local_models::is_local_url(&self.endpoint_url)
+    }
+
+    /// A local model may have to wait for others and to be loaded first.
+    fn timeout_ms(&self) -> u64 {
+        if self.is_local() { local_models::request_timeout_ms() } else { get_request_timeout_ms() }
+    }
+
+    /// The error of a local model: its own words and status, which are meant for the
+    /// person who asked ("doesn't fit", "the prompt is too long").
+    fn local_error(&self, error: &UpstreamError) -> anyhow::Error {
+        let api = g(error.data.as_ref(), "error");
+        let message = match g(api, "message").filter(|v| truthy(Some(v))) {
+            Some(m) => js_string(m),
+            None => format!("The local model didn't answer: {}", error.message),
+        };
+        let status = error.status.or_else(|| (error.code.as_deref() == Some("ECONNABORTED")).then_some(504));
+        anyhow::Error::new(local_models::error(status, as_str(g(api, "code")), &self.redact(&message)))
+    }
+
     fn request(&self, url: &str, body: &Value) -> reqwest::RequestBuilder {
-        let mut req = http::http_client()
+        let client = if self.is_local() { local_models::client() } else { http::http_client() };
+        let mut req = client
             .post(url)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .header(reqwest::header::ACCEPT, "application/json, text/plain, */*");
@@ -2390,18 +2418,22 @@ impl Inner {
 
     /// `axios.post(url, data, { headers, timeout })` -> `response.data`.
     async fn post_json(&self, url: &str, body: &Value) -> Result<Value, UpstreamError> {
-        post_json_with(self.request(url, body), url, Some(get_request_timeout_ms())).await
+        post_json_with(self.request(url, body), url, Some(self.timeout_ms())).await
     }
 
     /// `postSseRequest(url, data, headers)`
     async fn post_sse(&self, url: &str, body: &Value) -> Result<reqwest::Response, UpstreamError> {
-        let timeout = get_request_timeout_ms();
+        let timeout = self.timeout_ms();
         let resp = send_headers_timeout(self.request(url, body), timeout, url).await?;
         let status = resp.status().as_u16();
         if status < 400 {
             return Ok(resp);
         }
         let raw = read_stream_body_capped(resp, MAX_ERROR_BODY_BYTES).await;
+        if self.is_local() {
+            let data = serde_json::from_str(&raw).unwrap_or(Value::String(raw));
+            return Err(UpstreamError { status: Some(status), data: Some(data), ..UpstreamError::plain(format!("HTTP {status}")) });
+        }
         let mut message = format!("HTTP {status}");
         if !raw.is_empty() {
             message = match serde_json::from_str::<Value>(&raw) {
@@ -2492,6 +2524,7 @@ impl Inner {
 
         let error = match self.primary_send(&url, &request_data, use_responses_api, start).await {
             Ok(r) => return Ok(r),
+            Err(e) if self.is_local() => return Err(self.local_error(&e)),
             Err(e) => e,
         };
 
@@ -2588,7 +2621,7 @@ impl Inner {
         tx: &ChunkTx,
         parse_error_label: &str,
     ) -> Result<(), PumpError> {
-        let idle_ms = get_request_timeout_ms();
+        let idle_ms = self.timeout_ms();
         let mut consumer = SseLineConsumer::new();
         let mut full = String::new();
         loop {
@@ -2709,6 +2742,10 @@ impl Inner {
 
         let error = match self.attempt_stream(&url, &request_data, standard, start, &tx, "Error parsing stream chunk:").await {
             Ok(()) => return,
+            Err(e) if self.is_local() => {
+                let _ = tx.send(Err(self.local_error(&e))).await;
+                return;
+            }
             Err(e) => e,
         };
 
@@ -2851,6 +2888,7 @@ impl Inner {
                     StreamPassthroughMode::OpenAiChatSse
                 },
             })),
+            Err(e) if self.is_local() => Err(self.local_error(&e)),
             Err(e) => Err(anyhow::Error::new(upstream_to_detailed(&e, &self.api_key))),
         }
     }

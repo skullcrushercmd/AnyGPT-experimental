@@ -280,7 +280,10 @@ pub fn build_pricing_cache(models_file: &Value, dynamic_pricing: impl Fn(&str, f
             _ => 0.0,
         };
         let provider_count = js_max(&[count_of("providers"), count_of("active_providers"), count_of("known_providers")]);
-        let pricing = dynamic_pricing(id, provider_count).or_else(|| m.get("pricing").filter(|p| truthy(Some(p))).cloned());
+        // The price list is about hosted models, also when a local one has the same name.
+        let local = m.get("owned_by").and_then(Value::as_str) == Some(crate::local_models::PROVIDER_ID);
+        let known = if local { None } else { dynamic_pricing(id, provider_count) };
+        let pricing = known.or_else(|| m.get("pricing").filter(|p| truthy(Some(p))).cloned());
         let Some(p) = pricing else { continue };
         let inp = number_or_zero(p.get("input"));
         let out = number_or_zero(p.get("output"));
@@ -373,6 +376,10 @@ pub fn calculate_request_cost(
         let c_tokens = completion_tokens.unwrap_or(0.0);
         // pricing.input / pricing.output are $/M tokens
         return (p_tokens * p.input + c_tokens * p.output) / 1_000_000.0;
+    }
+    // A model on this machine costs nothing per token.
+    if model_id.is_some_and(crate::local_models::is_local_model) {
+        return 0.0;
     }
     // Fallback: blended average rate
     if pricing.avg_blended_rate > 0.0 {

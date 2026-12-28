@@ -1651,6 +1651,38 @@ async fn post_refresh_provider_counts(_req: Request, res: Response) -> HandlerRe
 }
 
 // ---------------------------------------------------------------------------
+// Local models (`crate::local_models`)
+// ---------------------------------------------------------------------------
+
+async fn send_local(res: &Response, method: reqwest::Method, path: &str, body: Option<&Value>) -> HandlerResult {
+    let (status, answer) = crate::local_models::runtime::call(method, path, body).await;
+    res.status(status).json(answer);
+    Ok(())
+}
+
+/// The GPU, the models and where each of them is, and the last switches.
+async fn get_local_models(_req: Request, res: Response) -> HandlerResult {
+    send_local(&res, reqwest::Method::GET, "/status", None).await
+}
+
+/// `{"model": "..."}`: gets a model onto the GPU before the first request.
+async fn post_local_load(req: Request, res: Response) -> HandlerResult {
+    let body = req.json().await.unwrap_or(Value::Null);
+    send_local(&res, reqwest::Method::POST, "/load", Some(&body)).await
+}
+
+/// `{"model": "..."}`: clears a model out of the GPU and system memory once it is idle.
+async fn post_local_unload(req: Request, res: Response) -> HandlerResult {
+    let body = req.json().await.unwrap_or(Value::Null);
+    send_local(&res, reqwest::Method::POST, "/unload", Some(&body)).await
+}
+
+/// Looks for new models now.
+async fn post_local_rescan(_req: Request, res: Response) -> HandlerResult {
+    send_local(&res, reqwest::Method::POST, "/rescan", None).await
+}
+
+// ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
 
@@ -1683,6 +1715,10 @@ pub fn admin_router() -> Router {
     r.get("/metrics/providers", vec![admin(), handler(get_metrics_providers)]);
     r.get("/metrics/models", vec![admin(), handler(get_metrics_models)]);
     r.post("/models/refresh-provider-counts", vec![admin(), handler(post_refresh_provider_counts)]);
+    r.get("/local-models", vec![admin(), handler(get_local_models)]);
+    r.post("/local-models/load", vec![admin(), handler(post_local_load)]);
+    r.post("/local-models/unload", vec![admin(), handler(post_local_unload)]);
+    r.post("/local-models/rescan", vec![admin(), handler(post_local_rescan)]);
     r
 }
 

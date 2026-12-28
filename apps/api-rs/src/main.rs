@@ -9,6 +9,7 @@
 
 use std::process::ExitCode;
 
+use anygpt_api::local_models::park;
 use anygpt_api::server::{bootstrap, launcher};
 
 fn init_tracing() {
@@ -23,6 +24,10 @@ fn init_tracing() {
 }
 
 fn main() -> ExitCode {
+    // Started to move a local model on or off the GPU, nothing else.
+    if let Some(code) = park::helper_main(std::env::args()) {
+        return ExitCode::from(code);
+    }
     bootstrap::mark_process_start();
     let env_path = bootstrap::load_env_file();
     init_tracing();

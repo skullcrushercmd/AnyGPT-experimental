@@ -1016,6 +1016,16 @@ impl<'a> Run<'a> {
         let pid = cand.id().to_string();
         let key = cand.api_key().to_string();
         let model = self.p.model_id.clone();
+        if crate::local_models::is_local_error(&v) {
+            // The model on this machine said what is wrong. Its key and its provider are
+            // fine, so nothing is blocked; another provider may still serve the model.
+            tracing::warn!("Local model {model} failed: {clean}");
+            if propagate || idx + 1 >= self.p.candidates.len() {
+                return Flow::Throw(err);
+            }
+            self.last_error = Some(LastError { message, value: v });
+            return Flow::Continue;
+        }
         h.update_stats_in_background(&pid, &model, None, true, Some(v.clone()));
         if self.stream {
             tracing::warn!("Stream failed for provider {pid}. Error: {clean}. Trying next provider if available...");
@@ -1285,6 +1295,12 @@ impl<'a> Run<'a> {
 // handleMessages
 // ---------------------------------------------------------------------------
 
+/// Whether a candidate is the models on this machine. They have a queue of their own, so
+/// a request that waits for one gives its place in the gateway's queue to others.
+fn is_local(cand: &Candidate) -> bool {
+    crate::local_models::is_local_url(&cand.p.provider_url)
+}
+
 fn invalid_state_error(provider_id: &str, model_id: &str) -> anyhow::Error {
     anyhow::anyhow!("Provider {provider_id} for model {model_id} finished in invalid state or stats update failed after success.")
 }
@@ -1296,7 +1312,7 @@ impl MessageHandler {
         let mut run = Run::new(self.clone(), prepared, &options, api_key, false);
         let queue = get_request_queue_for_lane(options.queue_lane);
         loop {
-            let permit: Option<QueuePermit> = if options.skip_queue { None } else { Some(queue.acquire().await?) };
+            let mut permit: Option<QueuePermit> = if options.skip_queue { None } else { Some(queue.acquire().await?) };
             let mut idx = 0;
             while idx < run.p.candidates.len() {
                 let i = idx;
@@ -1306,6 +1322,9 @@ impl MessageHandler {
                     Pre::Skip => continue,
                     Pre::Proceed(c) => c,
                 };
+                if is_local(&cand) {
+                    permit.take();
+                }
                 let err = match self.provider_client(&cand.p, run.model_id()) {
                     Err(e) => {
                         tracing::error!("Could not create the {} client for provider {}: {e}", run.model_id(), cand.id());
@@ -1430,6 +1449,10 @@ impl MessageHandler {
         };
         let streaming_compatible = truthy(cand.pfield("streamingCompatible"));
         let message = &run.p.message_for_provider;
+        let local = is_local(cand);
+        if local {
+            permit.take();
+        }
 
         if !options.disable_passthrough && streaming_compatible && client.supports_passthrough() {
             self.state.mark_provider_rate_limit_start(&pid, &model);
@@ -1443,6 +1466,8 @@ impl MessageHandler {
                     return AttemptEnd::Done;
                 }
                 Ok(None) => {}
+                // It wouldn't load any better the second time.
+                Err(e) if local => return failed(e, false),
                 Err(e) => tracing::warn!(
                     "[StreamPassthrough] Fallback to normalized streaming for provider {pid}: {}",
                     sanitize_provider_error_text(&e.to_string())
@@ -1460,7 +1485,8 @@ impl MessageHandler {
             permit.take();
             let cfg = self.cfg.clone();
             let deadline = cfg.request_deadline_ms;
-            let idle = cfg.provider_stream_idle_timeout_ms;
+            // The wait for a local model includes loading it.
+            let idle = if local { crate::local_models::request_timeout_ms() as f64 } else { cfg.provider_stream_idle_timeout_ms };
             let mut full = String::new();
             let mut first_chunk_latency: Option<f64> = None;
             let mut tool_calls: Option<Vec<Value>> = None;

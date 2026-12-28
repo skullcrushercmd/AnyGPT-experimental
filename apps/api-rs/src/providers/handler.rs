@@ -173,6 +173,8 @@ const CLIENT_CACHE_MAX: usize = 4096;
 struct CapsState {
     map: Arc<HashMap<String, Vec<String>>>,
     last_updated: i64,
+    /// `local_models::generation()` at that time.
+    local: u64,
 }
 
 /// `class MessageHandler`
@@ -238,7 +240,7 @@ impl MessageHandler {
             cfg: init.cfg,
             dm: init.dm,
             throughput,
-            caps: RwLock::new(CapsState { map: Arc::new(caps), last_updated: 0 }),
+            caps: RwLock::new(CapsState { map: Arc::new(caps), last_updated: 0, local: 0 }),
             caps_refresh: tokio::sync::Mutex::new(()),
             kinds: Mutex::new(kinds),
             clients: Mutex::new(HashMap::new()),
@@ -284,7 +286,8 @@ impl MessageHandler {
 
     /// `refreshModelCapabilities()`
     pub(crate) async fn refresh_model_capabilities(&self) {
-        let fresh = |s: &CapsState| !s.map.is_empty() && ((now_ms() - s.last_updated) as f64) < self.cfg.model_caps_refresh_ms;
+        let local = crate::local_models::generation();
+        let fresh = |s: &CapsState| !s.map.is_empty() && s.local == local && ((now_ms() - s.last_updated) as f64) < self.cfg.model_caps_refresh_ms;
         if fresh(&self.caps.read()) {
             return;
         }
@@ -302,7 +305,7 @@ impl MessageHandler {
                 }
             }
         }
-        *self.caps.write() = CapsState { map: Arc::new(next), last_updated: now };
+        *self.caps.write() = CapsState { map: Arc::new(next), last_updated: now, local };
     }
 
     /// The parsed providers data (rebuilt when the stored data changed).

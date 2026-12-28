@@ -365,7 +365,13 @@ impl DataManager {
     }
 
     /// Load a data type (cache -> preferred source -> fallback -> default). Never fails.
+    /// The models of this machine's GPU are part of the providers and the models.
     pub async fn load(&self, dt: DataType) -> Arc<Value> {
+        crate::local_models::overlay(dt, self.inner.load(dt).await)
+    }
+
+    /// What is stored, without this machine's own models: for code that writes it back.
+    pub async fn load_stored(&self, dt: DataType) -> Arc<Value> {
         self.inner.load(dt).await
     }
 

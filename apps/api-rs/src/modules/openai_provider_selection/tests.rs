@@ -89,7 +89,7 @@ fn selection_matches_ts_for_all_provider_sets() {
 async fn enforce_capabilities_writes_400() {
     // Uses the real cache path; seed it directly so no data files are needed.
     let models: Value = serde_json::from_str(include_str!("models_fixture.json")).unwrap();
-    *MODEL_CAPS_CACHE.lock() = Some(ModelCapsCache { expires_at: i64::MAX, map: Arc::new(build_model_caps_map(&models)) });
+    *MODEL_CAPS_CACHE.lock() = Some(ModelCapsCache { expires_at: i64::MAX, local: 0, map: Arc::new(build_model_caps_map(&models)) });
     let (res, captured) = Response::detached();
     assert!(enforce_model_capabilities("gpt-4o", &["text".into()], &res).await);
     assert!(enforce_model_capabilities("unknown-model", &["audio_output".into()], &res).await);

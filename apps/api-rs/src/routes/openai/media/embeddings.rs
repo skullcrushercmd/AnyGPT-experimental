@@ -8,6 +8,7 @@ use once_cell::sync::Lazy;
 use serde_json::{json, Map, Value};
 
 use super::shared::{log_route_error, reject_if_model_not_allowed, send_error, upstream_timeout_ms};
+use crate::local_models;
 use crate::modules::openai_fallbacks::{record_usage, upstream};
 use crate::modules::openai_provider_selection::{pick_embedding_provider_key, ProviderKind};
 use crate::modules::openai_route_support::auth_and_usage_middleware;
@@ -185,7 +186,8 @@ async fn embeddings_inner(req: &Request, res: &Response) -> anyhow::Result<Optio
         send_error(res, 503, "No available provider for embeddings");
         return Ok(None);
     };
-    let timeout = upstream_timeout_ms();
+    let local = local_models::is_local_url(&provider.base_url);
+    let timeout = if local { local_models::request_timeout_ms() } else { upstream_timeout_ms() };
 
     if provider.kind == ProviderKind::Gemini {
         let Some(inputs) = normalize_gemini_embedding_input(&input).filter(|v| !v.is_empty()) else {
@@ -250,7 +252,8 @@ async fn embeddings_inner(req: &Request, res: &Response) -> anyhow::Result<Optio
         }
     }
     drop(body);
-    let builder = crate::modules::http::http_client()
+    let client = if local { local_models::client() } else { crate::modules::http::http_client() };
+    let builder = client
         .post(format!("{}/v1/embeddings", provider.base_url))
         .header("Content-Type", "application/json")
         .header("Authorization", format!("Bearer {}", provider.api_key))
