@@ -21,8 +21,28 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
-    test:
-        name: Tests
+    local-models:
+        name: Local models
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v4
+            - uses: dtolnay/rust-toolchain@stable
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: apps/api-rs
+                  shared-key: debug
+                  cache-on-failure: true
+            - name: Unit tests
+              working-directory: apps/api-rs
+              run: cargo test --lib local_models
+            - name: The gateway with a stand-in GPU
+              if: success() || failure()
+              working-directory: apps/api-rs
+              run: cargo test --test local_models
+
+    everything-else:
+        name: All tests of the gateway
         runs-on: ubuntu-latest
         timeout-minutes: 40
         steps:
@@ -31,15 +51,8 @@ jobs:
             - uses: Swatinem/rust-cache@v2
               with:
                   workspaces: apps/api-rs
-                  cache-on-failure: true
-            - name: Check
-              working-directory: apps/api-rs
-              run: cargo check --all-targets
-            - name: Local models
-              working-directory: apps/api-rs
-              run: cargo test --lib local_models
-            - name: Everything else
-              working-directory: apps/api-rs
-              run: |
-                  sudo apt-get update && sudo apt-get install -y redis-server
-                  cargo test --all-targets
+                  shared-key: debug
+                  save-if: false
+            - run: sudo apt-get update && sudo apt-get install -y redis-server
+            - working-directory: apps/api-rs
+              run: cargo test --all-targets

@@ -959,18 +959,22 @@ mod tests {
         async fn start(&self, s: &Start) -> Result<Running, StartError> {
             self.starts.fetch_add(1, Ordering::SeqCst);
             let bytes: u64 = s.share.iter().sum();
-            {
+            let fits = {
                 let mut w = self.world.lock();
                 w.log.push(format!("start {}", s.model.id));
                 w.partly.push(s.partly);
-                if w.on_gpu.values().sum::<u64>() + bytes + w.others > self.total {
-                    w.log.push("out of memory".into());
-                    drop(w);
-                    tokio::time::sleep(Duration::from_millis(50)).await;
-                    return Err(StartError { out_of_memory: true, message: "out of memory".into() });
-                }
-                w.on_gpu.insert(s.serial, bytes);
                 w.names.insert(s.serial, s.model.id.clone());
+                let fits = w.on_gpu.values().sum::<u64>() + bytes + w.others <= self.total;
+                if fits {
+                    w.on_gpu.insert(s.serial, bytes);
+                } else {
+                    w.log.push("out of memory".into());
+                }
+                fits
+            };
+            if !fits {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                return Err(StartError { out_of_memory: true, message: "out of memory".into() });
             }
             tokio::time::sleep(Duration::from_millis(self.load_ms)).await;
             let (tx, ended) = watch::channel(None);
