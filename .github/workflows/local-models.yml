@@ -107,25 +107,128 @@ jobs:
               run: |
                   unset LOCAL_MODELS_DIRS LOCAL_MODELS_USUAL_PLACES LOCAL_MODELS_CONTEXT LOCAL_MODELS_MAX_LOADED
                   bash apps/api-rs/scripts/local-models.sh test
+            - name: The commands for getting models
+              if: matrix.build == 'cpu'
+              run: |
+                  unset LOCAL_MODELS_DIRS LOCAL_MODELS_USUAL_PLACES
+                  get=apps/api-rs/scripts/local-models.sh
+                  bash $get search --kind speech
+                  bash $get search qwen3 8b
+                  bash $get pull --plan z-image-turbo
+                  bash $get pull smollm2:135m
+                  bash $get list | tee "$RUNNER_TEMP/list.txt"
+                  name="$(grep -o 'local/smollm2[^ ]*' "$RUNNER_TEMP/list.txt")"
+                  bash $get check | tee "$RUNNER_TEMP/check.txt"
+                  grep -q "$name" "$RUNNER_TEMP/check.txt"
+                  bash $get remove "$name"
+                  bash $get list | tee "$RUNNER_TEMP/list.txt"
+                  ! grep -q "$name" "$RUNNER_TEMP/list.txt"
             - uses: actions/upload-artifact@v4
               if: always()
               with:
                   name: measurements-${{ matrix.build }}
                   path: ${{ runner.temp }}/*.json
 
-    nvidia-build:
-        name: The NVIDIA build installs
+    build:
+        name: Build for the pulled models
         runs-on: ubuntu-latest
-        timeout-minutes: 15
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v4
+            - uses: dtolnay/rust-toolchain@stable
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  workspaces: apps/api-rs
+                  shared-key: release
+                  cache-on-failure: true
+            - name: Build
+              working-directory: apps/api-rs
+              run: cargo build --release --bin local_models --bin anygpt-api
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: programs
+                  path: |
+                      apps/api-rs/target/release/anygpt-api
+                      apps/api-rs/target/release/local_models
+
+    pulled-models:
+        name: Pull and run (${{ matrix.kind }})
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                kind: [plans, text, pictures, speech, video]
+        env:
+            LOCAL_MODELS_USUAL_PLACES: '0'
+            LOCAL_MODELS_CONTEXT: '4096'
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/download-artifact@v4
+              with:
+                  name: programs
+                  path: programs
+            - name: Get llama-server
+              env:
+                  GITHUB_TOKEN: ${{ github.token }}
+              run: LLAMA_BUILD=cpu bash apps/api-rs/scripts/local-models.sh install
+            - name: Pull and use them
+              run: |
+                  chmod +x programs/*
+                  export LOCAL_MODELS_LLAMA_SERVER="$PWD/apps/api/.control-plane/local-models/llama.cpp/llama-server"
+                  if [ ${{ matrix.kind }} = plans ]; then
+                      # What a machine with a large card would get.
+                      printf '#!/bin/sh\necho "Available devices:"\necho "  CUDA0: NVIDIA GeForce RTX 4090 (24564 MiB, 24000 MiB free)"\n' > programs/llama-server
+                      chmod +x programs/llama-server
+                      export LOCAL_MODELS_LLAMA_SERVER="$PWD/programs/llama-server"
+                  fi
+                  python3 -u apps/api-rs/tests/local_media_real.py programs/anygpt-api ${{ matrix.kind }} --out "$RUNNER_TEMP/made"
+            - uses: actions/upload-artifact@v4
+              if: always()
+              with:
+                  name: made-${{ matrix.kind }}
+                  path: ${{ runner.temp }}/made
+                  if-no-files-found: ignore
+
+    nvidia-build:
+        name: The NVIDIA builds install
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
         steps:
             - uses: actions/checkout@v4
             - name: Install the CUDA build of llama.cpp
               env:
                   GITHUB_TOKEN: ${{ github.token }}
+              run: LLAMA_BUILD=cuda-12 bash apps/api-rs/scripts/local-models.sh install
+            - uses: actions/download-artifact@v4
+              with:
+                  name: programs
+                  path: programs
+            - name: Install the CUDA builds of the other programs
               run: |
-                  LLAMA_BUILD=cuda-12 bash apps/api-rs/scripts/local-models.sh install
-                  cd apps/api/.control-plane/local-models/llama.cpp
-                  ls -l
-                  # Only the driver's own library may be missing on a machine without a GPU.
-                  ldd libggml-cuda.so | grep "not found" | tee missing
-                  ! grep -v libcuda.so missing
+                  # An empty library in place of the driver's own, and a program that says there
+                  # is a card, so that the builds for it are taken.
+                  mkdir driver
+                  gcc -shared -Wl,-soname,libcuda.so.1 -o driver/libcuda.so.1 -xc /dev/null
+                  export LD_LIBRARY_PATH="$PWD/driver"
+                  printf '#!/bin/sh\necho "Available devices:"\necho "  CUDA0: NVIDIA GeForce RTX 4090 (24564 MiB, 24000 MiB free)"\n' > programs/llama-server
+                  chmod +x programs/*
+                  export LOCAL_MODELS_LLAMA_SERVER="$PWD/programs/llama-server"
+                  cd apps/api
+                  ../../programs/local_models pull sdxs-512
+                  ../../programs/local_models pull whisper-tiny
+                  cat .control-plane/local-models/{stable-diffusion.cpp,crispasr}/version.txt | tee versions
+                  [ "$(grep -c cuda versions)" = 2 ]
+            - name: Only the driver's own library may be missing on a machine without a GPU
+              run: |
+                  cd apps/api/.control-plane/local-models
+                  for folder in llama.cpp stable-diffusion.cpp crispasr; do
+                      export LD_LIBRARY_PATH="$PWD/$folder:$PWD/llama.cpp:$PWD/stable-diffusion.cpp"
+                      for f in $(find $folder -type f \( -name '*.so*' -o -name crispasr -o -name '*-server' \)); do
+                          ldd "$f" 2>&1 | grep "not found" | sed "s|^|$f: |" || true
+                      done
+                  done | tee missing
+                  grep -c "libcuda.so" missing
+                  ! grep -v "libcuda.so" missing
